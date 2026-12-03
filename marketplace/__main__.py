@@ -6,7 +6,7 @@ from marketplace.seed import seed
 from marketplace.evaluation import evaluate,demo
 
 parser=argparse.ArgumentParser(description='Agent Negotiation Marketplace backend')
-parser.add_argument('command',choices=['init','seed','evaluate','demo','check-db'])
+parser.add_argument('command',choices=['init','seed','seed-cakes','evaluate','demo','check-db'])
 parser.add_argument('--output',help='Optional JSON report path')
 args=parser.parse_args()
 if args.command=='evaluate': result=evaluate()
@@ -14,6 +14,9 @@ else:
     db=Database()
     if args.command=='init': db.initialize(); result={'initialized':True,'database':'postgresql'}
     elif args.command=='seed': db.initialize(); result=seed(db)
+    elif args.command=='seed-cakes':
+        from marketplace.sellers.seed import seed_cake_shops
+        db.initialize(); result=seed_cake_shops(db)
     elif args.command=='demo': result=demo(db)
     else:
         with db.tx() as c:

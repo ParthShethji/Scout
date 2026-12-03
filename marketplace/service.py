@@ -8,6 +8,7 @@ from marketplace.providers import MockNeedParser, MockNegotiator, parser_input
 from marketplace.discovery import discover, diverse
 from marketplace.rfq import compare_quotes
 from marketplace.settlement import settlement_from_env
+from marketplace.sellers import SellerDesk
 
 
 def utcnow(): return datetime.now(timezone.utc)
@@ -19,10 +20,12 @@ def require(row):
     return row
 
 class Marketplace:
-    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None):
+    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None):
         self.db=db; self.clock=clock
         self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
         self.user_graph = user_graph
+        # Simulated seller agents (W3): identity screening, menu quotes, seller-side counters.
+        self.sellers = SellerDesk(seller_verifier)
 
     def graph_engine(self):
         if self.user_graph is None:
@@ -132,6 +135,7 @@ class Marketplace:
         with self.db.tx() as c:
             need,parsed,limits,profile=self._need(c,need_id)
             result=discover(c,need,parsed,profile)
+            result['rfq_candidates'],result['rejected_sellers']=self.sellers.screen(result['rfq_candidates'],profile)
             quotes=c.all("SELECT q.listing_id,q.payload FROM quotes q JOIN rfqs r ON r.rfq_id=q.rfq_id WHERE r.need_id=? AND r.status IN ('OPEN','CLOSED')",(need_id,))
             eligible_prices={}
             for quote in quotes:
@@ -166,7 +170,7 @@ class Marketplace:
                     candidates.append(row)
             else:
                 if discovery_id: raise ValueError('Discovery ID requires an integrated need')
-                candidates=discover(c,need,parsed,profile)['rfq_candidates']
+                candidates,_=self.sellers.screen(discover(c,need,parsed,profile)['rfq_candidates'],profile)
             if not candidates: raise ValueError('No qualified sellers')
             deadline=min(self.clock()+timedelta(seconds=deadline_seconds),limits.expires_at)
             rfq_id=uid()
@@ -230,12 +234,17 @@ class Marketplace:
         # Mock seller price policy runs in code and never sends private floors to a model.
         with self.db.tx() as c:
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(rfq_id,)))
-            need,_,limits,_=self._need(c,rfq['need_id'])
+            need,_,limits,profile=self._need(c,rfq['need_id'])
             rows=c.all('SELECT l.* FROM rfq_candidates r JOIN listings l ON r.listing_id=l.listing_id WHERE r.rfq_id=? AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.rfq_id=r.rfq_id AND q.listing_id=r.listing_id)',(rfq_id,))
         random.Random(rfq['seed']).shuffle(rows)
         for row in rows:
             rail=next(r for r in loads(row['accepted_rails']) if r in limits.allowed_rails)
             offer=Offer(price=max(row['min_acceptable_price'],row['price']*92//100,need.get('_graph_policy',{}).get('minimum_amount',0)),rail=rail,valid_until=dt(rfq['deadline'])+timedelta(minutes=30))
+            if (seller:=self.sellers.record(row['agent_id'])) is not None:
+                offer,reasons=self.sellers.offer_for(seller,need,profile,row,rail,dt(rfq['deadline'])+timedelta(minutes=30),self.clock())
+                if offer is None:
+                    with self.db.tx() as c: event(c,rfq_id,'seller.quote_rejected',{'listing_id':row['listing_id'],'reasons':reasons},self.clock())
+                    continue
             self.submit_quote(rfq_id,row['listing_id'],offer)
         return self.rfq(rfq_id)
     def rfq(self,rfq_id):
@@ -303,14 +312,18 @@ class Marketplace:
             try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
             except ValueError: acceptable=False
             self._message(c,thread_id,'buyer',proposal.text if acceptable else 'Proposed counter blocked by policy.',proposal.offer if acceptable else None,acceptable)
-            if acceptable:
+            reply=self.sellers.respond(row,history,current,proposal.offer) if acceptable else None
+            if reply is not None:
+                current=reply.offer
+                self._message(c,thread_id,'seller',reply.text,current,True)
+            elif acceptable:
                 current=proposal.offer
                 self._message(c,thread_id,'seller','Accepted this counteroffer.',current,True)
             else:
                 self._message(c,thread_id,'seller','Current quote remains available.',current,True)
             turns=t['turns']+1
             c.execute('UPDATE threads SET turns=?,current_offer=?,status=? WHERE thread_id=?',(turns,dumps(current.model_dump(mode='json')),'EXHAUSTED' if turns>=6 else 'NEGOTIATING',thread_id))
-            event(c,thread_id,'negotiation.turn',{'turn':turns,'acceptable':acceptable},self.clock())
+            event(c,thread_id,'negotiation.turn',{'turn':turns,'acceptable':acceptable,**({'seller_action':reply.action,'price':current.price} if reply else {})},self.clock())
         return {'thread_id':thread_id,'acceptable':acceptable,'turns':turns}
     def _consume_policy_check(self,c,thread_id):
         count=c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind='policy.probe'",(thread_id,))['n']
