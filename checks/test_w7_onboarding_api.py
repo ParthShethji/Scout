@@ -59,16 +59,20 @@ def test_skip_validation_and_errors(client):
     assert client.put(f'/api/onboarding/{buyer}/steps/nope', json={}).status_code == 404
     assert client.get('/api/onboarding/missing-buyer').status_code == 404
     ok = client.put(f'/api/onboarding/{buyer}/steps/identity', json={'erc8004_agent_id': '42'})
-    assert ok.status_code == 200
+    assert ok.status_code == 200  # stored as unverified: live ERC-8004 reads are opt-in
     assert client.post(f'/api/onboarding/{buyer}/steps/identity/skip').status_code == 409
 
 
 def test_wallet_and_guardrails_gate_payment(client):
     buyer = client.post('/api/onboarding').json()['buyer_id']
-    client.put(f'/api/onboarding/{buyer}/steps/guardrails', json={'party_budget_paise': 600000, 'per_item_cap_paise': 250000})
-    state = client.put(f'/api/onboarding/{buyer}/steps/wallet',
-                       json={'hedera_account_id': '0.0.5005', 'usdc_allowance_units': 75_000_000}).json()
-    assert state['ready_for_payment'] is True and state['missing_for_payment'] == []
+    state = client.put(f'/api/onboarding/{buyer}/steps/guardrails',
+                       json={'party_budget_paise': 600000, 'per_item_cap_paise': 250000}).json()
+    assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['wallet']
+    # A self-reported allowance is refused before any chain read; on-chain flows are in test_d3_onboarding_steps.
+    claimed = client.put(f'/api/onboarding/{buyer}/steps/wallet',
+                         json={'hedera_account_id': '0.0.5005', 'usdc_allowance_units': 75_000_000})
+    assert claimed.status_code == 422
+    assert client.get(f'/api/onboarding/{buyer}').json()['ready_for_payment'] is False
 
 
 def test_demo_user_seed_is_idempotent(client):
