@@ -81,3 +81,45 @@ Tests: 336 passed, 18 skipped.
 
 ### Next (Day 3)
 Party planner (schema-constrained model call plus template fallback); approval gate with the three modes, bound to cart/deal content hashes; Zepto order path behind the gate (test-mode dry run, real-mode order).
+
+## Day 3 — Dec 3 (ran ahead)
+
+**Done when** (plan §4): in test mode the full party flow runs with one approval. **Met** — `scripts/demo/party_e2e.py`, evidence in `deployments/day3-e2e.json`:
+
+| Step | Evidence |
+|---|---|
+| Plan | "Riya's birthday party on Saturday for 15 guests in Bengaluru, with decorations and snacks" → cake (P2P, Crumbs & Co.) + decorations, snacks, drinks (Zepto). Budget shares stay private (`party.private`, never mirrored) |
+| Cake | x402 paid quote ₹2,400 ([tx](https://hashscan.io/testnet/transaction/0.0.7162784-1796308552-244235992)) → negotiated to ₹2,050 |
+| Zepto cart | Filled against the Zepto HTTP double: balloons ×2, candles, ₹243; misses reported, not carted |
+| Gate | Executing before approval is refused; the deal stays AGREED and no receipt is issued |
+| One approval | `approve_final` request with two components (cake deal ₹2,050 + Zepto cart ₹243), each bound to a SHA-256 content hash |
+| Execute | Escrow [preApprove](https://hashscan.io/testnet/transaction/0xa04495bb9bbd13981278f125b50e9d66960fb89690efa00f248caff1a341d257) + [authorize](https://hashscan.io/testnet/transaction/0x8d8c89d68ca4e54792b9b9d1233bfb4505207fe908cee0c78ee19841e19577ce) (0.241176 USDC held) and a Zepto dry-run receipt (`order_placed: false`) |
+| Refund | Dispute before delivery → [void](https://hashscan.io/testnet/transaction/0x3268d54cc53a223727daf73b11a5f88c80f71fc96b95e295a39eb18d9f739924); the USDC went back to the buyer |
+| Audit | 22 events on HCS topic [`0.0.11711910`](https://hashscan.io/testnet/topic/0.0.11711910) |
+
+### Party planner (W4a)
+- `POST /api/parties`: request text → typed plan (cake via P2P, decorations/snacks/drinks via quick commerce) with dietary rules as hard constraints. Uses a structured model when `OLLAMA_MODEL` is set; otherwise (and on any model failure) the deterministic template.
+- Public `plan.created` holds no budget, shares, names, city or free text.
+
+### Approval gate (W4b)
+- `marketplace/approvals.py` + `/api/approvals/requests`: three modes (`approve_each`, `approve_final`, `trusted_within_limits`), approvals bound to scope + content hash + total, single use, 10-minute expiry, a changed cart or deal kills the old approval.
+- Trusted mode auto-approves only within the onboarding budget and per-item cap (looked up from the party's buyer); otherwise it escalates to a human.
+- Real mode needs the operator flag, a per-run ID and a human approval, and is refused in CI.
+- `Marketplace(approvals=...)`: every escrow hold needs a live `cake_deal` approval for the exact deal, consumed before money moves.
+
+### Zepto order path (W5)
+- Test mode: re-reads the live cart, requires a matching `zepto_cart` approval, returns a dry-run receipt and consumes the approval. No order or payment tool is called.
+- Real mode stays refused until a payment method is chosen.
+- `ZeptoPartyCart.fill` turns planner lines into a cart within each line's budget share, reporting misses.
+
+### Onboarding steps 3–6 (W7)
+- Delivery: explicit basket link (owner from the basket credential only), address checked against the provider connection.
+- Wallet: USDC association, balance and collector allowance read from the mirror node (never self-reported). Identity: ERC-8004 check (live only with `SCOUT_LIVE_HEDERA=1`).
+- Guardrails accessor for the gate; fails closed when unset.
+
+### Not done yet
+- Zepto lines are split per item, so the fair-share budget across a line's phrases is lost (in the demo, party poppers went over their split share). The double also has no snack or drink products.
+- Agent 205's on-chain `agentWallet` differs from the payer account (warning only).
+- Approval, party and onboarding routes have no auth (single-operator prototype).
+- Buyer allowance to the collector is about 1.55 USDC after this run; top it up before more live holds.
+- Carried over: live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, scheduled HCS worker.
