@@ -99,8 +99,12 @@ def cake_request_from_need(need: dict, listing_attributes: dict, profile: Option
 class SellerDesk:
     """What ``Marketplace`` calls: screening, quoting and the seller side of negotiation."""
 
-    def __init__(self, verifier: Optional[Verifier] = None):
+    def __init__(self, verifier: Optional[Verifier] = None, quote_fetcher=None):
+        """``quote_fetcher(seller_id, request) -> {'quote': ..., 'payment': {...}}`` buys each quote from
+        the seller's agent (x402); without it the menu is asked directly."""
         self._verifier = verifier
+        self._quote_fetcher = quote_fetcher
+        self.payments: dict[str, dict] = {}  # listing_id -> x402 payment for the last fetched quote
 
     def record(self, agent_id: str) -> Optional[SellerRecord]:
         return SELLERS.get(agent_id)
@@ -138,7 +142,15 @@ class SellerDesk:
         request, reasons = cake_request_from_need(need, attributes, profile)
         if reasons:
             return None, reasons
-        quote = record.shop.quote(request, now)
+        if self._quote_fetcher is not None:
+            try:
+                paid = self._quote_fetcher(record.seller_id, request)
+            except Exception as exc:  # no paid quote, no offer
+                return None, [f'paid quote failed: {exc}']
+            quote = paid['quote']
+            self.payments[listing['listing_id']] = paid['payment']
+        else:
+            quote = record.shop.quote(request, now)
         if quote['status'] != 'quoted':
             return None, quote['reasons']
         item, slot = quote['item'], quote['delivery']

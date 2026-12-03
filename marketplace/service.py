@@ -9,6 +9,7 @@ from marketplace.discovery import discover, diverse
 from marketplace.rfq import compare_quotes
 from marketplace.settlement import settlement_from_env
 from marketplace.sellers import SellerDesk
+from marketplace.sellers.negotiation import AnchoredBuyerNegotiator
 
 
 def utcnow(): return datetime.now(timezone.utc)
@@ -20,12 +21,15 @@ def require(row):
     return row
 
 class Marketplace:
-    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None):
+    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None):
         self.db=db; self.clock=clock
         self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
+        # With no configured buyer model, simulated sellers (Crumbs & Co.) are negotiated with the
+        # deterministic anchored buyer policy; an explicitly configured negotiator is used everywhere.
+        self.simulated_seller_negotiator=negotiator or AnchoredBuyerNegotiator()
         self.user_graph = user_graph
         # Simulated seller agents (W3): identity screening, menu quotes, seller-side counters.
-        self.sellers = SellerDesk(seller_verifier)
+        self.sellers = SellerDesk(seller_verifier, quote_fetcher)
 
     def graph_engine(self):
         if self.user_graph is None:
@@ -246,6 +250,8 @@ class Marketplace:
                     with self.db.tx() as c: event(c,rfq_id,'seller.quote_rejected',{'listing_id':row['listing_id'],'reasons':reasons},self.clock())
                     continue
             self.submit_quote(rfq_id,row['listing_id'],offer)
+            if (payment:=self.sellers.payments.pop(row['listing_id'],None)) is not None:
+                with self.db.tx() as c: event(c,rfq_id,'quote.paid',{'listing_id':row['listing_id'],**payment},self.clock())
         return self.rfq(rfq_id)
     def rfq(self,rfq_id):
         with self.db.tx() as c:
@@ -306,7 +312,8 @@ class Marketplace:
             row=self._valid(c,t['listing_id'],current,need,limits)
             history=c.all('SELECT role,text,offer FROM messages WHERE thread_id=? ORDER BY created_at,message_id',(thread_id,))
             for msg in history: msg['offer']=loads(msg['offer'])
-            proposal=self.negotiator.propose(history,current)
+            buyer=self.simulated_seller_negotiator if self.sellers.record(row['agent_id']) is not None else self.negotiator
+            proposal=buyer.propose(history,current)
             # Enforce buyer limits before any proposed action is sent.
             acceptable=True
             try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
@@ -365,9 +372,10 @@ class Marketplace:
             row['settlement_status']=self.settlement.status(c,deal_id)
             _,_,limits,_=self._need(c,row['need_id'],active=False)
             row['human_approval_required']=row['amount']>limits.approval_threshold and not row['approved']
-            row['test_mode']=True
             row['events']=c.all('SELECT kind,payload,created_at FROM events WHERE aggregate_id=? ORDER BY created_at,event_id',(deal_id,))
             for e in row['events']: e['payload']=loads(e['payload'])
+            # Mocked unless a settlement event says it ran on chain (Hedera testnet USDC).
+            row['test_mode']=not any(e['kind'].startswith('settlement.') and e['payload'].get('test_mode') is False for e in row['events'])
             return row
     def hold(self,deal_id,human_approved=False):
         with self.db.tx() as c:

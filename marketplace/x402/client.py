@@ -136,3 +136,14 @@ def pay_and_fetch_quote(url: str, body: dict, payer: X402Payer, *, max_fee_usdc:
     finally:
         if http is None:
             client.close()
+
+
+def x402_quote_fetcher(base_url: str, payer: X402Payer, *, http: httpx.Client | None = None,
+                       max_fee_usdc: str = DEFAULT_MAX_FEE_USDC):
+    """``quote_fetcher`` for ``SellerDesk``: buys each seller quote over x402 from ``base_url``."""
+    def fetch(seller_id: str, request: dict) -> dict:
+        paid = pay_and_fetch_quote(f"{base_url.rstrip('/')}/x402/sellers/{seller_id}/quote", request, payer,
+                                   max_fee_usdc=max_fee_usdc, http=http)
+        return {"quote": paid.quote, "payment": {"transaction_id": paid.transaction_id, "usdc_units": paid.amount_units,
+                                                 "network": "hedera-testnet", "hashscan": paid.hashscan}}
+    return fetch
