@@ -210,3 +210,16 @@ def test_rail_router_and_env_selection(setup, monkeypatch):
     assert settlement_from_env({"SCOUT_SETTLEMENT": "hedera", "PYTEST_CURRENT_TEST": "x"}).__class__ is MockLedger
     with pytest.raises(ValueError, match="Unknown"):
         settlement_from_env({"SCOUT_SETTLEMENT": "paypal"})
+
+
+def test_hcs_audit_message_carries_real_mode_usdc_and_escrow_hashes(setup):
+    import json
+    from marketplace.onchain.hcs import build_message
+    s, _, c = setup
+    s.hold(c, deal(), NOW); s.release(c, deal(), NOW)
+    for e, txs in zip(c.events, (["preapprove_tx", "authorize_tx"], ["capture_tx"])):
+        row = {"event_id": "e-" + e["kind"], "aggregate_id": "deal-1", "kind": e["kind"],
+               "payload": e["payload"], "created_at": NOW.isoformat()}
+        pub = json.loads(build_message(row))["pub"]
+        assert pub["test_mode"] is False and pub["network"] == "hedera-testnet" and pub["usdc_units"] == 241176
+        assert all(pub[k].startswith("0x") and len(pub[k]) == 66 for k in txs), pub

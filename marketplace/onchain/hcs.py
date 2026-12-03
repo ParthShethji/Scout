@@ -37,6 +37,8 @@ _PUBLIC = {
     'adapter': lambda v: isinstance(v, str) and _WORD.match(v), 'step': lambda v: isinstance(v, str) and _WORD.match(v),
     'action': lambda v: isinstance(v, str) and _WORD.match(v), 'mode': lambda v: isinstance(v, str) and _WORD.match(v),
     'test_mode': lambda v: isinstance(v, bool), 'acceptable': lambda v: isinstance(v, (bool, int)),
+    'network': lambda v: isinstance(v, str) and re.fullmatch(r'[a-z0-9\-:]{1,32}', v),
+    'usdc_units': lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10**15,
     'turn': lambda v: isinstance(v, int), 'count': lambda v: isinstance(v, int),
     'deal_id': lambda v: isinstance(v, str) and _ID.match(v), 'listing_id': lambda v: isinstance(v, str) and _ID.match(v),
     'agent_id': lambda v: isinstance(v, (str, int)) and _ID.match(str(v)),

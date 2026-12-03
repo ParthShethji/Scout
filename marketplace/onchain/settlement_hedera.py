@@ -148,8 +148,10 @@ class HederaEscrowSettlement:
         payment_hash = self.client.payment_hash(info)
         result = {
             "deal_id": deal["deal_id"], "status": STATUS[operation], "amount": deal["amount"],
-            "currency": deal["currency"], "rail": deal["rail"], "adapter": self.adapter, "test_mode": True,
-            "network": "hedera-testnet", "chain_id": 296, "conversion": conv,
+            "currency": deal["currency"], "rail": deal["rail"], "adapter": self.adapter,
+            # Real on-chain settlement (testnet USDC), not a mocked payment.
+            "test_mode": False, "network": "hedera-testnet", "chain_id": 296, "conversion": conv,
+            "usdc_units": conv["usdc_units"],
             "payment": {"hash": "0x" + bytes(payment_hash).hex(), "salt": hex(info.salt),
                         "operator": info.operator, "payer": info.payer, "receiver": info.receiver,
                         "token": info.token, "maxAmount": info.maxAmount,
@@ -157,6 +159,8 @@ class HederaEscrowSettlement:
                         "escrow": self.client.escrow.address},
             **chain,
         }
+        for tx in chain["txs"]:  # flat <function>_tx keys so the HCS audit message can carry each hash
+            result[f"{tx['function'].lower()}_tx"] = tx["txHash"]
         c.execute("INSERT INTO settlement_operations VALUES (?,?,?,?,?)",
                   (deal["deal_id"], operation, deal["amount"], dumps(result), now.isoformat()))
         event(c, deal["deal_id"], "settlement." + operation, result, now)
