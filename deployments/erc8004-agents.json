@@ -70,6 +70,12 @@
           "tx_hash": "0x7d6c28f48eddf41b1c19a9e86559eeeb0b3e9649cb80eb8b69ced80708b02b43",
           "block": 43870826,
           "hashscan": "https://hashscan.io/testnet/transaction/0x7d6c28f48eddf41b1c19a9e86559eeeb0b3e9649cb80eb8b69ced80708b02b43"
+        },
+        {
+          "action": "setAgentURI",
+          "tx_hash": "0x984aba96fdd9ae831297f0120d0feef4d23b75f47f4998a2245256f864647004",
+          "block": 43872435,
+          "hashscan": "https://hashscan.io/testnet/transaction/0x984aba96fdd9ae831297f0120d0feef4d23b75f47f4998a2245256f864647004"
         }
       ],
       "owner": "0xeba6f6D0b2Dc64909b984C537e74198f7a590658",
@@ -78,9 +84,9 @@
       "registered_at": "2026-12-03T08:26:15+00:00",
       "name": "Crumbs & Co.",
       "agent_uri_scheme": "data",
-      "agent_uri_sha256": "eeb450500fc6956ea6500804effcfa846df68d1b2282816df2ac7dc2ef8b87ad",
-      "payout_address": "0xeba6f6D0b2Dc64909b984C537e74198f7a590658",
-      "payout_source": "fallback:owner_address",
+      "agent_uri_sha256": "7b867cffde5a100925383d1a8f0b588e8ccd8bd679cd5be2368a929b00dc9ae9",
+      "payout_address": "0xd13a52d2fE91abF7d3d0B5Be899646fe85ACf73d",
+      "payout_source": "HEDERA_CAKESHOP_EVM_ADDRESS",
       "endpoint_placeholder": true,
       "services": [
         {
@@ -101,5 +107,5 @@
       "note": "never registered; verify_agent must reject it"
     }
   },
-  "updated_at": "2026-12-03T08:28:44+00:00"
+  "updated_at": "2026-12-03T09:21:05+00:00"
 }
