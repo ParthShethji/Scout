@@ -34,6 +34,7 @@ def create_app(db=None, service=None):
     async def invalid(request:Request,exc:ValueError):
         return JSONResponse(status_code=409,content={'detail':str(exc)})
     from marketplace.onboarding_api import onboarding_router; app.include_router(onboarding_router(database))
+    from marketplace.x402 import create_x402_router; app.include_router(create_x402_router())  # W2b: stub provider until the cake shop is wired
     @app.get('/api/health')
     def health(): return {'status':'ok','database':'postgresql','payments':'mock','agents':type(market.negotiator).__name__}
     @app.get('/api/network')
