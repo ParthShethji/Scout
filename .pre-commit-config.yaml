@@ -1,0 +1,8 @@
+# Blocks commits that contain secrets (private keys, API keys, OAuth tokens).
+# Setup once per clone:  pre-commit install
+# Scan everything:       pre-commit run --all-files
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
