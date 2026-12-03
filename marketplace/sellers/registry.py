@@ -69,6 +69,16 @@ def quote_provider(seller_id: str, request: dict, *, now: Optional[datetime] = N
     return result
 
 
+def paid_quote_provider(seller_id: str, request: dict, *, now: Optional[datetime] = None,
+                        verifier: Optional[Verifier] = None) -> dict:
+    """``quote_provider`` for the x402 route: a refused quote raises ``ValueError`` (HTTP 422),
+    so the buyer is only charged the quote fee when a quote is actually issued."""
+    result = quote_provider(seller_id, request, now=now, verifier=verifier)
+    if result.get('status') != 'quoted':
+        raise ValueError('; '.join(result.get('reasons') or ['quote refused']))
+    return result
+
+
 def cake_request_from_need(need: dict, listing_attributes: dict, profile: Optional[dict] = None) -> tuple[dict, list[str]]:
     """Map a marketplace need (string attributes) onto a menu request for one listing."""
     attrs = {k.lower(): v for k, v in {**need.get('attributes', {}), **need.get('hard_attributes', {})}.items()}
