@@ -84,6 +84,8 @@ Party planner (schema-constrained model call plus template fallback); approval g
 
 ## Day 3 — Dec 3 (ran ahead)
 
+Tests: 417 passed, 19 skipped.
+
 **Done when** (plan §4): in test mode the full party flow runs with one approval. **Met** — `scripts/demo/party_e2e.py`, evidence in `deployments/day3-e2e.json`:
 
 | Step | Evidence |
