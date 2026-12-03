@@ -1,0 +1,217 @@
+[
+  {
+    "name": "view_cart",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "update_cart",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "Unique device identifier used as a fallback cart key when a transportSessionId is not available."
+        },
+        "cartItems": {
+          "type": "array",
+          "minItems": 1,
+          "description": "List of cart items to upsert for the device.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productVariantId": {
+                "type": "string",
+                "description": "Product variant identifier (pvid)."
+              },
+              "storeProductId": {
+                "type": "string",
+                "description": "Store product identifier (spid)."
+              },
+              "quantity": {
+                "type": "number",
+                "description": "Quantity to set. Use 0 to remove the item.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "Product name for display purposes."
+              },
+              "label": {
+                "type": "string",
+                "description": "Short product label (raw title) for display."
+              },
+              "price": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Selling price in paisa."
+              },
+              "mrp": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Maximum retail price in paisa."
+              },
+              "imageUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Primary product image URL."
+              },
+              "packSize": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Pack size (e.g., \"500ml\", \"1kg\")."
+              },
+              "availableQuantity": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Available stock quantity."
+              },
+              "isAd": {
+                "type": "boolean",
+                "description": "Whether this is a sponsored product."
+              },
+              "variantId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Variant ID (same as productVariantId where available)."
+              },
+              "cartProductId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cart product identifier."
+              }
+            },
+            "required": [
+              "productVariantId",
+              "storeProductId",
+              "quantity"
+            ]
+          }
+        },
+        "replaceCart": {
+          "type": "boolean",
+          "description": "If true, replaces the entire cart with the provided items instead of merging. Use this when syncing the complete cart state from the client.",
+          "default": false
+        }
+      },
+      "required": [
+        "deviceId",
+        "cartItems"
+      ]
+    }
+  },
+  {
+    "name": "get_payment_methods",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "create_order",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "confirmOrder": {
+          "type": "boolean",
+          "description": "Set to false (or omit) initially to generate a cart preview. Only set to true after the user has reviewed the preview and explicitly confirmed."
+        },
+        "riderTip": {
+          "type": "number",
+          "description": "Tip for the rider.",
+          "default": 0
+        },
+        "userAddressId": {
+          "type": "string",
+          "description": "Address ID to associate with the cart."
+        },
+        "useZeptoCash": {
+          "type": "boolean",
+          "description": "Whether to apply Zepto Cash to the order.",
+          "default": false
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "create_upi_reserve_pay_order",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "confirmOrder": {
+          "type": "boolean",
+          "description": "Set to false (or omit) initially to generate a cart preview. Only set to true after the user has reviewed the preview and explicitly confirmed."
+        },
+        "riderTip": {
+          "type": "number",
+          "description": "Tip for the rider.",
+          "default": 0
+        },
+        "userAddressId": {
+          "type": "string",
+          "description": "Address ID to associate with the cart."
+        },
+        "useZeptoCash": {
+          "type": "boolean",
+          "description": "Whether to apply Zepto Cash to the order.",
+          "default": false
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "check_payment_status",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "The order ID returned by create_online_payment_order. Required."
+        },
+        "poll": {
+          "type": "boolean",
+          "description": "When false (default), performs a single status check and returns immediately. When true, starts background polling and waits until payment reaches a terminal state. Do NOT set to true unless explicitly instructed by a previous check_payment_status response.",
+          "default": false
+        }
+      },
+      "required": [
+        "orderId"
+      ]
+    }
+  },
+  {
+    "name": "get_order_detail",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Order ID"
+        }
+      },
+      "required": [
+        "orderId"
+      ]
+    }
+  }
+]

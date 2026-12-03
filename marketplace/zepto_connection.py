@@ -21,6 +21,9 @@ AUTH = 'https://auth.zepto.co.in'
 MCP = 'https://mcp.zepto.co.in/mcp'
 RESOURCE = 'https://mcp.zepto.co.in'
 SCOPES = 'tools:read dev.ucp.shopping.catalog.search:read dev.ucp.shopping.catalog.lookup:read dev.ucp.common.location.search:read dev.ucp.common.location.lookup:read'
+# Opt-in only. Listed in Zepto's public scopes_supported metadata (checked 2026-12-03);
+# which scope each cart tool actually requires is unverified until a live cart call.
+CART_SCOPES = SCOPES + ' tools:write dev.ucp.shopping.cart:manage'
 
 
 class ZeptoConnections:
@@ -30,8 +33,12 @@ class ZeptoConnections:
     scopes = SCOPES
     revocation_supported = True
 
-    def __init__(self, repository, encryption_key, redirect_uri, *, transport=None, clock=now):
+    def __init__(self, repository, encryption_key, redirect_uri, *, transport=None, clock=now, scopes=None):
         from cryptography.fernet import Fernet
+        if scopes is not None:  # Opt-in widening for Zepto cart; subclasses keep their class scopes.
+            if self.provider_id != 'zepto' or scopes not in {SCOPES, CART_SCOPES}:
+                raise ValueError('Unreviewed OAuth scopes')
+            self.scopes = scopes
         self.cipher = Fernet(encryption_key)
         parsed = urlparse(redirect_uri)
         if parsed.scheme != 'https' and not (parsed.scheme == 'http' and parsed.hostname in {'localhost', '127.0.0.1'}):
