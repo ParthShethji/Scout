@@ -1,0 +1,10 @@
+# Extends gitleaks' default rules.
+[extend]
+useDefault = true
+
+# A 20-byte EVM address (0x + 40 hex) is public, never a secret.
+# Private keys are 32 bytes (64 hex), so they are still caught.
+[[allowlists]]
+description = "Public EVM addresses"
+regexTarget = "secret"
+regexes = ['''^(0x)?[0-9a-fA-F]{40}$''']
