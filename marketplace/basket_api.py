@@ -156,7 +156,7 @@ def create_app(repository=None, providers=None, auth=None, interpreter=None, run
             except asyncio.CancelledError:
                 pass
 
-    app = FastAPI(title='Relay global basket', lifespan=lifespan)
+    app = FastAPI(title='Scout global basket', lifespan=lifespan)
     app.state.basket_service = service
 
     @app.exception_handler(Conflict)

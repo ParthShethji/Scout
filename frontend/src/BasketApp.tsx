@@ -63,16 +63,16 @@ export default function BasketApp(){
  const setLineQuantity=(line:Line,value:number)=>act(async()=>{await api('/lines/'+line.line_id,{revision:basket!.revision,request:{...line.request,quantity:value}})});
  const handoff=(group:Group)=>act(async()=>{const result=await api('/groups/'+group.group_id+'/handoff',{revision:basket!.revision});setNotice(result.limitation?'Selected details saved. This provider has no verified direct handoff link.':'Handoff prepared. Checkout status remains unknown.');});
  const connectProvider=(providerId:string)=>{
-  const popup=window.open('about:blank','relay-'+providerId+'-login');
+  const popup=window.open('about:blank','scout-'+providerId+'-login');
   if(!popup){setError('Allow popups to connect your shopping account, then try again.');return}
   void act(async()=>{try{const result=await api('/providers/'+providerId+'/connect',{revision:basket!.revision});popup.location.href=result.authorization_url;setNotice('Complete provider login in the new tab, then return here to choose your address.')}catch(e){popup.close();throw e}});
  };
- const disconnectProvider=(providerId:string)=>act(async()=>{const result=await api('/providers/'+providerId+'/disconnect',{revision:basket!.revision});setNotice(result.remote_revocation_confirmed?'Shopping account disconnected.':'Disconnected from Relay. Remote revocation could not be confirmed.');});
+ const disconnectProvider=(providerId:string)=>act(async()=>{const result=await api('/providers/'+providerId+'/disconnect',{revision:basket!.revision});setNotice(result.remote_revocation_confirmed?'Shopping account disconnected.':'Disconnected from Scout. Remote revocation could not be confirmed.');});
  const lines=Object.values(basket?.lines||{}).filter(l=>!l.archived),searching=lines.filter(l=>l.discovery==='searching').length;
  const groups=basket?.groups||[],ready=groups.filter(g=>g.ready).length;
 
  return <div className="basket-app">
-  <div className="basket-top"><a className="basket-brand" href="/"><Layers3/>relay<span>.</span></a><span className="basket-top-label">ONE BASKET · INDEPENDENT JOURNEYS</span>{connected&&<button onClick={()=>{setToken('');setBasket(null);setConnected(false);setDraftToken('');setBuyingLine(null)}}>Sign out</button>}</div>
+  <div className="basket-top"><a className="basket-brand" href="/"><Layers3/>scout<span>.</span></a><span className="basket-top-label">ONE BASKET · INDEPENDENT JOURNEYS</span>{connected&&<button onClick={()=>{setToken('');setBasket(null);setConnected(false);setDraftToken('');setBuyingLine(null)}}>Sign out</button>}</div>
   <div className="basket-content">
    <div className="basket-heading"><div><div className="basket-eyebrow">YOUR PERSONAL SHOPPING SPACE</div><h1>A little of everything.<br/><span>All in one basket.</span></h1><p>Find what you need across platforms. Each item moves at its own pace.</p></div><div className="basket-hero-icon"><ShoppingBasket size={68}/><span>{lines.length}</span></div></div>
    {error&&<div className="basket-error" role="alert">{error}</div>}{notice&&<div className="basket-notice" role="status">{notice}</div>}
@@ -102,7 +102,7 @@ export default function BasketApp(){
      {Object.values(basket?.handoffs||{}).map(h=><div className="basket-handoff" key={h.handoff_id}><Check size={17}/><strong>Handoff saved</strong><p>{h.limitation?'Selected details saved; a direct link is not available.':'Your selected group is ready to continue.'} Order status is unknown.</p>{h.links.filter(link=>/^https:\/\//.test(link)).map(link=><a key={link} href={link} target="_blank" rel="noreferrer">Continue on platform <ExternalLink size={13}/></a>)}</div>)}
     </section></div>
    </>}
-   <div className="basket-footer"><span><Layers3 size={14}/>Relay · Discovery & handoffs</span><span>Selections stay yours. Purchases require a separate action.</span></div>
+   <div className="basket-footer"><span><Layers3 size={14}/>Scout · Discovery & handoffs</span><span>Selections stay yours. Purchases require a separate action.</span></div>
   </div>
  </div>;
 }

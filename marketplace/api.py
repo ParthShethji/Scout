@@ -29,7 +29,7 @@ def create_app(db=None, service=None):
         task.cancel()
         try: await task
         except asyncio.CancelledError: pass
-    app=FastAPI(title='Relay · Agent Marketplace',lifespan=lifespan)
+    app=FastAPI(title='Scout · Agent Marketplace',lifespan=lifespan)
     @app.exception_handler(ValueError)
     async def invalid(request:Request,exc:ValueError):
         return JSONResponse(status_code=409,content={'detail':str(exc)})
