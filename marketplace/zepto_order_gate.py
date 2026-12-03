@@ -1,30 +1,33 @@
-"""Payment-mode and approval gate for Zepto order/payment tools.
+"""Payment-mode and approval gate for the Zepto order path.
 
-Test mode (the default) cannot reach any order or payment tool: the gate fails
-before credentials or HTTP are touched and only produces a dry-run receipt.
-Real mode needs an explicit operator flag, is refused in CI, and every call
-needs a fresh CartApproval bound to the exact live cart content hash.
+Test mode (the default) cannot reach any order or payment tool. ``execute``
+re-reads the live cart, asks the approval gate (marketplace.zepto_approval
+contract) for an approval bound to the live cart hash and subtotal, returns a
+dry-run receipt and consumes the approval. Nothing else is called.
 
-CartApproval is a deliberately small interface; the W4 approval gate service
-is expected to issue and record these (events / HCS) and own expiry policy.
+Real mode needs an explicit operator flag and is refused in CI. The real-mode
+payment method (payment link / UPI Reserve Pay / COD) has not been chosen, so
+``execute`` refuses real mode outright. ``call`` is the reviewed low-level
+boundary for order tools; no flow calls it, and it too needs real mode plus a
+gate approval bound to the exact live cart.
 """
 from __future__ import annotations
 
 import enum
 import os
-import secrets
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from commerce.discovery.providers import ProviderError
+from marketplace.zepto_approval import SCOPE
 from marketplace.zepto_cart import CONTRACT, ORDER_TOOLS, cart_hash, content_of, enabled_tools
 
 REAL_MODE_FLAG = 'SCOUT_ZEPTO_REAL_ORDERS'
 REAL_MODE_CONFIRMATION = 'i-approve-real-rupee-orders'
 CI_MARKERS = ('CI', 'GITHUB_ACTIONS', 'BUILDKITE', 'GITLAB_CI', 'PYTEST_CURRENT_TEST')
 PLACEMENT_TOOLS = frozenset({'get_payment_methods', 'create_order', 'create_upi_reserve_pay_order'})
+ORDER_PLACING_TOOLS = frozenset({'create_order', 'create_upi_reserve_pay_order'})
 STATUS_TOOLS = ORDER_TOOLS - PLACEMENT_TOOLS
-APPROVAL_TTL = timedelta(minutes=10)
+REAL_MODE_DEFERRED = 'real_mode_payment_method_not_chosen'
 
 
 class PaymentMode(enum.Enum):
@@ -44,21 +47,6 @@ def resolve_payment_mode(requested='test', env=None):
     return PaymentMode.REAL
 
 
-@dataclass(frozen=True)
-class CartApproval:
-    cart_hash: str
-    subtotal_paise: int
-    expires_at: datetime
-    approval_id: str = field(default_factory=lambda: secrets.token_urlsafe(16))
-
-    @classmethod
-    def for_cart(cls, cart, *, ttl=APPROVAL_TTL, clock=None):
-        if cart['subtotal_paise'] is None or not cart['items']:
-            raise ProviderError('cart_not_approvable')
-        current = (clock or (lambda: datetime.now(timezone.utc)))()
-        return cls(cart_hash=cart_hash(cart), subtotal_paise=cart['subtotal_paise'], expires_at=current + ttl)
-
-
 def dry_run_receipt(cart):
     """Test-mode outcome: what would be ordered. No order or payment tool is called."""
     return dict(mode=PaymentMode.TEST.value, order_placed=False, provider_id='zepto',
@@ -67,52 +55,76 @@ def dry_run_receipt(cart):
                 notice='Dry run - order not placed. Fees and delivery charges are confirmed only by Zepto at checkout.')
 
 
+def require_cart_approval(approvals, party_id, live, now):
+    """Ask the gate for an approval bound to the live cart. Gate errors propagate unchanged."""
+    if live['subtotal_paise'] is None:
+        raise ProviderError('cart_not_approvable')
+    approval = approvals.require(party_id=party_id, scope=SCOPE, content_hash=cart_hash(live),
+                                 total_paise=live['subtotal_paise'], now=now)
+    if not live['items']:  # Defensive: an empty cart is never an order, even if a gate approved one.
+        raise ProviderError('cart_not_approvable')
+    return approval
+
+
 class ZeptoOrderGate:
     def __init__(self, cart, requested_mode='test', *, env=None, clock=None):
         # Resolved here, never accepted pre-built, so CI checks cannot be bypassed.
         self.cart, self.mode = cart, resolve_payment_mode(requested_mode, env)
         self.clock = clock or (lambda: datetime.now(timezone.utc))
-        self.consumed, self.orders = set(), {}
+        self.orders = {}
 
-    async def call(self, owner, name, arguments, approval):
+    async def execute(self, owner, party_id, approvals, *, now=None):
+        """Test mode: approved dry-run receipt. Real mode: refused until a payment method is chosen."""
+        if self.mode is not PaymentMode.TEST:
+            raise ProviderError(REAL_MODE_DEFERRED)
+        live = await self.cart.view(owner)  # Fresh read; zepto_session_expired propagates.
+        current = now or self.clock()
+        approval = require_cart_approval(approvals, party_id, live, current)
+        receipt = dry_run_receipt(live)
+        approvals.consume(approval.approval_id, now=current)
+        return {**receipt, 'approval_id': approval.approval_id}
+
+    async def call(self, owner, name, arguments, *, party_id, approvals, approval_id=None, now=None):
+        """Reviewed order-tool boundary. Real mode only; not wired into any flow."""
         if name not in ORDER_TOOLS:
             raise ProviderError('unsupported_capability')
         if self.mode is not PaymentMode.REAL:
             raise ProviderError('order_tools_disabled_in_test_mode')
-        if not isinstance(approval, CartApproval):
-            raise ProviderError('approval_required')
-        if approval.expires_at <= self.clock():
-            raise ProviderError('approval_expired')
-        if name in PLACEMENT_TOOLS and approval.approval_id in self.consumed:
-            raise ProviderError('approval_already_used')
-        if name in STATUS_TOOLS and arguments.get('orderId') not in self.orders.get(approval.approval_id, set()):
+        if name in STATUS_TOOLS and arguments.get('orderId') not in self.orders.get(approval_id, set()):
             raise ProviderError('order_not_from_this_approval')
+        current = now or self.clock()
 
         async def steps(session, enabled):
             if name not in enabled:
                 raise ProviderError('schema_incompatible')
+            approval = None
             if name in PLACEMENT_TOOLS:
                 live = await self.cart._call(session, enabled, 'view_cart', {})
-                if cart_hash(live) != approval.cart_hash or live['subtotal_paise'] != approval.subtotal_paise:
-                    raise ProviderError('approval_cart_mismatch')
+                approval = require_cart_approval(approvals, party_id, live, current)
             from jsonschema import ValidationError, validate
             try:
                 validate(arguments, CONTRACT[name]['inputSchema'])
             except ValidationError:
                 raise ProviderError('invalid_provider_arguments') from None
-            return content_of(await session.rpc('tools/call', {'name': name, 'arguments': arguments}))
+            result = content_of(await session.rpc('tools/call', {'name': name, 'arguments': arguments}))
+            return approval, result
 
         connection_id, session = await self.cart._session(owner)
         try:
             async with session:
-                result = await steps(session, enabled_tools(await session.tools()))
+                approval, result = await steps(session, enabled_tools(await session.tools()))
         except ProviderError as error:
             if error.code == 'authentication_required':
                 raise ProviderError('zepto_session_expired') from None
             raise
-        if name in {'create_order', 'create_upi_reserve_pay_order'} and arguments.get('confirmOrder') is True:
+        if name in ORDER_PLACING_TOOLS and arguments.get('confirmOrder') is True:
             # A placed order consumes the approval. orderId field name is UNVERIFIED.
-            self.consumed.add(approval.approval_id)
+            approvals.consume(approval.approval_id, now=current)
             if isinstance(result.get('orderId'), str):
                 self.orders.setdefault(approval.approval_id, set()).add(result['orderId'])
         return result
+
+
+async def execute(party_id, cart, gate, payment_mode='test', *, owner, env=None, now=None):
+    """execute(party_id, cart, gate, payment_mode): cart is the owner's ZeptoCart client."""
+    return await ZeptoOrderGate(cart, payment_mode, env=env).execute(owner, party_id, gate, now=now)
