@@ -1,0 +1,33 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Sugar Rush Bakery",
+  "description": "Deliberately UNREGISTERED bakery fixture for the Scout demo. It is never written to the Identity Registry; it exists to show that verify_agent rejects sellers without an ERC-8004 identity or with a payout address that does not match their registration.",
+  "image": "",
+  "services": [
+    {
+      "name": "x402-quote",
+      "endpoint": "${SCOUT_PUBLIC_BASE_URL:-http://127.0.0.1:8000}/x402/sellers/sugar-rush/quote",
+      "version": "x402-v1"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [],
+  "supportedTrust": [],
+  "scout": {
+    "schema": "scout-agent-v1",
+    "role": "seller",
+    "simulated": true,
+    "unregistered_fixture": true,
+    "seller_id": "sugar-rush",
+    "network": "hedera-testnet",
+    "categories": ["cakes", "bakery"],
+    "region": {"country": "IN", "city": "Bangalore"},
+    "claimed_agent_id": 999999999,
+    "payout": {
+      "chain": "eip155:296",
+      "address": "0x000000000000000000000000000000000000dEaD",
+      "asset": "USDC (HTS 0.0.429274)"
+    }
+  }
+}

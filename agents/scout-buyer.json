@@ -1,0 +1,27 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Scout Buyer",
+  "description": "Scout's buyer agent. Plans a party basket for its human owner, pays x402 quote fees, negotiates with seller agents and pays sellers through an escrow on Hedera testnet only after the human approves the exact cart. Hackathon prototype; testnet funds only.",
+  "image": "",
+  "services": [
+    {
+      "name": "web",
+      "endpoint": "${SCOUT_PUBLIC_BASE_URL:-http://127.0.0.1:8000}/"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [],
+  "supportedTrust": ["reputation"],
+  "scout": {
+    "schema": "scout-agent-v1",
+    "role": "buyer",
+    "network": "hedera-testnet",
+    "region": {"country": "IN", "city": "Bangalore"},
+    "payer": {
+      "chain": "eip155:296",
+      "address": "${HEDERA_BUYER_AGENT_EVM_ADDRESS:-${OWNER_ADDRESS}}",
+      "asset": "USDC (HTS 0.0.429274)"
+    }
+  }
+}
