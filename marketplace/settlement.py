@@ -1,4 +1,6 @@
 from __future__ import annotations
+import logging
+import os
 from typing import Protocol
 from marketplace.db import dumps, loads, event
 
@@ -29,3 +31,18 @@ class MockLedger:
     def hold(self,c,deal,now): return self._apply(c,deal,'hold',now)
     def release(self,c,deal,now): return self._apply(c,deal,'release',now)
     def refund(self,c,deal,now): return self._apply(c,deal,'refund',now)
+
+
+def settlement_from_env(env=None):
+    """MockLedger unless SCOUT_SETTLEMENT=hedera. Under pytest Hedera also needs the live write flags."""
+    env = os.environ if env is None else env
+    kind = env.get('SCOUT_SETTLEMENT', 'mock').strip().lower() or 'mock'
+    if kind == 'mock': return MockLedger()
+    if kind != 'hedera': raise ValueError(f'Unknown SCOUT_SETTLEMENT {kind!r}')
+    live = env.get('SCOUT_LIVE_HEDERA') == '1' and env.get('SCOUT_LIVE_HEDERA_WRITE') == 'settlement'
+    if 'PYTEST_CURRENT_TEST' in env and not live:
+        logging.getLogger(__name__).warning('SCOUT_SETTLEMENT=hedera ignored under pytest; using MockLedger')
+        return MockLedger()
+    from marketplace.onchain.settlement_hedera import HederaEscrowSettlement, RailSettlement
+    rails = [r.strip() for r in env.get('SCOUT_HEDERA_RAILS', 'crypto').split(',') if r.strip()]
+    return RailSettlement(HederaEscrowSettlement.from_env(env), MockLedger(), rails)

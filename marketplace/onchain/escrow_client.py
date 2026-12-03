@@ -101,6 +101,12 @@ class EscrowClient:
         collected, capturable, refundable = self.escrow.functions.paymentState(self.payment_hash(info)).call()
         return {"hasCollectedPayment": collected, "capturableAmount": capturable, "refundableAmount": refundable}
 
+    def is_pre_approved(self, info: PaymentInfo) -> bool:
+        return self.collector.functions.isPreApproved(self.payment_hash(info)).call()
+
+    def chain_timestamp(self) -> int:
+        return int(self.w3.eth.get_block("latest")["timestamp"])
+
     def token_balance(self, token: str, holder: str) -> int:
         """ERC-20 facade balanceOf (HTS tokens expose this at their long-zero address)."""
         erc20 = self.w3.eth.contract(address=to_checksum_address(token), abi=ERC20_BALANCE_ABI)

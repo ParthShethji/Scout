@@ -348,5 +348,85 @@
     "A hollow account converted into a contract by CREATE2 ends with max_automatic_token_associations=0 and no admin key. The TokenStore therefore keeps only the token associations it acquired while hollow. Use one dedicated operator per token: its first authorize must be in that token (USDC).",
     "eth_estimateGas under-prices HTS system-contract transfers (authorize failed INSUFFICIENT_GAS at 150k). Token-moving escrow calls use a fixed 1,000,000 gas limit.",
     "AuthCaptureEscrow and PreApprovalPaymentCollector themselves never hold tokens (collector transferFrom moves payer -> TokenStore directly); both were created with max_automatic_token_associations=-1 anyway."
-  ]
+  ],
+  "day2Settlement": {
+    "ranAt": "2026-12-03T09:45:00+00:00",
+    "adapter": "marketplace/onchain/settlement_hedera.py HederaEscrowSettlement",
+    "operator": "0.0.11711268 (USDC escrow operator)",
+    "payer": "0.0.11711200 (buyer agent)",
+    "receiver": "0.0.11711201 (cake shop)",
+    "conversion": {
+      "inr": "2050.00",
+      "inr_per_usdc": "85",
+      "demo_scale": "0.01",
+      "usdc": "0.241176",
+      "usdc_units": 241176
+    },
+    "scenarios": {
+      "hold_retry_void": {
+        "note": "retried hold with an empty record store detected the on-chain authorization; no second charge",
+        "txs": [
+          {
+            "function": "preApprove",
+            "txHash": "0xc188b0fe7e812ebf2bd948c9d00e65bae5a8de340d8439935386b3903de7a17c",
+            "hashscan": "https://hashscan.io/testnet/transaction/0xc188b0fe7e812ebf2bd948c9d00e65bae5a8de340d8439935386b3903de7a17c"
+          },
+          {
+            "function": "authorize",
+            "txHash": "0xbbc69ed8c7f487f3de3682752a3456b5c3dba7a762fcf6f07838837c37b0bc3a",
+            "hashscan": "https://hashscan.io/testnet/transaction/0xbbc69ed8c7f487f3de3682752a3456b5c3dba7a762fcf6f07838837c37b0bc3a"
+          },
+          {
+            "function": "void",
+            "txHash": "0x5c882d99753eb2aab6221df0b1e2230ee3c251a4eae343fe4c541c229448a73d",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x5c882d99753eb2aab6221df0b1e2230ee3c251a4eae343fe4c541c229448a73d"
+          }
+        ]
+      },
+      "hold_capture": {
+        "txs": [
+          {
+            "function": "preApprove",
+            "txHash": "0x599ba433b7105191123156077ed47afe58cfe2439b2d41bcf0601c8bf523d900",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x599ba433b7105191123156077ed47afe58cfe2439b2d41bcf0601c8bf523d900"
+          },
+          {
+            "function": "authorize",
+            "txHash": "0x1ee18749e824e865ab1f31d7a63676d7f2faf612d6d4e3ec70d90f881e4aa324",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x1ee18749e824e865ab1f31d7a63676d7f2faf612d6d4e3ec70d90f881e4aa324"
+          },
+          {
+            "function": "capture",
+            "txHash": "0x62c74061556e4e971d0c7087c948c6e3c6b06e47184118045caced43f7fbbd42",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x62c74061556e4e971d0c7087c948c6e3c6b06e47184118045caced43f7fbbd42"
+          }
+        ]
+      },
+      "hold_timeout_reclaim": {
+        "txs": [
+          {
+            "function": "preApprove",
+            "txHash": "0x086ded58743ada9a7f227ad9d30cae4f854328dc5fb70dce99864815c57ca6b5",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x086ded58743ada9a7f227ad9d30cae4f854328dc5fb70dce99864815c57ca6b5"
+          },
+          {
+            "function": "authorize",
+            "txHash": "0x6853701da6154e17bf6d646655ddb3beadcd7a110ddb0e220d6325b1251190f2",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x6853701da6154e17bf6d646655ddb3beadcd7a110ddb0e220d6325b1251190f2"
+          },
+          {
+            "function": "reclaim",
+            "txHash": "0x280a4cdb7249c93f3969a02646b05547726569d2a67bff4aad7d4baf5fc0edb1",
+            "hashscan": "https://hashscan.io/testnet/transaction/0x280a4cdb7249c93f3969a02646b05547726569d2a67bff4aad7d4baf5fc0edb1"
+          }
+        ]
+      }
+    },
+    "balancesUnits": {
+      "buyerBefore": 18000000,
+      "buyerAfter": 17758824,
+      "escrowStoreAfter": 0
+    },
+    "hbarFees": 1.07960304
+  }
 }
