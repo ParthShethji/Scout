@@ -1,0 +1,322 @@
+{
+  "user_demo": {
+    "id": "user_demo",
+    "name": "Demo Shopper",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_demo",
+    "synthetic": true
+  },
+  "user_001": {
+    "id": "user_001",
+    "name": "Synthetic Shopper 1",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_001",
+    "synthetic": true
+  },
+  "user_002": {
+    "id": "user_002",
+    "name": "Synthetic Shopper 2",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_002",
+    "synthetic": true
+  },
+  "user_003": {
+    "id": "user_003",
+    "name": "Synthetic Shopper 3",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_003",
+    "synthetic": true
+  },
+  "user_004": {
+    "id": "user_004",
+    "name": "Synthetic Shopper 4",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_004",
+    "synthetic": true
+  },
+  "user_005": {
+    "id": "user_005",
+    "name": "Synthetic Shopper 5",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_005",
+    "synthetic": true
+  },
+  "user_006": {
+    "id": "user_006",
+    "name": "Synthetic Shopper 6",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_006",
+    "synthetic": true
+  },
+  "user_007": {
+    "id": "user_007",
+    "name": "Synthetic Shopper 7",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_007",
+    "synthetic": true
+  },
+  "user_008": {
+    "id": "user_008",
+    "name": "Synthetic Shopper 8",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_008",
+    "synthetic": true
+  },
+  "user_009": {
+    "id": "user_009",
+    "name": "Synthetic Shopper 9",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_009",
+    "synthetic": true
+  },
+  "user_010": {
+    "id": "user_010",
+    "name": "Synthetic Shopper 10",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_010",
+    "synthetic": true
+  },
+  "user_011": {
+    "id": "user_011",
+    "name": "Synthetic Shopper 11",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_011",
+    "synthetic": true
+  },
+  "user_012": {
+    "id": "user_012",
+    "name": "Synthetic Shopper 12",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_012",
+    "synthetic": true
+  },
+  "user_013": {
+    "id": "user_013",
+    "name": "Synthetic Shopper 13",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_013",
+    "synthetic": true
+  },
+  "user_014": {
+    "id": "user_014",
+    "name": "Synthetic Shopper 14",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_014",
+    "synthetic": true
+  },
+  "user_015": {
+    "id": "user_015",
+    "name": "Synthetic Shopper 15",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_015",
+    "synthetic": true
+  },
+  "user_016": {
+    "id": "user_016",
+    "name": "Synthetic Shopper 16",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_016",
+    "synthetic": true
+  },
+  "user_017": {
+    "id": "user_017",
+    "name": "Synthetic Shopper 17",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_017",
+    "synthetic": true
+  },
+  "user_018": {
+    "id": "user_018",
+    "name": "Synthetic Shopper 18",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_018",
+    "synthetic": true
+  },
+  "user_019": {
+    "id": "user_019",
+    "name": "Synthetic Shopper 19",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_019",
+    "synthetic": true
+  },
+  "user_020": {
+    "id": "user_020",
+    "name": "Synthetic Shopper 20",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_020",
+    "synthetic": true
+  },
+  "user_021": {
+    "id": "user_021",
+    "name": "Synthetic Shopper 21",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_021",
+    "synthetic": true
+  },
+  "user_022": {
+    "id": "user_022",
+    "name": "Synthetic Shopper 22",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_022",
+    "synthetic": true
+  },
+  "user_023": {
+    "id": "user_023",
+    "name": "Synthetic Shopper 23",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_023",
+    "synthetic": true
+  },
+  "user_024": {
+    "id": "user_024",
+    "name": "Synthetic Shopper 24",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_024",
+    "synthetic": true
+  },
+  "user_025": {
+    "id": "user_025",
+    "name": "Synthetic Shopper 25",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_025",
+    "synthetic": true
+  },
+  "user_026": {
+    "id": "user_026",
+    "name": "Synthetic Shopper 26",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_026",
+    "synthetic": true
+  },
+  "user_027": {
+    "id": "user_027",
+    "name": "Synthetic Shopper 27",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_027",
+    "synthetic": true
+  },
+  "user_028": {
+    "id": "user_028",
+    "name": "Synthetic Shopper 28",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_028",
+    "synthetic": true
+  },
+  "user_029": {
+    "id": "user_029",
+    "name": "Synthetic Shopper 29",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_029",
+    "synthetic": true
+  },
+  "user_030": {
+    "id": "user_030",
+    "name": "Synthetic Shopper 30",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_030",
+    "synthetic": true
+  },
+  "user_031": {
+    "id": "user_031",
+    "name": "Synthetic Shopper 31",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_031",
+    "synthetic": true
+  },
+  "user_032": {
+    "id": "user_032",
+    "name": "Synthetic Shopper 32",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_032",
+    "synthetic": true
+  },
+  "user_033": {
+    "id": "user_033",
+    "name": "Synthetic Shopper 33",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_033",
+    "synthetic": true
+  },
+  "user_034": {
+    "id": "user_034",
+    "name": "Synthetic Shopper 34",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_034",
+    "synthetic": true
+  },
+  "user_035": {
+    "id": "user_035",
+    "name": "Synthetic Shopper 35",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_035",
+    "synthetic": true
+  },
+  "user_036": {
+    "id": "user_036",
+    "name": "Synthetic Shopper 36",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_036",
+    "synthetic": true
+  },
+  "user_037": {
+    "id": "user_037",
+    "name": "Synthetic Shopper 37",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_037",
+    "synthetic": true
+  },
+  "user_038": {
+    "id": "user_038",
+    "name": "Synthetic Shopper 38",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_038",
+    "synthetic": true
+  },
+  "user_039": {
+    "id": "user_039",
+    "name": "Synthetic Shopper 39",
+    "default_region": "IN",
+    "currency": "INR",
+    "agent_id": "ua_user_039",
+    "synthetic": true
+  }
+}

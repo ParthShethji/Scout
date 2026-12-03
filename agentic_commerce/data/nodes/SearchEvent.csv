@@ -1,0 +1,4 @@
+id:ID(SearchEvent),query,created_at,embedding:float[],:LABEL
+search_0,refurbished phone with security and good camera,2026-09-29T12:00:00Z,,SearchEvent
+search_1,noise cancelling headphones,2026-09-29T12:00:00Z,,SearchEvent
+search_2,phone with long battery life,2026-09-29T12:00:00Z,,SearchEvent

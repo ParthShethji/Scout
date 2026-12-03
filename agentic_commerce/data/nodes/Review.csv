@@ -1,0 +1,13 @@
+id:ID(Review),text,rating:float,created_at,embedding:float[],:LABEL
+review_000,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_001,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_002,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_003,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_004,Battery life disappointed me.,2,2026-09-28T10:00:00Z,,Review
+review_005,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_006,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_007,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_008,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_009,Battery life disappointed me.,2,2026-09-28T10:00:00Z,,Review
+review_010,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review
+review_011,I liked the battery life and security.,5,2026-09-28T10:00:00Z,,Review

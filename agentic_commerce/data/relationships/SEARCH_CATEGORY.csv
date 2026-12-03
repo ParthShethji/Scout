@@ -1,0 +1,4 @@
+start:START_ID(SearchEvent),end:END_ID(Category),:TYPE
+search_0,electronics/smartphones,SEARCH_CATEGORY
+search_1,electronics/headphones,SEARCH_CATEGORY
+search_2,electronics/smartphones,SEARCH_CATEGORY

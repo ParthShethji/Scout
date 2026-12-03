@@ -1,0 +1,75 @@
+[
+  {
+    "name": "get_addresses",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "number",
+          "description": "Page number for pagination, 1-based (default: 1)",
+          "default": 1
+        },
+        "pageSize": {
+          "type": "number",
+          "description": "Number of addresses per page (default: 10, max: 10)",
+          "default": 10
+        },
+        "explicitAddressId": {
+          "type": "string",
+          "description": "Optional saved address ID requested in the current user turn. It takes precedence over selectedAddressId; use only an ID previously returned by get_addresses."
+        },
+        "selectedAddressId": {
+          "type": "string",
+          "description": "Optional saved address ID selected earlier in this conversation/widget flow. Used for continuity only when the current turn has no explicit address request."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional current latitude supplied by the client context. Pass only when the client provides it; never infer it or ask the user to type it. Must be paired with longitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional current longitude supplied by the client context. Pass only when the client provides it; never infer it or ask the user to type it. Must be paired with latitude."
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "search_products",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "addressId": {
+          "type": "string",
+          "description": "REQUIRED: Address ID obtained from get_addresses tool. You MUST call get_addresses first to get this value. Do NOT invent or guess addressId values.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Guest mode: delivery latitude (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Guest mode: delivery longitude (-180 to 180)."
+        },
+        "query": {
+          "type": "string",
+          "description": "REQUIRED: Search query (product name, category, or brand). Cannot be empty.",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "offset": {
+          "type": "number",
+          "description": "Pagination offset (default: 0)",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  }
+]

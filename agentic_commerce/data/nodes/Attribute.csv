@@ -1,0 +1,78 @@
+id:ID(Attribute),name,type,aliases:string[],embedding:float[],:LABEL
+good camera,good camera,feature,camera quality;great camera;photography,,Attribute
+security,security,feature,secure;privacy;secure phone,,Attribute
+battery life,battery life,feature,long battery;long battery life;battery,,Attribute
+noise cancelling,noise cancelling,feature,anc;noise cancellation;active noise cancellation,,Attribute
+bluetooth,bluetooth,feature,wireless;bluetooth connectivity,,Attribute
+lightweight,lightweight,feature,light weight;portable,,Attribute
+repairable,repairable,feature,repairability;easy to repair,,Attribute
+water resistant,water resistant,feature,water resistance;waterproof,,Attribute
+fast processor,fast processor,feature,performance;fast;speed,,Attribute
+high resolution,high resolution,feature,high-res;sharp images,,Attribute
+silicone,silicone,feature,,,Attribute
+stainless steel,stainless steel,feature,,,Attribute
+aluminum,aluminum,feature,,,Attribute
+nonstick,nonstick,feature,,,Attribute
+ceramic,ceramic,feature,,,Attribute
+cast iron,cast iron,feature,,,Attribute
+carbon steel,carbon steel,feature,,,Attribute
+cotton,cotton,feature,,,Attribute
+linen,linen,feature,,,Attribute
+polyester,polyester,feature,,,Attribute
+printed,printed,feature,,,Attribute
+embroidered,embroidered,feature,,,Attribute
+bamboo,bamboo,feature,,,Attribute
+silk,silk,feature,,,Attribute
+plain,plain,feature,,,Attribute
+striped,striped,feature,,,Attribute
+floral,floral,feature,,,Attribute
+plastic,plastic,feature,,,Attribute
+terracotta,terracotta,feature,,,Attribute
+metal,metal,feature,,,Attribute
+wooden,wooden,feature,,,Attribute
+ergonomic,ergonomic,feature,,,Attribute
+telescopic,telescopic,feature,,,Attribute
+nylon,nylon,feature,,,Attribute
+canvas,canvas,feature,,,Attribute
+leather,leather,feature,,,Attribute
+recycled fabric,recycled fabric,feature,,,Attribute
+acrylic,acrylic,feature,,,Attribute
+hardcover,hardcover,feature,,,Attribute
+softcover,softcover,feature,,,Attribute
+spiral bound,spiral bound,feature,,,Attribute
+ring bound,ring bound,feature,,,Attribute
+stitched,stitched,feature,,,Attribute
+white,white,feature,,,Attribute
+cream,cream,feature,,,Attribute
+colored,colored,feature,,,Attribute
+textured,textured,feature,,,Attribute
+archival,archival,feature,,,Attribute
+satin,satin,feature,,,Attribute
+grosgrain,grosgrain,feature,,,Attribute
+velvet,velvet,feature,,,Attribute
+organza,organza,feature,,,Attribute
+washable,washable,feature,,,Attribute
+padded,padded,feature,,,Attribute
+fleece,fleece,feature,,,Attribute
+waterproof,waterproof,feature,,,Attribute
+reversible,reversible,feature,,,Attribute
+beginner,beginner,feature,,,Attribute
+professional,professional,feature,,,Attribute
+compact,compact,feature,,,Attribute
+travel,travel,feature,,,Attribute
+ultralight,ultralight,feature,,,Attribute
+family,family,feature,,,Attribute
+backpacking,backpacking,feature,,,Attribute
+all weather,all weather,feature,,,Attribute
+summer,summer,feature,,,Attribute
+winter,winter,feature,,,Attribute
+reflective,reflective,feature,,,Attribute
+thermal,thermal,feature,,,Attribute
+breathable,breathable,feature,,,Attribute
+denim,denim,feature,,,Attribute
+high visibility,high visibility,feature,,,Attribute
+resin,resin,feature,,,Attribute
+glass,glass,feature,,,Attribute
+jute,jute,feature,,,Attribute
+wool,wool,feature,,,Attribute
+polypropylene,polypropylene,feature,,,Attribute

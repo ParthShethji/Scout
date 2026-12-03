@@ -1,0 +1,6 @@
+# Install only inside the dedicated Kaggle CLM service virtual environment.
+contrastive-lm==0.1.0
+vllm==0.11.0
+transformers==4.57.3
+huggingface-hub==0.36.0
+tokenizers==0.22.1

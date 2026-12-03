@@ -1,0 +1,23 @@
+start:START_ID(Review),end:END_ID(Attribute),sentiment:float,confidence:float,:TYPE
+review_000,battery life,1.0,0.95,MENTIONS
+review_000,security,0.9,0.9,MENTIONS
+review_001,battery life,1.0,0.95,MENTIONS
+review_001,security,0.9,0.9,MENTIONS
+review_002,battery life,1.0,0.95,MENTIONS
+review_002,security,0.9,0.9,MENTIONS
+review_003,battery life,1.0,0.95,MENTIONS
+review_003,security,0.9,0.9,MENTIONS
+review_004,battery life,-1.0,0.95,MENTIONS
+review_005,battery life,1.0,0.95,MENTIONS
+review_005,security,0.9,0.9,MENTIONS
+review_006,battery life,1.0,0.95,MENTIONS
+review_006,security,0.9,0.9,MENTIONS
+review_007,battery life,1.0,0.95,MENTIONS
+review_007,security,0.9,0.9,MENTIONS
+review_008,battery life,1.0,0.95,MENTIONS
+review_008,security,0.9,0.9,MENTIONS
+review_009,battery life,-1.0,0.95,MENTIONS
+review_010,battery life,1.0,0.95,MENTIONS
+review_010,security,0.9,0.9,MENTIONS
+review_011,battery life,1.0,0.95,MENTIONS
+review_011,security,0.9,0.9,MENTIONS

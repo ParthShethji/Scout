@@ -1,0 +1,83 @@
+[
+  {
+    "id": "phones",
+    "text": "Samsung phone",
+    "category": "electronics.phones.smartphones",
+    "city": "Mumbai",
+    "cap": 3000000,
+    "target": 3000000,
+    "preferred": {
+      "brand": "Samsung"
+    }
+  },
+  {
+    "id": "tablets",
+    "text": "Apple tablet",
+    "category": "electronics.tablets.android",
+    "city": "Bengaluru",
+    "cap": 4000000,
+    "target": 3500000,
+    "preferred": {
+      "brand": "Apple"
+    }
+  },
+  {
+    "id": "laptops",
+    "text": "Lenovo laptop",
+    "category": "electronics.laptops.ultrabooks",
+    "city": "Delhi",
+    "cap": 8000000,
+    "target": 7000000,
+    "preferred": {
+      "brand": "Lenovo"
+    }
+  },
+  {
+    "id": "accessories",
+    "text": "new headphone",
+    "category": "electronics.accessories.headphones",
+    "city": "Mumbai",
+    "cap": 400000,
+    "target": 350000,
+    "preferred": {
+      "condition": "new"
+    }
+  },
+  {
+    "id": "rice",
+    "text": "rice",
+    "category": "fmcg.food.rice",
+    "city": "Bengaluru",
+    "cap": 140000,
+    "target": 120000,
+    "preferred": {}
+  },
+  {
+    "id": "cleaning",
+    "text": "detergent",
+    "category": "fmcg.household.cleaning",
+    "city": "Delhi",
+    "cap": 70000,
+    "target": 60000,
+    "preferred": {}
+  },
+  {
+    "id": "delivery",
+    "text": "phone",
+    "category": "electronics.phones.smartphones",
+    "city": "Mumbai",
+    "cap": 3000000,
+    "target": 3000000,
+    "preferred": {},
+    "local_only": true
+  },
+  {
+    "id": "sparse_slack",
+    "text": "soap",
+    "category": "fmcg.personal_care.soap",
+    "city": "Delhi",
+    "cap": 28000,
+    "target": 22000,
+    "preferred": {}
+  }
+]

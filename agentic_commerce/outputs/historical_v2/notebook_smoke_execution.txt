@@ -1,0 +1,16 @@
+Cell 1: passed
+Cell 3: passed
+Cell 5: passed
+Cell 7: passed
+Cell 9: passed
+Cell 11: passed
+Cell 13: passed
+Cell 15: passed
+Cell 17: passed
+Cell 19: passed
+Cell 21: passed
+Cell 23: passed
+Cell 24: passed
+Cell 26: passed
+Cell 28: passed
+All code cells passed sequential Python top-level-await execution, MODE=smoke. No actual Qwen/Tev inference or Jupyter kernel claimed.

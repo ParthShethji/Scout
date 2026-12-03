@@ -1,0 +1,1401 @@
+id:ID(Vendor),name,rating:float,:LABEL
+vendor_0000,Synthetic Vendor 0000,4.35,Vendor
+vendor_0001,Synthetic Vendor 0001,3.62,Vendor
+vendor_0002,Synthetic Vendor 0002,4.65,Vendor
+vendor_0003,Synthetic Vendor 0003,3.28,Vendor
+vendor_0004,Synthetic Vendor 0004,3.61,Vendor
+vendor_0005,Synthetic Vendor 0005,4.89,Vendor
+vendor_0006,Synthetic Vendor 0006,3.78,Vendor
+vendor_0007,Synthetic Vendor 0007,3.68,Vendor
+vendor_0008,Synthetic Vendor 0008,3.28,Vendor
+vendor_0009,Synthetic Vendor 0009,4.75,Vendor
+vendor_0010,Synthetic Vendor 0010,4.92,Vendor
+vendor_0011,Synthetic Vendor 0011,4.92,Vendor
+vendor_0012,Synthetic Vendor 0012,4.67,Vendor
+vendor_0013,Synthetic Vendor 0013,4.99,Vendor
+vendor_0014,Synthetic Vendor 0014,4.34,Vendor
+vendor_0015,Synthetic Vendor 0015,4.65,Vendor
+vendor_0016,Synthetic Vendor 0016,4.64,Vendor
+vendor_0017,Synthetic Vendor 0017,4.19,Vendor
+vendor_0018,Synthetic Vendor 0018,3.9,Vendor
+vendor_0019,Synthetic Vendor 0019,4.11,Vendor
+vendor_0020,Synthetic Vendor 0020,4.38,Vendor
+vendor_0021,Synthetic Vendor 0021,4.99,Vendor
+vendor_0022,Synthetic Vendor 0022,4.65,Vendor
+vendor_0023,Synthetic Vendor 0023,4.44,Vendor
+vendor_0024,Synthetic Vendor 0024,4.19,Vendor
+vendor_0025,Synthetic Vendor 0025,3.86,Vendor
+vendor_0026,Synthetic Vendor 0026,4.79,Vendor
+vendor_0027,Synthetic Vendor 0027,3.6,Vendor
+vendor_0028,Synthetic Vendor 0028,4.42,Vendor
+vendor_0029,Synthetic Vendor 0029,4.12,Vendor
+vendor_0030,Synthetic Vendor 0030,4.73,Vendor
+vendor_0031,Synthetic Vendor 0031,3.51,Vendor
+vendor_0032,Synthetic Vendor 0032,4.82,Vendor
+vendor_0033,Synthetic Vendor 0033,3.24,Vendor
+vendor_0034,Synthetic Vendor 0034,4.44,Vendor
+vendor_0035,Synthetic Vendor 0035,4.16,Vendor
+vendor_0036,Synthetic Vendor 0036,4.6,Vendor
+vendor_0037,Synthetic Vendor 0037,3.89,Vendor
+vendor_0038,Synthetic Vendor 0038,4.45,Vendor
+vendor_0039,Synthetic Vendor 0039,4.4,Vendor
+vendor_0040,Synthetic Vendor 0040,3.88,Vendor
+vendor_0041,Synthetic Vendor 0041,3.32,Vendor
+vendor_0042,Synthetic Vendor 0042,4.58,Vendor
+vendor_0043,Synthetic Vendor 0043,4.7,Vendor
+vendor_0044,Synthetic Vendor 0044,3.22,Vendor
+vendor_0045,Synthetic Vendor 0045,4.17,Vendor
+vendor_0046,Synthetic Vendor 0046,4.73,Vendor
+vendor_0047,Synthetic Vendor 0047,4.08,Vendor
+vendor_0048,Synthetic Vendor 0048,3.82,Vendor
+vendor_0049,Synthetic Vendor 0049,4.07,Vendor
+vendor_0050,Synthetic Vendor 0050,3.3,Vendor
+vendor_0051,Synthetic Vendor 0051,4.06,Vendor
+vendor_0052,Synthetic Vendor 0052,4.31,Vendor
+vendor_0053,Synthetic Vendor 0053,3.48,Vendor
+vendor_0054,Synthetic Vendor 0054,3.33,Vendor
+vendor_0055,Synthetic Vendor 0055,4.55,Vendor
+vendor_0056,Synthetic Vendor 0056,3.98,Vendor
+vendor_0057,Synthetic Vendor 0057,4.05,Vendor
+vendor_0058,Synthetic Vendor 0058,3.49,Vendor
+vendor_0059,Synthetic Vendor 0059,4.13,Vendor
+vendor_0060,Synthetic Vendor 0060,3.44,Vendor
+vendor_0061,Synthetic Vendor 0061,3.6,Vendor
+vendor_0062,Synthetic Vendor 0062,3.54,Vendor
+vendor_0063,Synthetic Vendor 0063,4.39,Vendor
+vendor_0064,Synthetic Vendor 0064,4.74,Vendor
+vendor_0065,Synthetic Vendor 0065,3.99,Vendor
+vendor_0066,Synthetic Vendor 0066,3.79,Vendor
+vendor_0067,Synthetic Vendor 0067,3.98,Vendor
+vendor_0068,Synthetic Vendor 0068,3.64,Vendor
+vendor_0069,Synthetic Vendor 0069,3.66,Vendor
+vendor_0070,Synthetic Vendor 0070,4.72,Vendor
+vendor_0071,Synthetic Vendor 0071,4.76,Vendor
+vendor_0072,Synthetic Vendor 0072,4.33,Vendor
+vendor_0073,Synthetic Vendor 0073,4.17,Vendor
+vendor_0074,Synthetic Vendor 0074,4.75,Vendor
+vendor_0075,Synthetic Vendor 0075,4.35,Vendor
+vendor_0076,Synthetic Vendor 0076,3.93,Vendor
+vendor_0077,Synthetic Vendor 0077,3.48,Vendor
+vendor_0078,Synthetic Vendor 0078,3.86,Vendor
+vendor_0079,Synthetic Vendor 0079,3.64,Vendor
+vendor_0080,Synthetic Vendor 0080,4.17,Vendor
+vendor_0081,Synthetic Vendor 0081,3.4,Vendor
+vendor_0082,Synthetic Vendor 0082,3.26,Vendor
+vendor_0083,Synthetic Vendor 0083,4.19,Vendor
+vendor_0084,Synthetic Vendor 0084,3.61,Vendor
+vendor_0085,Synthetic Vendor 0085,3.35,Vendor
+vendor_0086,Synthetic Vendor 0086,3.72,Vendor
+vendor_0087,Synthetic Vendor 0087,3.61,Vendor
+vendor_0088,Synthetic Vendor 0088,4.22,Vendor
+vendor_0089,Synthetic Vendor 0089,4.6,Vendor
+vendor_0090,Synthetic Vendor 0090,3.69,Vendor
+vendor_0091,Synthetic Vendor 0091,3.57,Vendor
+vendor_0092,Synthetic Vendor 0092,4.4,Vendor
+vendor_0093,Synthetic Vendor 0093,3.24,Vendor
+vendor_0094,Synthetic Vendor 0094,4.54,Vendor
+vendor_0095,Synthetic Vendor 0095,3.66,Vendor
+vendor_0096,Synthetic Vendor 0096,3.99,Vendor
+vendor_0097,Synthetic Vendor 0097,4.7,Vendor
+vendor_0098,Synthetic Vendor 0098,3.47,Vendor
+vendor_0099,Synthetic Vendor 0099,3.49,Vendor
+vendor_0100,Synthetic Vendor 0100,4.42,Vendor
+vendor_0101,Synthetic Vendor 0101,4.89,Vendor
+vendor_0102,Synthetic Vendor 0102,3.52,Vendor
+vendor_0103,Synthetic Vendor 0103,4.58,Vendor
+vendor_0104,Synthetic Vendor 0104,4.95,Vendor
+vendor_0105,Synthetic Vendor 0105,3.89,Vendor
+vendor_0106,Synthetic Vendor 0106,4.73,Vendor
+vendor_0107,Synthetic Vendor 0107,3.87,Vendor
+vendor_0108,Synthetic Vendor 0108,3.45,Vendor
+vendor_0109,Synthetic Vendor 0109,3.63,Vendor
+vendor_0110,Synthetic Vendor 0110,3.97,Vendor
+vendor_0111,Synthetic Vendor 0111,3.87,Vendor
+vendor_0112,Synthetic Vendor 0112,3.81,Vendor
+vendor_0113,Synthetic Vendor 0113,3.76,Vendor
+vendor_0114,Synthetic Vendor 0114,3.99,Vendor
+vendor_0115,Synthetic Vendor 0115,4.99,Vendor
+vendor_0116,Synthetic Vendor 0116,3.83,Vendor
+vendor_0117,Synthetic Vendor 0117,4.29,Vendor
+vendor_0118,Synthetic Vendor 0118,4.57,Vendor
+vendor_0119,Synthetic Vendor 0119,4.21,Vendor
+vendor_0120,Synthetic Vendor 0120,3.36,Vendor
+vendor_0121,Synthetic Vendor 0121,3.6,Vendor
+vendor_0122,Synthetic Vendor 0122,5.0,Vendor
+vendor_0123,Synthetic Vendor 0123,4.6,Vendor
+vendor_0124,Synthetic Vendor 0124,4.13,Vendor
+vendor_0125,Synthetic Vendor 0125,3.48,Vendor
+vendor_0126,Synthetic Vendor 0126,4.31,Vendor
+vendor_0127,Synthetic Vendor 0127,4.07,Vendor
+vendor_0128,Synthetic Vendor 0128,3.42,Vendor
+vendor_0129,Synthetic Vendor 0129,4.1,Vendor
+vendor_0130,Synthetic Vendor 0130,4.09,Vendor
+vendor_0131,Synthetic Vendor 0131,4.21,Vendor
+vendor_0132,Synthetic Vendor 0132,4.56,Vendor
+vendor_0133,Synthetic Vendor 0133,4.13,Vendor
+vendor_0134,Synthetic Vendor 0134,3.86,Vendor
+vendor_0135,Synthetic Vendor 0135,4.06,Vendor
+vendor_0136,Synthetic Vendor 0136,3.57,Vendor
+vendor_0137,Synthetic Vendor 0137,4.16,Vendor
+vendor_0138,Synthetic Vendor 0138,4.47,Vendor
+vendor_0139,Synthetic Vendor 0139,3.34,Vendor
+vendor_0140,Synthetic Vendor 0140,4.83,Vendor
+vendor_0141,Synthetic Vendor 0141,4.79,Vendor
+vendor_0142,Synthetic Vendor 0142,4.73,Vendor
+vendor_0143,Synthetic Vendor 0143,4.98,Vendor
+vendor_0144,Synthetic Vendor 0144,4.53,Vendor
+vendor_0145,Synthetic Vendor 0145,4.06,Vendor
+vendor_0146,Synthetic Vendor 0146,3.63,Vendor
+vendor_0147,Synthetic Vendor 0147,4.92,Vendor
+vendor_0148,Synthetic Vendor 0148,4.47,Vendor
+vendor_0149,Synthetic Vendor 0149,4.25,Vendor
+vendor_0150,Synthetic Vendor 0150,3.66,Vendor
+vendor_0151,Synthetic Vendor 0151,4.58,Vendor
+vendor_0152,Synthetic Vendor 0152,3.41,Vendor
+vendor_0153,Synthetic Vendor 0153,3.54,Vendor
+vendor_0154,Synthetic Vendor 0154,3.92,Vendor
+vendor_0155,Synthetic Vendor 0155,3.94,Vendor
+vendor_0156,Synthetic Vendor 0156,3.47,Vendor
+vendor_0157,Synthetic Vendor 0157,3.44,Vendor
+vendor_0158,Synthetic Vendor 0158,4.29,Vendor
+vendor_0159,Synthetic Vendor 0159,4.47,Vendor
+vendor_0160,Synthetic Vendor 0160,4.97,Vendor
+vendor_0161,Synthetic Vendor 0161,3.79,Vendor
+vendor_0162,Synthetic Vendor 0162,4.63,Vendor
+vendor_0163,Synthetic Vendor 0163,4.47,Vendor
+vendor_0164,Synthetic Vendor 0164,4.5,Vendor
+vendor_0165,Synthetic Vendor 0165,3.91,Vendor
+vendor_0166,Synthetic Vendor 0166,4.06,Vendor
+vendor_0167,Synthetic Vendor 0167,4.45,Vendor
+vendor_0168,Synthetic Vendor 0168,4.68,Vendor
+vendor_0169,Synthetic Vendor 0169,3.82,Vendor
+vendor_0170,Synthetic Vendor 0170,4.08,Vendor
+vendor_0171,Synthetic Vendor 0171,3.88,Vendor
+vendor_0172,Synthetic Vendor 0172,3.98,Vendor
+vendor_0173,Synthetic Vendor 0173,4.82,Vendor
+vendor_0174,Synthetic Vendor 0174,3.96,Vendor
+vendor_0175,Synthetic Vendor 0175,4.32,Vendor
+vendor_0176,Synthetic Vendor 0176,4.34,Vendor
+vendor_0177,Synthetic Vendor 0177,4.48,Vendor
+vendor_0178,Synthetic Vendor 0178,3.88,Vendor
+vendor_0179,Synthetic Vendor 0179,4.38,Vendor
+vendor_0180,Synthetic Vendor 0180,4.03,Vendor
+vendor_0181,Synthetic Vendor 0181,4.14,Vendor
+vendor_0182,Synthetic Vendor 0182,4.42,Vendor
+vendor_0183,Synthetic Vendor 0183,3.98,Vendor
+vendor_0184,Synthetic Vendor 0184,3.54,Vendor
+vendor_0185,Synthetic Vendor 0185,4.02,Vendor
+vendor_0186,Synthetic Vendor 0186,3.45,Vendor
+vendor_0187,Synthetic Vendor 0187,3.77,Vendor
+vendor_0188,Synthetic Vendor 0188,4.48,Vendor
+vendor_0189,Synthetic Vendor 0189,4.54,Vendor
+vendor_0190,Synthetic Vendor 0190,4.69,Vendor
+vendor_0191,Synthetic Vendor 0191,3.97,Vendor
+vendor_0192,Synthetic Vendor 0192,4.91,Vendor
+vendor_0193,Synthetic Vendor 0193,3.91,Vendor
+vendor_0194,Synthetic Vendor 0194,3.86,Vendor
+vendor_0195,Synthetic Vendor 0195,4.68,Vendor
+vendor_0196,Synthetic Vendor 0196,4.74,Vendor
+vendor_0197,Synthetic Vendor 0197,4.4,Vendor
+vendor_0198,Synthetic Vendor 0198,3.34,Vendor
+vendor_0199,Synthetic Vendor 0199,4.65,Vendor
+vendor_0200,Synthetic Vendor 0200,3.58,Vendor
+vendor_0201,Synthetic Vendor 0201,3.65,Vendor
+vendor_0202,Synthetic Vendor 0202,4.36,Vendor
+vendor_0203,Synthetic Vendor 0203,4.22,Vendor
+vendor_0204,Synthetic Vendor 0204,3.72,Vendor
+vendor_0205,Synthetic Vendor 0205,3.79,Vendor
+vendor_0206,Synthetic Vendor 0206,3.3,Vendor
+vendor_0207,Synthetic Vendor 0207,4.55,Vendor
+vendor_0208,Synthetic Vendor 0208,3.85,Vendor
+vendor_0209,Synthetic Vendor 0209,4.05,Vendor
+vendor_0210,Synthetic Vendor 0210,4.23,Vendor
+vendor_0211,Synthetic Vendor 0211,3.21,Vendor
+vendor_0212,Synthetic Vendor 0212,3.94,Vendor
+vendor_0213,Synthetic Vendor 0213,4.95,Vendor
+vendor_0214,Synthetic Vendor 0214,4.68,Vendor
+vendor_0215,Synthetic Vendor 0215,3.62,Vendor
+vendor_0216,Synthetic Vendor 0216,3.75,Vendor
+vendor_0217,Synthetic Vendor 0217,3.29,Vendor
+vendor_0218,Synthetic Vendor 0218,4.61,Vendor
+vendor_0219,Synthetic Vendor 0219,4.0,Vendor
+vendor_0220,Synthetic Vendor 0220,3.84,Vendor
+vendor_0221,Synthetic Vendor 0221,3.89,Vendor
+vendor_0222,Synthetic Vendor 0222,3.52,Vendor
+vendor_0223,Synthetic Vendor 0223,4.16,Vendor
+vendor_0224,Synthetic Vendor 0224,4.91,Vendor
+vendor_0225,Synthetic Vendor 0225,3.2,Vendor
+vendor_0226,Synthetic Vendor 0226,4.93,Vendor
+vendor_0227,Synthetic Vendor 0227,4.47,Vendor
+vendor_0228,Synthetic Vendor 0228,3.26,Vendor
+vendor_0229,Synthetic Vendor 0229,4.51,Vendor
+vendor_0230,Synthetic Vendor 0230,3.96,Vendor
+vendor_0231,Synthetic Vendor 0231,3.73,Vendor
+vendor_0232,Synthetic Vendor 0232,4.9,Vendor
+vendor_0233,Synthetic Vendor 0233,3.63,Vendor
+vendor_0234,Synthetic Vendor 0234,3.57,Vendor
+vendor_0235,Synthetic Vendor 0235,3.89,Vendor
+vendor_0236,Synthetic Vendor 0236,4.65,Vendor
+vendor_0237,Synthetic Vendor 0237,4.49,Vendor
+vendor_0238,Synthetic Vendor 0238,3.98,Vendor
+vendor_0239,Synthetic Vendor 0239,4.77,Vendor
+vendor_0240,Synthetic Vendor 0240,4.38,Vendor
+vendor_0241,Synthetic Vendor 0241,4.86,Vendor
+vendor_0242,Synthetic Vendor 0242,3.68,Vendor
+vendor_0243,Synthetic Vendor 0243,4.11,Vendor
+vendor_0244,Synthetic Vendor 0244,4.04,Vendor
+vendor_0245,Synthetic Vendor 0245,4.81,Vendor
+vendor_0246,Synthetic Vendor 0246,4.12,Vendor
+vendor_0247,Synthetic Vendor 0247,4.73,Vendor
+vendor_0248,Synthetic Vendor 0248,4.07,Vendor
+vendor_0249,Synthetic Vendor 0249,4.66,Vendor
+vendor_0250,Synthetic Vendor 0250,4.23,Vendor
+vendor_0251,Synthetic Vendor 0251,3.43,Vendor
+vendor_0252,Synthetic Vendor 0252,3.87,Vendor
+vendor_0253,Synthetic Vendor 0253,3.3,Vendor
+vendor_0254,Synthetic Vendor 0254,3.76,Vendor
+vendor_0255,Synthetic Vendor 0255,3.97,Vendor
+vendor_0256,Synthetic Vendor 0256,3.61,Vendor
+vendor_0257,Synthetic Vendor 0257,4.14,Vendor
+vendor_0258,Synthetic Vendor 0258,4.26,Vendor
+vendor_0259,Synthetic Vendor 0259,3.95,Vendor
+vendor_0260,Synthetic Vendor 0260,3.45,Vendor
+vendor_0261,Synthetic Vendor 0261,3.73,Vendor
+vendor_0262,Synthetic Vendor 0262,4.6,Vendor
+vendor_0263,Synthetic Vendor 0263,3.85,Vendor
+vendor_0264,Synthetic Vendor 0264,4.67,Vendor
+vendor_0265,Synthetic Vendor 0265,3.31,Vendor
+vendor_0266,Synthetic Vendor 0266,4.51,Vendor
+vendor_0267,Synthetic Vendor 0267,4.13,Vendor
+vendor_0268,Synthetic Vendor 0268,4.11,Vendor
+vendor_0269,Synthetic Vendor 0269,3.34,Vendor
+vendor_0270,Synthetic Vendor 0270,4.19,Vendor
+vendor_0271,Synthetic Vendor 0271,4.32,Vendor
+vendor_0272,Synthetic Vendor 0272,4.46,Vendor
+vendor_0273,Synthetic Vendor 0273,4.68,Vendor
+vendor_0274,Synthetic Vendor 0274,3.21,Vendor
+vendor_0275,Synthetic Vendor 0275,3.95,Vendor
+vendor_0276,Synthetic Vendor 0276,3.77,Vendor
+vendor_0277,Synthetic Vendor 0277,3.83,Vendor
+vendor_0278,Synthetic Vendor 0278,4.41,Vendor
+vendor_0279,Synthetic Vendor 0279,4.53,Vendor
+vendor_0280,Synthetic Vendor 0280,4.54,Vendor
+vendor_0281,Synthetic Vendor 0281,3.55,Vendor
+vendor_0282,Synthetic Vendor 0282,4.72,Vendor
+vendor_0283,Synthetic Vendor 0283,3.77,Vendor
+vendor_0284,Synthetic Vendor 0284,3.59,Vendor
+vendor_0285,Synthetic Vendor 0285,3.89,Vendor
+vendor_0286,Synthetic Vendor 0286,4.91,Vendor
+vendor_0287,Synthetic Vendor 0287,3.33,Vendor
+vendor_0288,Synthetic Vendor 0288,4.84,Vendor
+vendor_0289,Synthetic Vendor 0289,3.28,Vendor
+vendor_0290,Synthetic Vendor 0290,3.6,Vendor
+vendor_0291,Synthetic Vendor 0291,4.17,Vendor
+vendor_0292,Synthetic Vendor 0292,4.41,Vendor
+vendor_0293,Synthetic Vendor 0293,4.38,Vendor
+vendor_0294,Synthetic Vendor 0294,4.65,Vendor
+vendor_0295,Synthetic Vendor 0295,3.85,Vendor
+vendor_0296,Synthetic Vendor 0296,4.34,Vendor
+vendor_0297,Synthetic Vendor 0297,4.74,Vendor
+vendor_0298,Synthetic Vendor 0298,4.22,Vendor
+vendor_0299,Synthetic Vendor 0299,4.83,Vendor
+vendor_0300,Synthetic Vendor 0300,3.51,Vendor
+vendor_0301,Synthetic Vendor 0301,3.99,Vendor
+vendor_0302,Synthetic Vendor 0302,4.5,Vendor
+vendor_0303,Synthetic Vendor 0303,3.27,Vendor
+vendor_0304,Synthetic Vendor 0304,4.99,Vendor
+vendor_0305,Synthetic Vendor 0305,3.61,Vendor
+vendor_0306,Synthetic Vendor 0306,4.78,Vendor
+vendor_0307,Synthetic Vendor 0307,3.97,Vendor
+vendor_0308,Synthetic Vendor 0308,4.48,Vendor
+vendor_0309,Synthetic Vendor 0309,4.25,Vendor
+vendor_0310,Synthetic Vendor 0310,4.07,Vendor
+vendor_0311,Synthetic Vendor 0311,4.19,Vendor
+vendor_0312,Synthetic Vendor 0312,3.87,Vendor
+vendor_0313,Synthetic Vendor 0313,4.38,Vendor
+vendor_0314,Synthetic Vendor 0314,4.96,Vendor
+vendor_0315,Synthetic Vendor 0315,4.51,Vendor
+vendor_0316,Synthetic Vendor 0316,4.21,Vendor
+vendor_0317,Synthetic Vendor 0317,4.03,Vendor
+vendor_0318,Synthetic Vendor 0318,3.22,Vendor
+vendor_0319,Synthetic Vendor 0319,3.68,Vendor
+vendor_0320,Synthetic Vendor 0320,4.6,Vendor
+vendor_0321,Synthetic Vendor 0321,4.58,Vendor
+vendor_0322,Synthetic Vendor 0322,4.6,Vendor
+vendor_0323,Synthetic Vendor 0323,3.63,Vendor
+vendor_0324,Synthetic Vendor 0324,3.44,Vendor
+vendor_0325,Synthetic Vendor 0325,3.96,Vendor
+vendor_0326,Synthetic Vendor 0326,4.06,Vendor
+vendor_0327,Synthetic Vendor 0327,3.56,Vendor
+vendor_0328,Synthetic Vendor 0328,4.34,Vendor
+vendor_0329,Synthetic Vendor 0329,3.72,Vendor
+vendor_0330,Synthetic Vendor 0330,3.65,Vendor
+vendor_0331,Synthetic Vendor 0331,4.58,Vendor
+vendor_0332,Synthetic Vendor 0332,3.51,Vendor
+vendor_0333,Synthetic Vendor 0333,4.78,Vendor
+vendor_0334,Synthetic Vendor 0334,3.2,Vendor
+vendor_0335,Synthetic Vendor 0335,3.87,Vendor
+vendor_0336,Synthetic Vendor 0336,4.58,Vendor
+vendor_0337,Synthetic Vendor 0337,4.09,Vendor
+vendor_0338,Synthetic Vendor 0338,3.23,Vendor
+vendor_0339,Synthetic Vendor 0339,4.18,Vendor
+vendor_0340,Synthetic Vendor 0340,4.59,Vendor
+vendor_0341,Synthetic Vendor 0341,3.56,Vendor
+vendor_0342,Synthetic Vendor 0342,4.94,Vendor
+vendor_0343,Synthetic Vendor 0343,4.46,Vendor
+vendor_0344,Synthetic Vendor 0344,4.07,Vendor
+vendor_0345,Synthetic Vendor 0345,4.01,Vendor
+vendor_0346,Synthetic Vendor 0346,4.38,Vendor
+vendor_0347,Synthetic Vendor 0347,3.32,Vendor
+vendor_0348,Synthetic Vendor 0348,4.26,Vendor
+vendor_0349,Synthetic Vendor 0349,3.3,Vendor
+vendor_0350,Synthetic Vendor 0350,3.55,Vendor
+vendor_0351,Synthetic Vendor 0351,3.52,Vendor
+vendor_0352,Synthetic Vendor 0352,4.18,Vendor
+vendor_0353,Synthetic Vendor 0353,4.8,Vendor
+vendor_0354,Synthetic Vendor 0354,4.8,Vendor
+vendor_0355,Synthetic Vendor 0355,4.82,Vendor
+vendor_0356,Synthetic Vendor 0356,4.28,Vendor
+vendor_0357,Synthetic Vendor 0357,3.29,Vendor
+vendor_0358,Synthetic Vendor 0358,4.19,Vendor
+vendor_0359,Synthetic Vendor 0359,4.52,Vendor
+vendor_0360,Synthetic Vendor 0360,3.82,Vendor
+vendor_0361,Synthetic Vendor 0361,4.73,Vendor
+vendor_0362,Synthetic Vendor 0362,4.53,Vendor
+vendor_0363,Synthetic Vendor 0363,3.71,Vendor
+vendor_0364,Synthetic Vendor 0364,4.37,Vendor
+vendor_0365,Synthetic Vendor 0365,4.15,Vendor
+vendor_0366,Synthetic Vendor 0366,3.66,Vendor
+vendor_0367,Synthetic Vendor 0367,3.47,Vendor
+vendor_0368,Synthetic Vendor 0368,4.82,Vendor
+vendor_0369,Synthetic Vendor 0369,4.95,Vendor
+vendor_0370,Synthetic Vendor 0370,4.44,Vendor
+vendor_0371,Synthetic Vendor 0371,3.26,Vendor
+vendor_0372,Synthetic Vendor 0372,3.97,Vendor
+vendor_0373,Synthetic Vendor 0373,3.91,Vendor
+vendor_0374,Synthetic Vendor 0374,4.3,Vendor
+vendor_0375,Synthetic Vendor 0375,4.01,Vendor
+vendor_0376,Synthetic Vendor 0376,3.85,Vendor
+vendor_0377,Synthetic Vendor 0377,4.48,Vendor
+vendor_0378,Synthetic Vendor 0378,4.1,Vendor
+vendor_0379,Synthetic Vendor 0379,3.7,Vendor
+vendor_0380,Synthetic Vendor 0380,3.29,Vendor
+vendor_0381,Synthetic Vendor 0381,3.78,Vendor
+vendor_0382,Synthetic Vendor 0382,3.3,Vendor
+vendor_0383,Synthetic Vendor 0383,4.09,Vendor
+vendor_0384,Synthetic Vendor 0384,4.53,Vendor
+vendor_0385,Synthetic Vendor 0385,3.75,Vendor
+vendor_0386,Synthetic Vendor 0386,3.81,Vendor
+vendor_0387,Synthetic Vendor 0387,4.5,Vendor
+vendor_0388,Synthetic Vendor 0388,3.54,Vendor
+vendor_0389,Synthetic Vendor 0389,3.52,Vendor
+vendor_0390,Synthetic Vendor 0390,4.59,Vendor
+vendor_0391,Synthetic Vendor 0391,4.77,Vendor
+vendor_0392,Synthetic Vendor 0392,3.77,Vendor
+vendor_0393,Synthetic Vendor 0393,3.77,Vendor
+vendor_0394,Synthetic Vendor 0394,3.29,Vendor
+vendor_0395,Synthetic Vendor 0395,4.66,Vendor
+vendor_0396,Synthetic Vendor 0396,3.46,Vendor
+vendor_0397,Synthetic Vendor 0397,4.72,Vendor
+vendor_0398,Synthetic Vendor 0398,4.26,Vendor
+vendor_0399,Synthetic Vendor 0399,3.51,Vendor
+vendor_0400,Synthetic Vendor 0400,4.67,Vendor
+vendor_0401,Synthetic Vendor 0401,4.31,Vendor
+vendor_0402,Synthetic Vendor 0402,3.93,Vendor
+vendor_0403,Synthetic Vendor 0403,4.33,Vendor
+vendor_0404,Synthetic Vendor 0404,5.0,Vendor
+vendor_0405,Synthetic Vendor 0405,4.75,Vendor
+vendor_0406,Synthetic Vendor 0406,4.1,Vendor
+vendor_0407,Synthetic Vendor 0407,4.93,Vendor
+vendor_0408,Synthetic Vendor 0408,4.64,Vendor
+vendor_0409,Synthetic Vendor 0409,3.5,Vendor
+vendor_0410,Synthetic Vendor 0410,3.25,Vendor
+vendor_0411,Synthetic Vendor 0411,4.27,Vendor
+vendor_0412,Synthetic Vendor 0412,4.27,Vendor
+vendor_0413,Synthetic Vendor 0413,4.68,Vendor
+vendor_0414,Synthetic Vendor 0414,4.77,Vendor
+vendor_0415,Synthetic Vendor 0415,4.64,Vendor
+vendor_0416,Synthetic Vendor 0416,4.41,Vendor
+vendor_0417,Synthetic Vendor 0417,3.37,Vendor
+vendor_0418,Synthetic Vendor 0418,3.66,Vendor
+vendor_0419,Synthetic Vendor 0419,4.99,Vendor
+vendor_0420,Synthetic Vendor 0420,3.59,Vendor
+vendor_0421,Synthetic Vendor 0421,4.88,Vendor
+vendor_0422,Synthetic Vendor 0422,4.61,Vendor
+vendor_0423,Synthetic Vendor 0423,4.93,Vendor
+vendor_0424,Synthetic Vendor 0424,4.34,Vendor
+vendor_0425,Synthetic Vendor 0425,4.7,Vendor
+vendor_0426,Synthetic Vendor 0426,4.17,Vendor
+vendor_0427,Synthetic Vendor 0427,3.29,Vendor
+vendor_0428,Synthetic Vendor 0428,4.7,Vendor
+vendor_0429,Synthetic Vendor 0429,4.45,Vendor
+vendor_0430,Synthetic Vendor 0430,4.87,Vendor
+vendor_0431,Synthetic Vendor 0431,3.51,Vendor
+vendor_0432,Synthetic Vendor 0432,4.15,Vendor
+vendor_0433,Synthetic Vendor 0433,4.84,Vendor
+vendor_0434,Synthetic Vendor 0434,3.29,Vendor
+vendor_0435,Synthetic Vendor 0435,4.42,Vendor
+vendor_0436,Synthetic Vendor 0436,4.8,Vendor
+vendor_0437,Synthetic Vendor 0437,3.26,Vendor
+vendor_0438,Synthetic Vendor 0438,4.91,Vendor
+vendor_0439,Synthetic Vendor 0439,4.77,Vendor
+vendor_0440,Synthetic Vendor 0440,3.91,Vendor
+vendor_0441,Synthetic Vendor 0441,3.23,Vendor
+vendor_0442,Synthetic Vendor 0442,4.33,Vendor
+vendor_0443,Synthetic Vendor 0443,4.32,Vendor
+vendor_0444,Synthetic Vendor 0444,3.32,Vendor
+vendor_0445,Synthetic Vendor 0445,3.96,Vendor
+vendor_0446,Synthetic Vendor 0446,4.64,Vendor
+vendor_0447,Synthetic Vendor 0447,3.47,Vendor
+vendor_0448,Synthetic Vendor 0448,3.24,Vendor
+vendor_0449,Synthetic Vendor 0449,3.44,Vendor
+vendor_0450,Synthetic Vendor 0450,3.53,Vendor
+vendor_0451,Synthetic Vendor 0451,4.47,Vendor
+vendor_0452,Synthetic Vendor 0452,3.48,Vendor
+vendor_0453,Synthetic Vendor 0453,4.06,Vendor
+vendor_0454,Synthetic Vendor 0454,4.25,Vendor
+vendor_0455,Synthetic Vendor 0455,4.9,Vendor
+vendor_0456,Synthetic Vendor 0456,3.36,Vendor
+vendor_0457,Synthetic Vendor 0457,4.98,Vendor
+vendor_0458,Synthetic Vendor 0458,3.89,Vendor
+vendor_0459,Synthetic Vendor 0459,4.7,Vendor
+vendor_0460,Synthetic Vendor 0460,4.25,Vendor
+vendor_0461,Synthetic Vendor 0461,4.45,Vendor
+vendor_0462,Synthetic Vendor 0462,4.33,Vendor
+vendor_0463,Synthetic Vendor 0463,4.6,Vendor
+vendor_0464,Synthetic Vendor 0464,3.34,Vendor
+vendor_0465,Synthetic Vendor 0465,3.41,Vendor
+vendor_0466,Synthetic Vendor 0466,3.98,Vendor
+vendor_0467,Synthetic Vendor 0467,3.53,Vendor
+vendor_0468,Synthetic Vendor 0468,3.38,Vendor
+vendor_0469,Synthetic Vendor 0469,3.99,Vendor
+vendor_0470,Synthetic Vendor 0470,4.57,Vendor
+vendor_0471,Synthetic Vendor 0471,4.0,Vendor
+vendor_0472,Synthetic Vendor 0472,4.39,Vendor
+vendor_0473,Synthetic Vendor 0473,3.93,Vendor
+vendor_0474,Synthetic Vendor 0474,3.93,Vendor
+vendor_0475,Synthetic Vendor 0475,3.3,Vendor
+vendor_0476,Synthetic Vendor 0476,4.55,Vendor
+vendor_0477,Synthetic Vendor 0477,3.97,Vendor
+vendor_0478,Synthetic Vendor 0478,3.76,Vendor
+vendor_0479,Synthetic Vendor 0479,4.95,Vendor
+vendor_0480,Synthetic Vendor 0480,3.81,Vendor
+vendor_0481,Synthetic Vendor 0481,3.75,Vendor
+vendor_0482,Synthetic Vendor 0482,3.9,Vendor
+vendor_0483,Synthetic Vendor 0483,3.56,Vendor
+vendor_0484,Synthetic Vendor 0484,3.37,Vendor
+vendor_0485,Synthetic Vendor 0485,3.65,Vendor
+vendor_0486,Synthetic Vendor 0486,4.16,Vendor
+vendor_0487,Synthetic Vendor 0487,4.75,Vendor
+vendor_0488,Synthetic Vendor 0488,3.25,Vendor
+vendor_0489,Synthetic Vendor 0489,4.36,Vendor
+vendor_0490,Synthetic Vendor 0490,4.5,Vendor
+vendor_0491,Synthetic Vendor 0491,3.79,Vendor
+vendor_0492,Synthetic Vendor 0492,4.16,Vendor
+vendor_0493,Synthetic Vendor 0493,4.83,Vendor
+vendor_0494,Synthetic Vendor 0494,4.74,Vendor
+vendor_0495,Synthetic Vendor 0495,4.76,Vendor
+vendor_0496,Synthetic Vendor 0496,4.57,Vendor
+vendor_0497,Synthetic Vendor 0497,4.95,Vendor
+vendor_0498,Synthetic Vendor 0498,3.35,Vendor
+vendor_0499,Synthetic Vendor 0499,3.97,Vendor
+vendor_0500,Synthetic Vendor 0500,3.54,Vendor
+vendor_0501,Synthetic Vendor 0501,3.46,Vendor
+vendor_0502,Synthetic Vendor 0502,3.58,Vendor
+vendor_0503,Synthetic Vendor 0503,4.32,Vendor
+vendor_0504,Synthetic Vendor 0504,4.48,Vendor
+vendor_0505,Synthetic Vendor 0505,4.87,Vendor
+vendor_0506,Synthetic Vendor 0506,3.67,Vendor
+vendor_0507,Synthetic Vendor 0507,3.57,Vendor
+vendor_0508,Synthetic Vendor 0508,4.43,Vendor
+vendor_0509,Synthetic Vendor 0509,3.79,Vendor
+vendor_0510,Synthetic Vendor 0510,3.33,Vendor
+vendor_0511,Synthetic Vendor 0511,4.92,Vendor
+vendor_0512,Synthetic Vendor 0512,3.9,Vendor
+vendor_0513,Synthetic Vendor 0513,4.03,Vendor
+vendor_0514,Synthetic Vendor 0514,3.43,Vendor
+vendor_0515,Synthetic Vendor 0515,4.5,Vendor
+vendor_0516,Synthetic Vendor 0516,3.74,Vendor
+vendor_0517,Synthetic Vendor 0517,3.21,Vendor
+vendor_0518,Synthetic Vendor 0518,3.43,Vendor
+vendor_0519,Synthetic Vendor 0519,4.17,Vendor
+vendor_0520,Synthetic Vendor 0520,4.01,Vendor
+vendor_0521,Synthetic Vendor 0521,4.07,Vendor
+vendor_0522,Synthetic Vendor 0522,3.95,Vendor
+vendor_0523,Synthetic Vendor 0523,4.26,Vendor
+vendor_0524,Synthetic Vendor 0524,4.95,Vendor
+vendor_0525,Synthetic Vendor 0525,4.9,Vendor
+vendor_0526,Synthetic Vendor 0526,3.81,Vendor
+vendor_0527,Synthetic Vendor 0527,4.77,Vendor
+vendor_0528,Synthetic Vendor 0528,3.57,Vendor
+vendor_0529,Synthetic Vendor 0529,3.99,Vendor
+vendor_0530,Synthetic Vendor 0530,3.47,Vendor
+vendor_0531,Synthetic Vendor 0531,4.65,Vendor
+vendor_0532,Synthetic Vendor 0532,4.34,Vendor
+vendor_0533,Synthetic Vendor 0533,4.8,Vendor
+vendor_0534,Synthetic Vendor 0534,4.53,Vendor
+vendor_0535,Synthetic Vendor 0535,4.17,Vendor
+vendor_0536,Synthetic Vendor 0536,4.89,Vendor
+vendor_0537,Synthetic Vendor 0537,4.53,Vendor
+vendor_0538,Synthetic Vendor 0538,3.43,Vendor
+vendor_0539,Synthetic Vendor 0539,4.08,Vendor
+vendor_0540,Synthetic Vendor 0540,4.54,Vendor
+vendor_0541,Synthetic Vendor 0541,3.75,Vendor
+vendor_0542,Synthetic Vendor 0542,3.83,Vendor
+vendor_0543,Synthetic Vendor 0543,4.01,Vendor
+vendor_0544,Synthetic Vendor 0544,4.23,Vendor
+vendor_0545,Synthetic Vendor 0545,4.89,Vendor
+vendor_0546,Synthetic Vendor 0546,4.75,Vendor
+vendor_0547,Synthetic Vendor 0547,3.66,Vendor
+vendor_0548,Synthetic Vendor 0548,3.46,Vendor
+vendor_0549,Synthetic Vendor 0549,4.04,Vendor
+vendor_0550,Synthetic Vendor 0550,4.61,Vendor
+vendor_0551,Synthetic Vendor 0551,3.2,Vendor
+vendor_0552,Synthetic Vendor 0552,3.71,Vendor
+vendor_0553,Synthetic Vendor 0553,4.92,Vendor
+vendor_0554,Synthetic Vendor 0554,4.85,Vendor
+vendor_0555,Synthetic Vendor 0555,4.37,Vendor
+vendor_0556,Synthetic Vendor 0556,3.55,Vendor
+vendor_0557,Synthetic Vendor 0557,3.62,Vendor
+vendor_0558,Synthetic Vendor 0558,4.09,Vendor
+vendor_0559,Synthetic Vendor 0559,3.24,Vendor
+vendor_0560,Synthetic Vendor 0560,4.09,Vendor
+vendor_0561,Synthetic Vendor 0561,4.98,Vendor
+vendor_0562,Synthetic Vendor 0562,3.24,Vendor
+vendor_0563,Synthetic Vendor 0563,4.0,Vendor
+vendor_0564,Synthetic Vendor 0564,3.3,Vendor
+vendor_0565,Synthetic Vendor 0565,4.42,Vendor
+vendor_0566,Synthetic Vendor 0566,4.12,Vendor
+vendor_0567,Synthetic Vendor 0567,4.17,Vendor
+vendor_0568,Synthetic Vendor 0568,4.67,Vendor
+vendor_0569,Synthetic Vendor 0569,4.73,Vendor
+vendor_0570,Synthetic Vendor 0570,3.61,Vendor
+vendor_0571,Synthetic Vendor 0571,4.2,Vendor
+vendor_0572,Synthetic Vendor 0572,4.73,Vendor
+vendor_0573,Synthetic Vendor 0573,3.87,Vendor
+vendor_0574,Synthetic Vendor 0574,4.28,Vendor
+vendor_0575,Synthetic Vendor 0575,4.61,Vendor
+vendor_0576,Synthetic Vendor 0576,4.45,Vendor
+vendor_0577,Synthetic Vendor 0577,4.8,Vendor
+vendor_0578,Synthetic Vendor 0578,3.81,Vendor
+vendor_0579,Synthetic Vendor 0579,4.82,Vendor
+vendor_0580,Synthetic Vendor 0580,3.79,Vendor
+vendor_0581,Synthetic Vendor 0581,4.56,Vendor
+vendor_0582,Synthetic Vendor 0582,3.81,Vendor
+vendor_0583,Synthetic Vendor 0583,3.22,Vendor
+vendor_0584,Synthetic Vendor 0584,4.91,Vendor
+vendor_0585,Synthetic Vendor 0585,3.37,Vendor
+vendor_0586,Synthetic Vendor 0586,4.39,Vendor
+vendor_0587,Synthetic Vendor 0587,3.9,Vendor
+vendor_0588,Synthetic Vendor 0588,4.98,Vendor
+vendor_0589,Synthetic Vendor 0589,4.85,Vendor
+vendor_0590,Synthetic Vendor 0590,3.53,Vendor
+vendor_0591,Synthetic Vendor 0591,4.57,Vendor
+vendor_0592,Synthetic Vendor 0592,4.45,Vendor
+vendor_0593,Synthetic Vendor 0593,3.35,Vendor
+vendor_0594,Synthetic Vendor 0594,3.9,Vendor
+vendor_0595,Synthetic Vendor 0595,4.71,Vendor
+vendor_0596,Synthetic Vendor 0596,3.23,Vendor
+vendor_0597,Synthetic Vendor 0597,3.39,Vendor
+vendor_0598,Synthetic Vendor 0598,3.92,Vendor
+vendor_0599,Synthetic Vendor 0599,4.28,Vendor
+vendor_0600,Synthetic Vendor 0600,4.44,Vendor
+vendor_0601,Synthetic Vendor 0601,4.81,Vendor
+vendor_0602,Synthetic Vendor 0602,4.36,Vendor
+vendor_0603,Synthetic Vendor 0603,4.72,Vendor
+vendor_0604,Synthetic Vendor 0604,3.32,Vendor
+vendor_0605,Synthetic Vendor 0605,4.5,Vendor
+vendor_0606,Synthetic Vendor 0606,4.07,Vendor
+vendor_0607,Synthetic Vendor 0607,4.57,Vendor
+vendor_0608,Synthetic Vendor 0608,4.49,Vendor
+vendor_0609,Synthetic Vendor 0609,4.35,Vendor
+vendor_0610,Synthetic Vendor 0610,4.34,Vendor
+vendor_0611,Synthetic Vendor 0611,3.47,Vendor
+vendor_0612,Synthetic Vendor 0612,4.95,Vendor
+vendor_0613,Synthetic Vendor 0613,4.78,Vendor
+vendor_0614,Synthetic Vendor 0614,4.59,Vendor
+vendor_0615,Synthetic Vendor 0615,4.01,Vendor
+vendor_0616,Synthetic Vendor 0616,3.88,Vendor
+vendor_0617,Synthetic Vendor 0617,4.63,Vendor
+vendor_0618,Synthetic Vendor 0618,4.4,Vendor
+vendor_0619,Synthetic Vendor 0619,4.46,Vendor
+vendor_0620,Synthetic Vendor 0620,4.52,Vendor
+vendor_0621,Synthetic Vendor 0621,4.29,Vendor
+vendor_0622,Synthetic Vendor 0622,4.17,Vendor
+vendor_0623,Synthetic Vendor 0623,4.82,Vendor
+vendor_0624,Synthetic Vendor 0624,4.21,Vendor
+vendor_0625,Synthetic Vendor 0625,4.74,Vendor
+vendor_0626,Synthetic Vendor 0626,4.26,Vendor
+vendor_0627,Synthetic Vendor 0627,4.73,Vendor
+vendor_0628,Synthetic Vendor 0628,3.8,Vendor
+vendor_0629,Synthetic Vendor 0629,4.05,Vendor
+vendor_0630,Synthetic Vendor 0630,4.24,Vendor
+vendor_0631,Synthetic Vendor 0631,3.55,Vendor
+vendor_0632,Synthetic Vendor 0632,4.13,Vendor
+vendor_0633,Synthetic Vendor 0633,3.51,Vendor
+vendor_0634,Synthetic Vendor 0634,3.42,Vendor
+vendor_0635,Synthetic Vendor 0635,4.46,Vendor
+vendor_0636,Synthetic Vendor 0636,4.25,Vendor
+vendor_0637,Synthetic Vendor 0637,4.37,Vendor
+vendor_0638,Synthetic Vendor 0638,4.9,Vendor
+vendor_0639,Synthetic Vendor 0639,4.68,Vendor
+vendor_0640,Synthetic Vendor 0640,3.67,Vendor
+vendor_0641,Synthetic Vendor 0641,3.55,Vendor
+vendor_0642,Synthetic Vendor 0642,4.43,Vendor
+vendor_0643,Synthetic Vendor 0643,4.61,Vendor
+vendor_0644,Synthetic Vendor 0644,3.29,Vendor
+vendor_0645,Synthetic Vendor 0645,3.48,Vendor
+vendor_0646,Synthetic Vendor 0646,3.84,Vendor
+vendor_0647,Synthetic Vendor 0647,3.34,Vendor
+vendor_0648,Synthetic Vendor 0648,4.43,Vendor
+vendor_0649,Synthetic Vendor 0649,3.5,Vendor
+vendor_0650,Synthetic Vendor 0650,4.42,Vendor
+vendor_0651,Synthetic Vendor 0651,4.73,Vendor
+vendor_0652,Synthetic Vendor 0652,4.09,Vendor
+vendor_0653,Synthetic Vendor 0653,3.86,Vendor
+vendor_0654,Synthetic Vendor 0654,3.54,Vendor
+vendor_0655,Synthetic Vendor 0655,4.43,Vendor
+vendor_0656,Synthetic Vendor 0656,4.43,Vendor
+vendor_0657,Synthetic Vendor 0657,4.51,Vendor
+vendor_0658,Synthetic Vendor 0658,4.99,Vendor
+vendor_0659,Synthetic Vendor 0659,4.76,Vendor
+vendor_0660,Synthetic Vendor 0660,3.85,Vendor
+vendor_0661,Synthetic Vendor 0661,4.84,Vendor
+vendor_0662,Synthetic Vendor 0662,4.66,Vendor
+vendor_0663,Synthetic Vendor 0663,4.84,Vendor
+vendor_0664,Synthetic Vendor 0664,3.95,Vendor
+vendor_0665,Synthetic Vendor 0665,4.28,Vendor
+vendor_0666,Synthetic Vendor 0666,4.12,Vendor
+vendor_0667,Synthetic Vendor 0667,3.67,Vendor
+vendor_0668,Synthetic Vendor 0668,3.69,Vendor
+vendor_0669,Synthetic Vendor 0669,3.68,Vendor
+vendor_0670,Synthetic Vendor 0670,4.96,Vendor
+vendor_0671,Synthetic Vendor 0671,4.74,Vendor
+vendor_0672,Synthetic Vendor 0672,4.08,Vendor
+vendor_0673,Synthetic Vendor 0673,4.95,Vendor
+vendor_0674,Synthetic Vendor 0674,3.35,Vendor
+vendor_0675,Synthetic Vendor 0675,4.0,Vendor
+vendor_0676,Synthetic Vendor 0676,3.38,Vendor
+vendor_0677,Synthetic Vendor 0677,4.68,Vendor
+vendor_0678,Synthetic Vendor 0678,3.52,Vendor
+vendor_0679,Synthetic Vendor 0679,4.88,Vendor
+vendor_0680,Synthetic Vendor 0680,4.51,Vendor
+vendor_0681,Synthetic Vendor 0681,4.38,Vendor
+vendor_0682,Synthetic Vendor 0682,4.45,Vendor
+vendor_0683,Synthetic Vendor 0683,4.73,Vendor
+vendor_0684,Synthetic Vendor 0684,4.45,Vendor
+vendor_0685,Synthetic Vendor 0685,4.22,Vendor
+vendor_0686,Synthetic Vendor 0686,3.22,Vendor
+vendor_0687,Synthetic Vendor 0687,4.48,Vendor
+vendor_0688,Synthetic Vendor 0688,4.96,Vendor
+vendor_0689,Synthetic Vendor 0689,3.39,Vendor
+vendor_0690,Synthetic Vendor 0690,4.35,Vendor
+vendor_0691,Synthetic Vendor 0691,4.55,Vendor
+vendor_0692,Synthetic Vendor 0692,4.1,Vendor
+vendor_0693,Synthetic Vendor 0693,3.59,Vendor
+vendor_0694,Synthetic Vendor 0694,3.98,Vendor
+vendor_0695,Synthetic Vendor 0695,4.18,Vendor
+vendor_0696,Synthetic Vendor 0696,4.59,Vendor
+vendor_0697,Synthetic Vendor 0697,3.43,Vendor
+vendor_0698,Synthetic Vendor 0698,4.46,Vendor
+vendor_0699,Synthetic Vendor 0699,4.36,Vendor
+vendor_0700,Synthetic Vendor 0700,4.46,Vendor
+vendor_0701,Synthetic Vendor 0701,3.31,Vendor
+vendor_0702,Synthetic Vendor 0702,3.93,Vendor
+vendor_0703,Synthetic Vendor 0703,4.9,Vendor
+vendor_0704,Synthetic Vendor 0704,4.31,Vendor
+vendor_0705,Synthetic Vendor 0705,4.98,Vendor
+vendor_0706,Synthetic Vendor 0706,4.91,Vendor
+vendor_0707,Synthetic Vendor 0707,4.69,Vendor
+vendor_0708,Synthetic Vendor 0708,4.39,Vendor
+vendor_0709,Synthetic Vendor 0709,4.25,Vendor
+vendor_0710,Synthetic Vendor 0710,3.94,Vendor
+vendor_0711,Synthetic Vendor 0711,3.95,Vendor
+vendor_0712,Synthetic Vendor 0712,4.24,Vendor
+vendor_0713,Synthetic Vendor 0713,4.61,Vendor
+vendor_0714,Synthetic Vendor 0714,4.18,Vendor
+vendor_0715,Synthetic Vendor 0715,3.64,Vendor
+vendor_0716,Synthetic Vendor 0716,3.46,Vendor
+vendor_0717,Synthetic Vendor 0717,4.44,Vendor
+vendor_0718,Synthetic Vendor 0718,4.99,Vendor
+vendor_0719,Synthetic Vendor 0719,3.41,Vendor
+vendor_0720,Synthetic Vendor 0720,4.37,Vendor
+vendor_0721,Synthetic Vendor 0721,4.58,Vendor
+vendor_0722,Synthetic Vendor 0722,3.84,Vendor
+vendor_0723,Synthetic Vendor 0723,3.97,Vendor
+vendor_0724,Synthetic Vendor 0724,4.04,Vendor
+vendor_0725,Synthetic Vendor 0725,3.96,Vendor
+vendor_0726,Synthetic Vendor 0726,4.26,Vendor
+vendor_0727,Synthetic Vendor 0727,3.33,Vendor
+vendor_0728,Synthetic Vendor 0728,4.97,Vendor
+vendor_0729,Synthetic Vendor 0729,3.54,Vendor
+vendor_0730,Synthetic Vendor 0730,4.86,Vendor
+vendor_0731,Synthetic Vendor 0731,4.08,Vendor
+vendor_0732,Synthetic Vendor 0732,4.95,Vendor
+vendor_0733,Synthetic Vendor 0733,4.48,Vendor
+vendor_0734,Synthetic Vendor 0734,3.5,Vendor
+vendor_0735,Synthetic Vendor 0735,4.16,Vendor
+vendor_0736,Synthetic Vendor 0736,3.38,Vendor
+vendor_0737,Synthetic Vendor 0737,4.36,Vendor
+vendor_0738,Synthetic Vendor 0738,3.6,Vendor
+vendor_0739,Synthetic Vendor 0739,4.46,Vendor
+vendor_0740,Synthetic Vendor 0740,3.8,Vendor
+vendor_0741,Synthetic Vendor 0741,3.23,Vendor
+vendor_0742,Synthetic Vendor 0742,4.18,Vendor
+vendor_0743,Synthetic Vendor 0743,4.74,Vendor
+vendor_0744,Synthetic Vendor 0744,4.94,Vendor
+vendor_0745,Synthetic Vendor 0745,4.63,Vendor
+vendor_0746,Synthetic Vendor 0746,3.32,Vendor
+vendor_0747,Synthetic Vendor 0747,3.29,Vendor
+vendor_0748,Synthetic Vendor 0748,4.05,Vendor
+vendor_0749,Synthetic Vendor 0749,4.65,Vendor
+vendor_0750,Synthetic Vendor 0750,4.61,Vendor
+vendor_0751,Synthetic Vendor 0751,4.84,Vendor
+vendor_0752,Synthetic Vendor 0752,3.91,Vendor
+vendor_0753,Synthetic Vendor 0753,3.72,Vendor
+vendor_0754,Synthetic Vendor 0754,4.42,Vendor
+vendor_0755,Synthetic Vendor 0755,3.57,Vendor
+vendor_0756,Synthetic Vendor 0756,4.75,Vendor
+vendor_0757,Synthetic Vendor 0757,3.72,Vendor
+vendor_0758,Synthetic Vendor 0758,4.22,Vendor
+vendor_0759,Synthetic Vendor 0759,3.48,Vendor
+vendor_0760,Synthetic Vendor 0760,4.62,Vendor
+vendor_0761,Synthetic Vendor 0761,3.67,Vendor
+vendor_0762,Synthetic Vendor 0762,4.88,Vendor
+vendor_0763,Synthetic Vendor 0763,3.33,Vendor
+vendor_0764,Synthetic Vendor 0764,3.99,Vendor
+vendor_0765,Synthetic Vendor 0765,3.21,Vendor
+vendor_0766,Synthetic Vendor 0766,4.82,Vendor
+vendor_0767,Synthetic Vendor 0767,4.17,Vendor
+vendor_0768,Synthetic Vendor 0768,3.3,Vendor
+vendor_0769,Synthetic Vendor 0769,4.52,Vendor
+vendor_0770,Synthetic Vendor 0770,3.43,Vendor
+vendor_0771,Synthetic Vendor 0771,4.61,Vendor
+vendor_0772,Synthetic Vendor 0772,3.45,Vendor
+vendor_0773,Synthetic Vendor 0773,4.55,Vendor
+vendor_0774,Synthetic Vendor 0774,4.38,Vendor
+vendor_0775,Synthetic Vendor 0775,3.84,Vendor
+vendor_0776,Synthetic Vendor 0776,3.94,Vendor
+vendor_0777,Synthetic Vendor 0777,4.37,Vendor
+vendor_0778,Synthetic Vendor 0778,3.89,Vendor
+vendor_0779,Synthetic Vendor 0779,4.56,Vendor
+vendor_0780,Synthetic Vendor 0780,4.5,Vendor
+vendor_0781,Synthetic Vendor 0781,3.71,Vendor
+vendor_0782,Synthetic Vendor 0782,4.38,Vendor
+vendor_0783,Synthetic Vendor 0783,3.85,Vendor
+vendor_0784,Synthetic Vendor 0784,3.43,Vendor
+vendor_0785,Synthetic Vendor 0785,3.61,Vendor
+vendor_0786,Synthetic Vendor 0786,4.12,Vendor
+vendor_0787,Synthetic Vendor 0787,4.82,Vendor
+vendor_0788,Synthetic Vendor 0788,4.49,Vendor
+vendor_0789,Synthetic Vendor 0789,4.73,Vendor
+vendor_0790,Synthetic Vendor 0790,4.58,Vendor
+vendor_0791,Synthetic Vendor 0791,4.85,Vendor
+vendor_0792,Synthetic Vendor 0792,3.72,Vendor
+vendor_0793,Synthetic Vendor 0793,3.67,Vendor
+vendor_0794,Synthetic Vendor 0794,3.92,Vendor
+vendor_0795,Synthetic Vendor 0795,4.34,Vendor
+vendor_0796,Synthetic Vendor 0796,3.88,Vendor
+vendor_0797,Synthetic Vendor 0797,3.77,Vendor
+vendor_0798,Synthetic Vendor 0798,3.99,Vendor
+vendor_0799,Synthetic Vendor 0799,3.55,Vendor
+vendor_0800,Synthetic Vendor 0800,4.09,Vendor
+vendor_0801,Synthetic Vendor 0801,4.12,Vendor
+vendor_0802,Synthetic Vendor 0802,3.64,Vendor
+vendor_0803,Synthetic Vendor 0803,4.91,Vendor
+vendor_0804,Synthetic Vendor 0804,4.25,Vendor
+vendor_0805,Synthetic Vendor 0805,3.37,Vendor
+vendor_0806,Synthetic Vendor 0806,4.47,Vendor
+vendor_0807,Synthetic Vendor 0807,3.94,Vendor
+vendor_0808,Synthetic Vendor 0808,4.78,Vendor
+vendor_0809,Synthetic Vendor 0809,4.2,Vendor
+vendor_0810,Synthetic Vendor 0810,4.2,Vendor
+vendor_0811,Synthetic Vendor 0811,4.34,Vendor
+vendor_0812,Synthetic Vendor 0812,4.47,Vendor
+vendor_0813,Synthetic Vendor 0813,3.56,Vendor
+vendor_0814,Synthetic Vendor 0814,3.64,Vendor
+vendor_0815,Synthetic Vendor 0815,3.4,Vendor
+vendor_0816,Synthetic Vendor 0816,4.22,Vendor
+vendor_0817,Synthetic Vendor 0817,3.58,Vendor
+vendor_0818,Synthetic Vendor 0818,3.34,Vendor
+vendor_0819,Synthetic Vendor 0819,4.18,Vendor
+vendor_0820,Synthetic Vendor 0820,4.43,Vendor
+vendor_0821,Synthetic Vendor 0821,3.47,Vendor
+vendor_0822,Synthetic Vendor 0822,3.83,Vendor
+vendor_0823,Synthetic Vendor 0823,3.39,Vendor
+vendor_0824,Synthetic Vendor 0824,4.31,Vendor
+vendor_0825,Synthetic Vendor 0825,3.29,Vendor
+vendor_0826,Synthetic Vendor 0826,4.14,Vendor
+vendor_0827,Synthetic Vendor 0827,4.82,Vendor
+vendor_0828,Synthetic Vendor 0828,4.55,Vendor
+vendor_0829,Synthetic Vendor 0829,3.26,Vendor
+vendor_0830,Synthetic Vendor 0830,4.08,Vendor
+vendor_0831,Synthetic Vendor 0831,4.35,Vendor
+vendor_0832,Synthetic Vendor 0832,4.4,Vendor
+vendor_0833,Synthetic Vendor 0833,4.11,Vendor
+vendor_0834,Synthetic Vendor 0834,3.36,Vendor
+vendor_0835,Synthetic Vendor 0835,4.5,Vendor
+vendor_0836,Synthetic Vendor 0836,3.61,Vendor
+vendor_0837,Synthetic Vendor 0837,4.14,Vendor
+vendor_0838,Synthetic Vendor 0838,4.94,Vendor
+vendor_0839,Synthetic Vendor 0839,4.26,Vendor
+vendor_0840,Synthetic Vendor 0840,3.54,Vendor
+vendor_0841,Synthetic Vendor 0841,3.65,Vendor
+vendor_0842,Synthetic Vendor 0842,4.24,Vendor
+vendor_0843,Synthetic Vendor 0843,4.95,Vendor
+vendor_0844,Synthetic Vendor 0844,3.57,Vendor
+vendor_0845,Synthetic Vendor 0845,4.05,Vendor
+vendor_0846,Synthetic Vendor 0846,3.96,Vendor
+vendor_0847,Synthetic Vendor 0847,3.2,Vendor
+vendor_0848,Synthetic Vendor 0848,3.47,Vendor
+vendor_0849,Synthetic Vendor 0849,4.43,Vendor
+vendor_0850,Synthetic Vendor 0850,3.92,Vendor
+vendor_0851,Synthetic Vendor 0851,3.4,Vendor
+vendor_0852,Synthetic Vendor 0852,3.71,Vendor
+vendor_0853,Synthetic Vendor 0853,3.73,Vendor
+vendor_0854,Synthetic Vendor 0854,4.16,Vendor
+vendor_0855,Synthetic Vendor 0855,4.3,Vendor
+vendor_0856,Synthetic Vendor 0856,4.79,Vendor
+vendor_0857,Synthetic Vendor 0857,3.99,Vendor
+vendor_0858,Synthetic Vendor 0858,4.61,Vendor
+vendor_0859,Synthetic Vendor 0859,3.72,Vendor
+vendor_0860,Synthetic Vendor 0860,3.47,Vendor
+vendor_0861,Synthetic Vendor 0861,3.35,Vendor
+vendor_0862,Synthetic Vendor 0862,3.98,Vendor
+vendor_0863,Synthetic Vendor 0863,4.23,Vendor
+vendor_0864,Synthetic Vendor 0864,4.93,Vendor
+vendor_0865,Synthetic Vendor 0865,3.8,Vendor
+vendor_0866,Synthetic Vendor 0866,4.11,Vendor
+vendor_0867,Synthetic Vendor 0867,4.79,Vendor
+vendor_0868,Synthetic Vendor 0868,4.81,Vendor
+vendor_0869,Synthetic Vendor 0869,3.8,Vendor
+vendor_0870,Synthetic Vendor 0870,4.17,Vendor
+vendor_0871,Synthetic Vendor 0871,4.12,Vendor
+vendor_0872,Synthetic Vendor 0872,4.63,Vendor
+vendor_0873,Synthetic Vendor 0873,4.62,Vendor
+vendor_0874,Synthetic Vendor 0874,4.9,Vendor
+vendor_0875,Synthetic Vendor 0875,3.61,Vendor
+vendor_0876,Synthetic Vendor 0876,3.77,Vendor
+vendor_0877,Synthetic Vendor 0877,3.47,Vendor
+vendor_0878,Synthetic Vendor 0878,3.92,Vendor
+vendor_0879,Synthetic Vendor 0879,4.53,Vendor
+vendor_0880,Synthetic Vendor 0880,3.31,Vendor
+vendor_0881,Synthetic Vendor 0881,3.55,Vendor
+vendor_0882,Synthetic Vendor 0882,4.83,Vendor
+vendor_0883,Synthetic Vendor 0883,4.11,Vendor
+vendor_0884,Synthetic Vendor 0884,4.81,Vendor
+vendor_0885,Synthetic Vendor 0885,4.57,Vendor
+vendor_0886,Synthetic Vendor 0886,4.58,Vendor
+vendor_0887,Synthetic Vendor 0887,3.75,Vendor
+vendor_0888,Synthetic Vendor 0888,4.65,Vendor
+vendor_0889,Synthetic Vendor 0889,4.53,Vendor
+vendor_0890,Synthetic Vendor 0890,3.9,Vendor
+vendor_0891,Synthetic Vendor 0891,3.4,Vendor
+vendor_0892,Synthetic Vendor 0892,4.18,Vendor
+vendor_0893,Synthetic Vendor 0893,4.03,Vendor
+vendor_0894,Synthetic Vendor 0894,3.29,Vendor
+vendor_0895,Synthetic Vendor 0895,3.32,Vendor
+vendor_0896,Synthetic Vendor 0896,4.8,Vendor
+vendor_0897,Synthetic Vendor 0897,3.21,Vendor
+vendor_0898,Synthetic Vendor 0898,4.59,Vendor
+vendor_0899,Synthetic Vendor 0899,3.83,Vendor
+vendor_0900,Synthetic Vendor 0900,4.82,Vendor
+vendor_0901,Synthetic Vendor 0901,4.26,Vendor
+vendor_0902,Synthetic Vendor 0902,3.95,Vendor
+vendor_0903,Synthetic Vendor 0903,4.9,Vendor
+vendor_0904,Synthetic Vendor 0904,3.65,Vendor
+vendor_0905,Synthetic Vendor 0905,4.68,Vendor
+vendor_0906,Synthetic Vendor 0906,3.87,Vendor
+vendor_0907,Synthetic Vendor 0907,4.15,Vendor
+vendor_0908,Synthetic Vendor 0908,4.66,Vendor
+vendor_0909,Synthetic Vendor 0909,4.73,Vendor
+vendor_0910,Synthetic Vendor 0910,3.61,Vendor
+vendor_0911,Synthetic Vendor 0911,4.53,Vendor
+vendor_0912,Synthetic Vendor 0912,4.07,Vendor
+vendor_0913,Synthetic Vendor 0913,4.86,Vendor
+vendor_0914,Synthetic Vendor 0914,4.36,Vendor
+vendor_0915,Synthetic Vendor 0915,3.35,Vendor
+vendor_0916,Synthetic Vendor 0916,4.17,Vendor
+vendor_0917,Synthetic Vendor 0917,4.93,Vendor
+vendor_0918,Synthetic Vendor 0918,4.3,Vendor
+vendor_0919,Synthetic Vendor 0919,4.7,Vendor
+vendor_0920,Synthetic Vendor 0920,4.35,Vendor
+vendor_0921,Synthetic Vendor 0921,4.56,Vendor
+vendor_0922,Synthetic Vendor 0922,4.14,Vendor
+vendor_0923,Synthetic Vendor 0923,4.83,Vendor
+vendor_0924,Synthetic Vendor 0924,4.4,Vendor
+vendor_0925,Synthetic Vendor 0925,4.94,Vendor
+vendor_0926,Synthetic Vendor 0926,4.33,Vendor
+vendor_0927,Synthetic Vendor 0927,4.43,Vendor
+vendor_0928,Synthetic Vendor 0928,3.83,Vendor
+vendor_0929,Synthetic Vendor 0929,4.32,Vendor
+vendor_0930,Synthetic Vendor 0930,3.54,Vendor
+vendor_0931,Synthetic Vendor 0931,4.78,Vendor
+vendor_0932,Synthetic Vendor 0932,4.0,Vendor
+vendor_0933,Synthetic Vendor 0933,3.46,Vendor
+vendor_0934,Synthetic Vendor 0934,4.82,Vendor
+vendor_0935,Synthetic Vendor 0935,4.75,Vendor
+vendor_0936,Synthetic Vendor 0936,4.96,Vendor
+vendor_0937,Synthetic Vendor 0937,4.81,Vendor
+vendor_0938,Synthetic Vendor 0938,4.9,Vendor
+vendor_0939,Synthetic Vendor 0939,4.96,Vendor
+vendor_0940,Synthetic Vendor 0940,4.96,Vendor
+vendor_0941,Synthetic Vendor 0941,4.45,Vendor
+vendor_0942,Synthetic Vendor 0942,3.83,Vendor
+vendor_0943,Synthetic Vendor 0943,4.93,Vendor
+vendor_0944,Synthetic Vendor 0944,4.96,Vendor
+vendor_0945,Synthetic Vendor 0945,4.63,Vendor
+vendor_0946,Synthetic Vendor 0946,4.89,Vendor
+vendor_0947,Synthetic Vendor 0947,3.27,Vendor
+vendor_0948,Synthetic Vendor 0948,3.56,Vendor
+vendor_0949,Synthetic Vendor 0949,4.07,Vendor
+vendor_0950,Synthetic Vendor 0950,3.29,Vendor
+vendor_0951,Synthetic Vendor 0951,4.91,Vendor
+vendor_0952,Synthetic Vendor 0952,3.63,Vendor
+vendor_0953,Synthetic Vendor 0953,4.48,Vendor
+vendor_0954,Synthetic Vendor 0954,4.45,Vendor
+vendor_0955,Synthetic Vendor 0955,4.9,Vendor
+vendor_0956,Synthetic Vendor 0956,3.56,Vendor
+vendor_0957,Synthetic Vendor 0957,4.53,Vendor
+vendor_0958,Synthetic Vendor 0958,3.83,Vendor
+vendor_0959,Synthetic Vendor 0959,3.25,Vendor
+vendor_0960,Synthetic Vendor 0960,4.31,Vendor
+vendor_0961,Synthetic Vendor 0961,3.42,Vendor
+vendor_0962,Synthetic Vendor 0962,4.08,Vendor
+vendor_0963,Synthetic Vendor 0963,4.79,Vendor
+vendor_0964,Synthetic Vendor 0964,3.84,Vendor
+vendor_0965,Synthetic Vendor 0965,3.57,Vendor
+vendor_0966,Synthetic Vendor 0966,4.05,Vendor
+vendor_0967,Synthetic Vendor 0967,4.9,Vendor
+vendor_0968,Synthetic Vendor 0968,3.64,Vendor
+vendor_0969,Synthetic Vendor 0969,3.47,Vendor
+vendor_0970,Synthetic Vendor 0970,3.49,Vendor
+vendor_0971,Synthetic Vendor 0971,4.84,Vendor
+vendor_0972,Synthetic Vendor 0972,4.95,Vendor
+vendor_0973,Synthetic Vendor 0973,4.48,Vendor
+vendor_0974,Synthetic Vendor 0974,3.24,Vendor
+vendor_0975,Synthetic Vendor 0975,4.19,Vendor
+vendor_0976,Synthetic Vendor 0976,3.86,Vendor
+vendor_0977,Synthetic Vendor 0977,4.4,Vendor
+vendor_0978,Synthetic Vendor 0978,3.34,Vendor
+vendor_0979,Synthetic Vendor 0979,3.56,Vendor
+vendor_0980,Synthetic Vendor 0980,3.55,Vendor
+vendor_0981,Synthetic Vendor 0981,3.67,Vendor
+vendor_0982,Synthetic Vendor 0982,4.35,Vendor
+vendor_0983,Synthetic Vendor 0983,4.52,Vendor
+vendor_0984,Synthetic Vendor 0984,4.71,Vendor
+vendor_0985,Synthetic Vendor 0985,3.94,Vendor
+vendor_0986,Synthetic Vendor 0986,3.86,Vendor
+vendor_0987,Synthetic Vendor 0987,3.91,Vendor
+vendor_0988,Synthetic Vendor 0988,3.32,Vendor
+vendor_0989,Synthetic Vendor 0989,4.43,Vendor
+vendor_0990,Synthetic Vendor 0990,3.87,Vendor
+vendor_0991,Synthetic Vendor 0991,4.23,Vendor
+vendor_0992,Synthetic Vendor 0992,4.15,Vendor
+vendor_0993,Synthetic Vendor 0993,3.21,Vendor
+vendor_0994,Synthetic Vendor 0994,3.73,Vendor
+vendor_0995,Synthetic Vendor 0995,4.36,Vendor
+vendor_0996,Synthetic Vendor 0996,4.02,Vendor
+vendor_0997,Synthetic Vendor 0997,4.7,Vendor
+vendor_0998,Synthetic Vendor 0998,3.27,Vendor
+vendor_0999,Synthetic Vendor 0999,3.84,Vendor
+vendor_1000,Synthetic Vendor 1000,3.41,Vendor
+vendor_1001,Synthetic Vendor 1001,3.62,Vendor
+vendor_1002,Synthetic Vendor 1002,3.95,Vendor
+vendor_1003,Synthetic Vendor 1003,4.17,Vendor
+vendor_1004,Synthetic Vendor 1004,3.91,Vendor
+vendor_1005,Synthetic Vendor 1005,4.88,Vendor
+vendor_1006,Synthetic Vendor 1006,4.72,Vendor
+vendor_1007,Synthetic Vendor 1007,3.5,Vendor
+vendor_1008,Synthetic Vendor 1008,3.75,Vendor
+vendor_1009,Synthetic Vendor 1009,3.74,Vendor
+vendor_1010,Synthetic Vendor 1010,4.77,Vendor
+vendor_1011,Synthetic Vendor 1011,3.27,Vendor
+vendor_1012,Synthetic Vendor 1012,4.41,Vendor
+vendor_1013,Synthetic Vendor 1013,4.28,Vendor
+vendor_1014,Synthetic Vendor 1014,3.87,Vendor
+vendor_1015,Synthetic Vendor 1015,4.56,Vendor
+vendor_1016,Synthetic Vendor 1016,4.79,Vendor
+vendor_1017,Synthetic Vendor 1017,4.63,Vendor
+vendor_1018,Synthetic Vendor 1018,4.81,Vendor
+vendor_1019,Synthetic Vendor 1019,3.37,Vendor
+vendor_1020,Synthetic Vendor 1020,3.22,Vendor
+vendor_1021,Synthetic Vendor 1021,3.83,Vendor
+vendor_1022,Synthetic Vendor 1022,3.36,Vendor
+vendor_1023,Synthetic Vendor 1023,3.26,Vendor
+vendor_1024,Synthetic Vendor 1024,4.03,Vendor
+vendor_1025,Synthetic Vendor 1025,3.97,Vendor
+vendor_1026,Synthetic Vendor 1026,3.6,Vendor
+vendor_1027,Synthetic Vendor 1027,4.63,Vendor
+vendor_1028,Synthetic Vendor 1028,3.67,Vendor
+vendor_1029,Synthetic Vendor 1029,4.18,Vendor
+vendor_1030,Synthetic Vendor 1030,4.54,Vendor
+vendor_1031,Synthetic Vendor 1031,4.64,Vendor
+vendor_1032,Synthetic Vendor 1032,4.74,Vendor
+vendor_1033,Synthetic Vendor 1033,3.28,Vendor
+vendor_1034,Synthetic Vendor 1034,4.12,Vendor
+vendor_1035,Synthetic Vendor 1035,3.35,Vendor
+vendor_1036,Synthetic Vendor 1036,3.89,Vendor
+vendor_1037,Synthetic Vendor 1037,3.76,Vendor
+vendor_1038,Synthetic Vendor 1038,4.62,Vendor
+vendor_1039,Synthetic Vendor 1039,4.78,Vendor
+vendor_1040,Synthetic Vendor 1040,3.66,Vendor
+vendor_1041,Synthetic Vendor 1041,3.56,Vendor
+vendor_1042,Synthetic Vendor 1042,4.99,Vendor
+vendor_1043,Synthetic Vendor 1043,4.96,Vendor
+vendor_1044,Synthetic Vendor 1044,4.57,Vendor
+vendor_1045,Synthetic Vendor 1045,4.03,Vendor
+vendor_1046,Synthetic Vendor 1046,4.73,Vendor
+vendor_1047,Synthetic Vendor 1047,4.14,Vendor
+vendor_1048,Synthetic Vendor 1048,3.57,Vendor
+vendor_1049,Synthetic Vendor 1049,4.01,Vendor
+vendor_1050,Synthetic Vendor 1050,3.68,Vendor
+vendor_1051,Synthetic Vendor 1051,3.49,Vendor
+vendor_1052,Synthetic Vendor 1052,3.76,Vendor
+vendor_1053,Synthetic Vendor 1053,3.55,Vendor
+vendor_1054,Synthetic Vendor 1054,3.64,Vendor
+vendor_1055,Synthetic Vendor 1055,3.64,Vendor
+vendor_1056,Synthetic Vendor 1056,3.44,Vendor
+vendor_1057,Synthetic Vendor 1057,4.49,Vendor
+vendor_1058,Synthetic Vendor 1058,3.94,Vendor
+vendor_1059,Synthetic Vendor 1059,3.91,Vendor
+vendor_1060,Synthetic Vendor 1060,3.46,Vendor
+vendor_1061,Synthetic Vendor 1061,4.76,Vendor
+vendor_1062,Synthetic Vendor 1062,3.59,Vendor
+vendor_1063,Synthetic Vendor 1063,3.42,Vendor
+vendor_1064,Synthetic Vendor 1064,4.85,Vendor
+vendor_1065,Synthetic Vendor 1065,4.79,Vendor
+vendor_1066,Synthetic Vendor 1066,3.5,Vendor
+vendor_1067,Synthetic Vendor 1067,4.15,Vendor
+vendor_1068,Synthetic Vendor 1068,4.98,Vendor
+vendor_1069,Synthetic Vendor 1069,3.92,Vendor
+vendor_1070,Synthetic Vendor 1070,4.05,Vendor
+vendor_1071,Synthetic Vendor 1071,4.65,Vendor
+vendor_1072,Synthetic Vendor 1072,4.88,Vendor
+vendor_1073,Synthetic Vendor 1073,3.76,Vendor
+vendor_1074,Synthetic Vendor 1074,3.33,Vendor
+vendor_1075,Synthetic Vendor 1075,4.4,Vendor
+vendor_1076,Synthetic Vendor 1076,3.47,Vendor
+vendor_1077,Synthetic Vendor 1077,3.78,Vendor
+vendor_1078,Synthetic Vendor 1078,3.54,Vendor
+vendor_1079,Synthetic Vendor 1079,3.96,Vendor
+vendor_1080,Synthetic Vendor 1080,4.09,Vendor
+vendor_1081,Synthetic Vendor 1081,4.59,Vendor
+vendor_1082,Synthetic Vendor 1082,4.52,Vendor
+vendor_1083,Synthetic Vendor 1083,3.95,Vendor
+vendor_1084,Synthetic Vendor 1084,4.16,Vendor
+vendor_1085,Synthetic Vendor 1085,4.91,Vendor
+vendor_1086,Synthetic Vendor 1086,3.56,Vendor
+vendor_1087,Synthetic Vendor 1087,3.49,Vendor
+vendor_1088,Synthetic Vendor 1088,4.63,Vendor
+vendor_1089,Synthetic Vendor 1089,4.62,Vendor
+vendor_1090,Synthetic Vendor 1090,4.16,Vendor
+vendor_1091,Synthetic Vendor 1091,4.46,Vendor
+vendor_1092,Synthetic Vendor 1092,3.23,Vendor
+vendor_1093,Synthetic Vendor 1093,4.09,Vendor
+vendor_1094,Synthetic Vendor 1094,3.74,Vendor
+vendor_1095,Synthetic Vendor 1095,3.24,Vendor
+vendor_1096,Synthetic Vendor 1096,4.64,Vendor
+vendor_1097,Synthetic Vendor 1097,3.76,Vendor
+vendor_1098,Synthetic Vendor 1098,3.85,Vendor
+vendor_1099,Synthetic Vendor 1099,4.05,Vendor
+vendor_1100,Synthetic Vendor 1100,4.3,Vendor
+vendor_1101,Synthetic Vendor 1101,4.37,Vendor
+vendor_1102,Synthetic Vendor 1102,4.48,Vendor
+vendor_1103,Synthetic Vendor 1103,3.4,Vendor
+vendor_1104,Synthetic Vendor 1104,4.13,Vendor
+vendor_1105,Synthetic Vendor 1105,3.99,Vendor
+vendor_1106,Synthetic Vendor 1106,3.7,Vendor
+vendor_1107,Synthetic Vendor 1107,4.06,Vendor
+vendor_1108,Synthetic Vendor 1108,4.75,Vendor
+vendor_1109,Synthetic Vendor 1109,4.15,Vendor
+vendor_1110,Synthetic Vendor 1110,3.69,Vendor
+vendor_1111,Synthetic Vendor 1111,4.16,Vendor
+vendor_1112,Synthetic Vendor 1112,4.53,Vendor
+vendor_1113,Synthetic Vendor 1113,3.94,Vendor
+vendor_1114,Synthetic Vendor 1114,3.7,Vendor
+vendor_1115,Synthetic Vendor 1115,4.88,Vendor
+vendor_1116,Synthetic Vendor 1116,4.52,Vendor
+vendor_1117,Synthetic Vendor 1117,3.57,Vendor
+vendor_1118,Synthetic Vendor 1118,4.72,Vendor
+vendor_1119,Synthetic Vendor 1119,4.2,Vendor
+vendor_1120,Synthetic Vendor 1120,4.29,Vendor
+vendor_1121,Synthetic Vendor 1121,4.91,Vendor
+vendor_1122,Synthetic Vendor 1122,4.83,Vendor
+vendor_1123,Synthetic Vendor 1123,3.52,Vendor
+vendor_1124,Synthetic Vendor 1124,4.18,Vendor
+vendor_1125,Synthetic Vendor 1125,4.56,Vendor
+vendor_1126,Synthetic Vendor 1126,4.94,Vendor
+vendor_1127,Synthetic Vendor 1127,3.47,Vendor
+vendor_1128,Synthetic Vendor 1128,3.27,Vendor
+vendor_1129,Synthetic Vendor 1129,4.13,Vendor
+vendor_1130,Synthetic Vendor 1130,3.86,Vendor
+vendor_1131,Synthetic Vendor 1131,4.2,Vendor
+vendor_1132,Synthetic Vendor 1132,4.53,Vendor
+vendor_1133,Synthetic Vendor 1133,3.92,Vendor
+vendor_1134,Synthetic Vendor 1134,3.24,Vendor
+vendor_1135,Synthetic Vendor 1135,3.72,Vendor
+vendor_1136,Synthetic Vendor 1136,3.54,Vendor
+vendor_1137,Synthetic Vendor 1137,4.52,Vendor
+vendor_1138,Synthetic Vendor 1138,4.35,Vendor
+vendor_1139,Synthetic Vendor 1139,3.45,Vendor
+vendor_1140,Synthetic Vendor 1140,4.09,Vendor
+vendor_1141,Synthetic Vendor 1141,4.93,Vendor
+vendor_1142,Synthetic Vendor 1142,4.27,Vendor
+vendor_1143,Synthetic Vendor 1143,4.42,Vendor
+vendor_1144,Synthetic Vendor 1144,3.61,Vendor
+vendor_1145,Synthetic Vendor 1145,4.01,Vendor
+vendor_1146,Synthetic Vendor 1146,4.6,Vendor
+vendor_1147,Synthetic Vendor 1147,3.3,Vendor
+vendor_1148,Synthetic Vendor 1148,4.58,Vendor
+vendor_1149,Synthetic Vendor 1149,4.36,Vendor
+vendor_1150,Synthetic Vendor 1150,3.74,Vendor
+vendor_1151,Synthetic Vendor 1151,3.23,Vendor
+vendor_1152,Synthetic Vendor 1152,4.47,Vendor
+vendor_1153,Synthetic Vendor 1153,4.91,Vendor
+vendor_1154,Synthetic Vendor 1154,4.6,Vendor
+vendor_1155,Synthetic Vendor 1155,4.8,Vendor
+vendor_1156,Synthetic Vendor 1156,4.91,Vendor
+vendor_1157,Synthetic Vendor 1157,4.65,Vendor
+vendor_1158,Synthetic Vendor 1158,3.33,Vendor
+vendor_1159,Synthetic Vendor 1159,4.72,Vendor
+vendor_1160,Synthetic Vendor 1160,4.13,Vendor
+vendor_1161,Synthetic Vendor 1161,3.32,Vendor
+vendor_1162,Synthetic Vendor 1162,4.33,Vendor
+vendor_1163,Synthetic Vendor 1163,3.71,Vendor
+vendor_1164,Synthetic Vendor 1164,4.5,Vendor
+vendor_1165,Synthetic Vendor 1165,3.56,Vendor
+vendor_1166,Synthetic Vendor 1166,4.73,Vendor
+vendor_1167,Synthetic Vendor 1167,4.18,Vendor
+vendor_1168,Synthetic Vendor 1168,3.45,Vendor
+vendor_1169,Synthetic Vendor 1169,4.16,Vendor
+vendor_1170,Synthetic Vendor 1170,3.53,Vendor
+vendor_1171,Synthetic Vendor 1171,3.41,Vendor
+vendor_1172,Synthetic Vendor 1172,4.99,Vendor
+vendor_1173,Synthetic Vendor 1173,4.39,Vendor
+vendor_1174,Synthetic Vendor 1174,4.89,Vendor
+vendor_1175,Synthetic Vendor 1175,4.92,Vendor
+vendor_1176,Synthetic Vendor 1176,4.64,Vendor
+vendor_1177,Synthetic Vendor 1177,4.52,Vendor
+vendor_1178,Synthetic Vendor 1178,3.36,Vendor
+vendor_1179,Synthetic Vendor 1179,4.33,Vendor
+vendor_1180,Synthetic Vendor 1180,3.55,Vendor
+vendor_1181,Synthetic Vendor 1181,3.25,Vendor
+vendor_1182,Synthetic Vendor 1182,4.73,Vendor
+vendor_1183,Synthetic Vendor 1183,4.43,Vendor
+vendor_1184,Synthetic Vendor 1184,3.79,Vendor
+vendor_1185,Synthetic Vendor 1185,4.61,Vendor
+vendor_1186,Synthetic Vendor 1186,4.21,Vendor
+vendor_1187,Synthetic Vendor 1187,4.68,Vendor
+vendor_1188,Synthetic Vendor 1188,3.75,Vendor
+vendor_1189,Synthetic Vendor 1189,4.72,Vendor
+vendor_1190,Synthetic Vendor 1190,3.26,Vendor
+vendor_1191,Synthetic Vendor 1191,3.69,Vendor
+vendor_1192,Synthetic Vendor 1192,4.01,Vendor
+vendor_1193,Synthetic Vendor 1193,4.94,Vendor
+vendor_1194,Synthetic Vendor 1194,3.21,Vendor
+vendor_1195,Synthetic Vendor 1195,3.77,Vendor
+vendor_1196,Synthetic Vendor 1196,4.73,Vendor
+vendor_1197,Synthetic Vendor 1197,4.54,Vendor
+vendor_1198,Synthetic Vendor 1198,4.71,Vendor
+vendor_1199,Synthetic Vendor 1199,3.67,Vendor
+expanded_baking_00,Synthetic expanded_baking_00,4.2,Vendor
+expanded_baking_01,Synthetic expanded_baking_01,4.2,Vendor
+expanded_baking_02,Synthetic expanded_baking_02,4.2,Vendor
+expanded_baking_03,Synthetic expanded_baking_03,4.2,Vendor
+expanded_baking_04,Synthetic expanded_baking_04,4.2,Vendor
+expanded_baking_05,Synthetic expanded_baking_05,4.2,Vendor
+expanded_baking_06,Synthetic expanded_baking_06,4.2,Vendor
+expanded_baking_07,Synthetic expanded_baking_07,4.2,Vendor
+expanded_baking_08,Synthetic expanded_baking_08,4.2,Vendor
+expanded_baking_09,Synthetic expanded_baking_09,4.2,Vendor
+expanded_cookware_sets_00,Synthetic expanded_cookware_sets_00,4.2,Vendor
+expanded_cookware_sets_01,Synthetic expanded_cookware_sets_01,4.2,Vendor
+expanded_cookware_sets_02,Synthetic expanded_cookware_sets_02,4.2,Vendor
+expanded_cookware_sets_03,Synthetic expanded_cookware_sets_03,4.2,Vendor
+expanded_cookware_sets_04,Synthetic expanded_cookware_sets_04,4.2,Vendor
+expanded_cookware_sets_05,Synthetic expanded_cookware_sets_05,4.2,Vendor
+expanded_cookware_sets_06,Synthetic expanded_cookware_sets_06,4.2,Vendor
+expanded_cookware_sets_07,Synthetic expanded_cookware_sets_07,4.2,Vendor
+expanded_cookware_sets_08,Synthetic expanded_cookware_sets_08,4.2,Vendor
+expanded_cookware_sets_09,Synthetic expanded_cookware_sets_09,4.2,Vendor
+expanded_table_linen_00,Synthetic expanded_table_linen_00,4.2,Vendor
+expanded_table_linen_01,Synthetic expanded_table_linen_01,4.2,Vendor
+expanded_table_linen_02,Synthetic expanded_table_linen_02,4.2,Vendor
+expanded_table_linen_03,Synthetic expanded_table_linen_03,4.2,Vendor
+expanded_table_linen_04,Synthetic expanded_table_linen_04,4.2,Vendor
+expanded_table_linen_05,Synthetic expanded_table_linen_05,4.2,Vendor
+expanded_table_linen_06,Synthetic expanded_table_linen_06,4.2,Vendor
+expanded_table_linen_07,Synthetic expanded_table_linen_07,4.2,Vendor
+expanded_table_linen_08,Synthetic expanded_table_linen_08,4.2,Vendor
+expanded_table_linen_09,Synthetic expanded_table_linen_09,4.2,Vendor
+expanded_bed_linen_00,Synthetic expanded_bed_linen_00,4.2,Vendor
+expanded_bed_linen_01,Synthetic expanded_bed_linen_01,4.2,Vendor
+expanded_bed_linen_02,Synthetic expanded_bed_linen_02,4.2,Vendor
+expanded_bed_linen_03,Synthetic expanded_bed_linen_03,4.2,Vendor
+expanded_bed_linen_04,Synthetic expanded_bed_linen_04,4.2,Vendor
+expanded_bed_linen_05,Synthetic expanded_bed_linen_05,4.2,Vendor
+expanded_bed_linen_06,Synthetic expanded_bed_linen_06,4.2,Vendor
+expanded_bed_linen_07,Synthetic expanded_bed_linen_07,4.2,Vendor
+expanded_bed_linen_08,Synthetic expanded_bed_linen_08,4.2,Vendor
+expanded_bed_linen_09,Synthetic expanded_bed_linen_09,4.2,Vendor
+expanded_window_furnishings_00,Synthetic expanded_window_furnishings_00,4.2,Vendor
+expanded_window_furnishings_01,Synthetic expanded_window_furnishings_01,4.2,Vendor
+expanded_window_furnishings_02,Synthetic expanded_window_furnishings_02,4.2,Vendor
+expanded_window_furnishings_03,Synthetic expanded_window_furnishings_03,4.2,Vendor
+expanded_window_furnishings_04,Synthetic expanded_window_furnishings_04,4.2,Vendor
+expanded_window_furnishings_05,Synthetic expanded_window_furnishings_05,4.2,Vendor
+expanded_window_furnishings_06,Synthetic expanded_window_furnishings_06,4.2,Vendor
+expanded_window_furnishings_07,Synthetic expanded_window_furnishings_07,4.2,Vendor
+expanded_window_furnishings_08,Synthetic expanded_window_furnishings_08,4.2,Vendor
+expanded_window_furnishings_09,Synthetic expanded_window_furnishings_09,4.2,Vendor
+expanded_garden_containers_00,Synthetic expanded_garden_containers_00,4.2,Vendor
+expanded_garden_containers_01,Synthetic expanded_garden_containers_01,4.2,Vendor
+expanded_garden_containers_02,Synthetic expanded_garden_containers_02,4.2,Vendor
+expanded_garden_containers_03,Synthetic expanded_garden_containers_03,4.2,Vendor
+expanded_garden_containers_04,Synthetic expanded_garden_containers_04,4.2,Vendor
+expanded_garden_containers_05,Synthetic expanded_garden_containers_05,4.2,Vendor
+expanded_garden_containers_06,Synthetic expanded_garden_containers_06,4.2,Vendor
+expanded_garden_containers_07,Synthetic expanded_garden_containers_07,4.2,Vendor
+expanded_garden_containers_08,Synthetic expanded_garden_containers_08,4.2,Vendor
+expanded_garden_containers_09,Synthetic expanded_garden_containers_09,4.2,Vendor
+expanded_garden_tools_00,Synthetic expanded_garden_tools_00,4.2,Vendor
+expanded_garden_tools_01,Synthetic expanded_garden_tools_01,4.2,Vendor
+expanded_garden_tools_02,Synthetic expanded_garden_tools_02,4.2,Vendor
+expanded_garden_tools_03,Synthetic expanded_garden_tools_03,4.2,Vendor
+expanded_garden_tools_04,Synthetic expanded_garden_tools_04,4.2,Vendor
+expanded_garden_tools_05,Synthetic expanded_garden_tools_05,4.2,Vendor
+expanded_garden_tools_06,Synthetic expanded_garden_tools_06,4.2,Vendor
+expanded_garden_tools_07,Synthetic expanded_garden_tools_07,4.2,Vendor
+expanded_garden_tools_08,Synthetic expanded_garden_tools_08,4.2,Vendor
+expanded_garden_tools_09,Synthetic expanded_garden_tools_09,4.2,Vendor
+expanded_travel_bags_00,Synthetic expanded_travel_bags_00,4.2,Vendor
+expanded_travel_bags_01,Synthetic expanded_travel_bags_01,4.2,Vendor
+expanded_travel_bags_02,Synthetic expanded_travel_bags_02,4.2,Vendor
+expanded_travel_bags_03,Synthetic expanded_travel_bags_03,4.2,Vendor
+expanded_travel_bags_04,Synthetic expanded_travel_bags_04,4.2,Vendor
+expanded_travel_bags_05,Synthetic expanded_travel_bags_05,4.2,Vendor
+expanded_travel_bags_06,Synthetic expanded_travel_bags_06,4.2,Vendor
+expanded_travel_bags_07,Synthetic expanded_travel_bags_07,4.2,Vendor
+expanded_travel_bags_08,Synthetic expanded_travel_bags_08,4.2,Vendor
+expanded_travel_bags_09,Synthetic expanded_travel_bags_09,4.2,Vendor
+expanded_office_organizers_00,Synthetic expanded_office_organizers_00,4.2,Vendor
+expanded_office_organizers_01,Synthetic expanded_office_organizers_01,4.2,Vendor
+expanded_office_organizers_02,Synthetic expanded_office_organizers_02,4.2,Vendor
+expanded_office_organizers_03,Synthetic expanded_office_organizers_03,4.2,Vendor
+expanded_office_organizers_04,Synthetic expanded_office_organizers_04,4.2,Vendor
+expanded_office_organizers_05,Synthetic expanded_office_organizers_05,4.2,Vendor
+expanded_office_organizers_06,Synthetic expanded_office_organizers_06,4.2,Vendor
+expanded_office_organizers_07,Synthetic expanded_office_organizers_07,4.2,Vendor
+expanded_office_organizers_08,Synthetic expanded_office_organizers_08,4.2,Vendor
+expanded_office_organizers_09,Synthetic expanded_office_organizers_09,4.2,Vendor
+expanded_notebooks_journals_00,Synthetic expanded_notebooks_journals_00,4.2,Vendor
+expanded_notebooks_journals_01,Synthetic expanded_notebooks_journals_01,4.2,Vendor
+expanded_notebooks_journals_02,Synthetic expanded_notebooks_journals_02,4.2,Vendor
+expanded_notebooks_journals_03,Synthetic expanded_notebooks_journals_03,4.2,Vendor
+expanded_notebooks_journals_04,Synthetic expanded_notebooks_journals_04,4.2,Vendor
+expanded_notebooks_journals_05,Synthetic expanded_notebooks_journals_05,4.2,Vendor
+expanded_notebooks_journals_06,Synthetic expanded_notebooks_journals_06,4.2,Vendor
+expanded_notebooks_journals_07,Synthetic expanded_notebooks_journals_07,4.2,Vendor
+expanded_notebooks_journals_08,Synthetic expanded_notebooks_journals_08,4.2,Vendor
+expanded_notebooks_journals_09,Synthetic expanded_notebooks_journals_09,4.2,Vendor
+expanded_art_papers_00,Synthetic expanded_art_papers_00,4.2,Vendor
+expanded_art_papers_01,Synthetic expanded_art_papers_01,4.2,Vendor
+expanded_art_papers_02,Synthetic expanded_art_papers_02,4.2,Vendor
+expanded_art_papers_03,Synthetic expanded_art_papers_03,4.2,Vendor
+expanded_art_papers_04,Synthetic expanded_art_papers_04,4.2,Vendor
+expanded_art_papers_05,Synthetic expanded_art_papers_05,4.2,Vendor
+expanded_art_papers_06,Synthetic expanded_art_papers_06,4.2,Vendor
+expanded_art_papers_07,Synthetic expanded_art_papers_07,4.2,Vendor
+expanded_art_papers_08,Synthetic expanded_art_papers_08,4.2,Vendor
+expanded_art_papers_09,Synthetic expanded_art_papers_09,4.2,Vendor
+expanded_craft_ribbons_00,Synthetic expanded_craft_ribbons_00,4.2,Vendor
+expanded_craft_ribbons_01,Synthetic expanded_craft_ribbons_01,4.2,Vendor
+expanded_craft_ribbons_02,Synthetic expanded_craft_ribbons_02,4.2,Vendor
+expanded_craft_ribbons_03,Synthetic expanded_craft_ribbons_03,4.2,Vendor
+expanded_craft_ribbons_04,Synthetic expanded_craft_ribbons_04,4.2,Vendor
+expanded_craft_ribbons_05,Synthetic expanded_craft_ribbons_05,4.2,Vendor
+expanded_craft_ribbons_06,Synthetic expanded_craft_ribbons_06,4.2,Vendor
+expanded_craft_ribbons_07,Synthetic expanded_craft_ribbons_07,4.2,Vendor
+expanded_craft_ribbons_08,Synthetic expanded_craft_ribbons_08,4.2,Vendor
+expanded_craft_ribbons_09,Synthetic expanded_craft_ribbons_09,4.2,Vendor
+expanded_pet_bedding_00,Synthetic expanded_pet_bedding_00,4.2,Vendor
+expanded_pet_bedding_01,Synthetic expanded_pet_bedding_01,4.2,Vendor
+expanded_pet_bedding_02,Synthetic expanded_pet_bedding_02,4.2,Vendor
+expanded_pet_bedding_03,Synthetic expanded_pet_bedding_03,4.2,Vendor
+expanded_pet_bedding_04,Synthetic expanded_pet_bedding_04,4.2,Vendor
+expanded_pet_bedding_05,Synthetic expanded_pet_bedding_05,4.2,Vendor
+expanded_pet_bedding_06,Synthetic expanded_pet_bedding_06,4.2,Vendor
+expanded_pet_bedding_07,Synthetic expanded_pet_bedding_07,4.2,Vendor
+expanded_pet_bedding_08,Synthetic expanded_pet_bedding_08,4.2,Vendor
+expanded_pet_bedding_09,Synthetic expanded_pet_bedding_09,4.2,Vendor
+expanded_fitness_accessories_00,Synthetic expanded_fitness_accessories_00,4.2,Vendor
+expanded_fitness_accessories_01,Synthetic expanded_fitness_accessories_01,4.2,Vendor
+expanded_fitness_accessories_02,Synthetic expanded_fitness_accessories_02,4.2,Vendor
+expanded_fitness_accessories_03,Synthetic expanded_fitness_accessories_03,4.2,Vendor
+expanded_fitness_accessories_04,Synthetic expanded_fitness_accessories_04,4.2,Vendor
+expanded_fitness_accessories_05,Synthetic expanded_fitness_accessories_05,4.2,Vendor
+expanded_fitness_accessories_06,Synthetic expanded_fitness_accessories_06,4.2,Vendor
+expanded_fitness_accessories_07,Synthetic expanded_fitness_accessories_07,4.2,Vendor
+expanded_fitness_accessories_08,Synthetic expanded_fitness_accessories_08,4.2,Vendor
+expanded_fitness_accessories_09,Synthetic expanded_fitness_accessories_09,4.2,Vendor
+expanded_camping_equipment_00,Synthetic expanded_camping_equipment_00,4.2,Vendor
+expanded_camping_equipment_01,Synthetic expanded_camping_equipment_01,4.2,Vendor
+expanded_camping_equipment_02,Synthetic expanded_camping_equipment_02,4.2,Vendor
+expanded_camping_equipment_03,Synthetic expanded_camping_equipment_03,4.2,Vendor
+expanded_camping_equipment_04,Synthetic expanded_camping_equipment_04,4.2,Vendor
+expanded_camping_equipment_05,Synthetic expanded_camping_equipment_05,4.2,Vendor
+expanded_camping_equipment_06,Synthetic expanded_camping_equipment_06,4.2,Vendor
+expanded_camping_equipment_07,Synthetic expanded_camping_equipment_07,4.2,Vendor
+expanded_camping_equipment_08,Synthetic expanded_camping_equipment_08,4.2,Vendor
+expanded_camping_equipment_09,Synthetic expanded_camping_equipment_09,4.2,Vendor
+expanded_cycling_apparel_00,Synthetic expanded_cycling_apparel_00,4.2,Vendor
+expanded_cycling_apparel_01,Synthetic expanded_cycling_apparel_01,4.2,Vendor
+expanded_cycling_apparel_02,Synthetic expanded_cycling_apparel_02,4.2,Vendor
+expanded_cycling_apparel_03,Synthetic expanded_cycling_apparel_03,4.2,Vendor
+expanded_cycling_apparel_04,Synthetic expanded_cycling_apparel_04,4.2,Vendor
+expanded_cycling_apparel_05,Synthetic expanded_cycling_apparel_05,4.2,Vendor
+expanded_cycling_apparel_06,Synthetic expanded_cycling_apparel_06,4.2,Vendor
+expanded_cycling_apparel_07,Synthetic expanded_cycling_apparel_07,4.2,Vendor
+expanded_cycling_apparel_08,Synthetic expanded_cycling_apparel_08,4.2,Vendor
+expanded_cycling_apparel_09,Synthetic expanded_cycling_apparel_09,4.2,Vendor
+expanded_workwear_00,Synthetic expanded_workwear_00,4.2,Vendor
+expanded_workwear_01,Synthetic expanded_workwear_01,4.2,Vendor
+expanded_workwear_02,Synthetic expanded_workwear_02,4.2,Vendor
+expanded_workwear_03,Synthetic expanded_workwear_03,4.2,Vendor
+expanded_workwear_04,Synthetic expanded_workwear_04,4.2,Vendor
+expanded_workwear_05,Synthetic expanded_workwear_05,4.2,Vendor
+expanded_workwear_06,Synthetic expanded_workwear_06,4.2,Vendor
+expanded_workwear_07,Synthetic expanded_workwear_07,4.2,Vendor
+expanded_workwear_08,Synthetic expanded_workwear_08,4.2,Vendor
+expanded_workwear_09,Synthetic expanded_workwear_09,4.2,Vendor
+expanded_bath_accessories_00,Synthetic expanded_bath_accessories_00,4.2,Vendor
+expanded_bath_accessories_01,Synthetic expanded_bath_accessories_01,4.2,Vendor
+expanded_bath_accessories_02,Synthetic expanded_bath_accessories_02,4.2,Vendor
+expanded_bath_accessories_03,Synthetic expanded_bath_accessories_03,4.2,Vendor
+expanded_bath_accessories_04,Synthetic expanded_bath_accessories_04,4.2,Vendor
+expanded_bath_accessories_05,Synthetic expanded_bath_accessories_05,4.2,Vendor
+expanded_bath_accessories_06,Synthetic expanded_bath_accessories_06,4.2,Vendor
+expanded_bath_accessories_07,Synthetic expanded_bath_accessories_07,4.2,Vendor
+expanded_bath_accessories_08,Synthetic expanded_bath_accessories_08,4.2,Vendor
+expanded_bath_accessories_09,Synthetic expanded_bath_accessories_09,4.2,Vendor
+expanded_home_decor_00,Synthetic expanded_home_decor_00,4.2,Vendor
+expanded_home_decor_01,Synthetic expanded_home_decor_01,4.2,Vendor
+expanded_home_decor_02,Synthetic expanded_home_decor_02,4.2,Vendor
+expanded_home_decor_03,Synthetic expanded_home_decor_03,4.2,Vendor
+expanded_home_decor_04,Synthetic expanded_home_decor_04,4.2,Vendor
+expanded_home_decor_05,Synthetic expanded_home_decor_05,4.2,Vendor
+expanded_home_decor_06,Synthetic expanded_home_decor_06,4.2,Vendor
+expanded_home_decor_07,Synthetic expanded_home_decor_07,4.2,Vendor
+expanded_home_decor_08,Synthetic expanded_home_decor_08,4.2,Vendor
+expanded_home_decor_09,Synthetic expanded_home_decor_09,4.2,Vendor
+expanded_floor_coverings_00,Synthetic expanded_floor_coverings_00,4.2,Vendor
+expanded_floor_coverings_01,Synthetic expanded_floor_coverings_01,4.2,Vendor
+expanded_floor_coverings_02,Synthetic expanded_floor_coverings_02,4.2,Vendor
+expanded_floor_coverings_03,Synthetic expanded_floor_coverings_03,4.2,Vendor
+expanded_floor_coverings_04,Synthetic expanded_floor_coverings_04,4.2,Vendor
+expanded_floor_coverings_05,Synthetic expanded_floor_coverings_05,4.2,Vendor
+expanded_floor_coverings_06,Synthetic expanded_floor_coverings_06,4.2,Vendor
+expanded_floor_coverings_07,Synthetic expanded_floor_coverings_07,4.2,Vendor
+expanded_floor_coverings_08,Synthetic expanded_floor_coverings_08,4.2,Vendor
+expanded_floor_coverings_09,Synthetic expanded_floor_coverings_09,4.2,Vendor

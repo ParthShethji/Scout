@@ -1,0 +1,4 @@
+start:START_ID(User),end:END_ID(SearchEvent),:TYPE
+user_demo,search_0,SEARCHED
+user_demo,search_1,SEARCHED
+user_demo,search_2,SEARCHED

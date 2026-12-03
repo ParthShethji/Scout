@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-negotiation-marketplace"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115,<1", "pydantic==2.13.5", "pydantic-ai-slim[openai]==2.55.0", "rank-bm25==0.2.2", "numpy>=1.26.4,<3", "uvicorn>=0.30,<1", "psycopg[binary]>=3.2,<4", "python-dotenv>=1,<2", "httpx>=0.27,<1", "neo4j==5.28.2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9", "httpx>=0.27,<1"]
+live = ["sentence-transformers==5.1.1", "transformers==4.57.1"]
+providers = ["cryptography==50.0.2", "jsonschema==4.26.0"]
+
+[tool.setuptools.packages.find]
+where = [".", "agentic_commerce"]
+include = ["marketplace*", "commerce*"]
+
+[tool.setuptools.package-dir]
+commerce = "agentic_commerce/commerce"
+
+[tool.setuptools.package-data]
+marketplace = ["zepto_reviewed_tools.json", "instamart_reviewed_tools.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["checks", "agentic_commerce/tests"]

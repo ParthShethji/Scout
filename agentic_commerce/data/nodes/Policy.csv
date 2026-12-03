@@ -1,0 +1,3 @@
+id:ID(Policy),type,terms,:LABEL
+returns_7,returns,Synthetic policy: returns within 7 days,Policy
+warranty_6,warranty,Synthetic policy: 6 month limited warranty,Policy

@@ -1,0 +1,13 @@
+start:START_ID(Review),end:END_ID(Product),:TYPE
+review_000,product_0000_0,ABOUT
+review_001,product_0000_1,ABOUT
+review_002,product_0000_2,ABOUT
+review_003,product_0001_0,ABOUT
+review_004,product_0001_1,ABOUT
+review_005,product_0001_2,ABOUT
+review_006,product_0002_0,ABOUT
+review_007,product_0002_1,ABOUT
+review_008,product_0002_2,ABOUT
+review_009,product_0003_0,ABOUT
+review_010,product_0003_1,ABOUT
+review_011,product_0003_2,ABOUT

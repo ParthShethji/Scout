@@ -1,0 +1,13 @@
+start:START_ID(User),end:END_ID(Review),created_at,:TYPE
+user_demo,review_000,2026-09-28T10:00:00Z,WROTE
+user_demo,review_001,2026-09-28T10:00:00Z,WROTE
+user_demo,review_002,2026-09-28T10:00:00Z,WROTE
+user_demo,review_003,2026-09-28T10:00:00Z,WROTE
+user_demo,review_004,2026-09-28T10:00:00Z,WROTE
+user_demo,review_005,2026-09-28T10:00:00Z,WROTE
+user_demo,review_006,2026-09-28T10:00:00Z,WROTE
+user_demo,review_007,2026-09-28T10:00:00Z,WROTE
+user_demo,review_008,2026-09-28T10:00:00Z,WROTE
+user_demo,review_009,2026-09-28T10:00:00Z,WROTE
+user_demo,review_010,2026-09-28T10:00:00Z,WROTE
+user_demo,review_011,2026-09-28T10:00:00Z,WROTE

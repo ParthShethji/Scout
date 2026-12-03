@@ -1,0 +1,40 @@
+{
+  "database": "Supabase PostgreSQL",
+  "payments": "MockLedger; no real funds",
+  "outcomes": [
+    {
+      "path": "release",
+      "deal_id": "fb4b9e70-f176-4f52-ae95-1698bdfeda5d",
+      "amount": 8924,
+      "settlement_status": "RELEASED",
+      "test_mode": true,
+      "verified_operations": [
+        {
+          "operation": "hold",
+          "amount": 8924
+        },
+        {
+          "operation": "release",
+          "amount": 8924
+        }
+      ]
+    },
+    {
+      "path": "refund",
+      "deal_id": "83828f2c-40f5-470b-b392-7403f6ac15a1",
+      "amount": 2342550,
+      "settlement_status": "REFUNDED",
+      "test_mode": true,
+      "verified_operations": [
+        {
+          "operation": "hold",
+          "amount": 2342550
+        },
+        {
+          "operation": "refund",
+          "amount": 2342550
+        }
+      ]
+    }
+  ]
+}

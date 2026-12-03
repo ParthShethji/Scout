@@ -1,0 +1,10 @@
+pydantic-ai-slim[openai]==2.55.0
+pydantic==2.13.5
+neo4j==5.28.2
+sentence-transformers==5.1.1
+transformers==4.57.1
+rank-bm25==0.2.2
+numpy>=1.26.4,<3
+pytest==8.4.2
+nbformat==5.10.4
+# Keep Kaggle's supplied torch/CUDA stack. Do not pip-upgrade torch.

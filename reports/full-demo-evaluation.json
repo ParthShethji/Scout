@@ -1,0 +1,143 @@
+{
+  "scenarios": [
+    {
+      "scenario": "phones",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l063",
+        "l182",
+        "l091",
+        "l154",
+        "l273"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "tablets",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l127",
+        "l246",
+        "l099",
+        "l036",
+        "l155"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "laptops",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l072",
+        "l191",
+        "l254",
+        "l163",
+        "l100"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "accessories",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l045",
+        "l108",
+        "l136",
+        "l199",
+        "l003"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "rice",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l081",
+        "l172",
+        "l144",
+        "l263",
+        "l039"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "cleaning",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l117",
+        "l208",
+        "l145",
+        "l012",
+        "l236"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "delivery",
+      "precision_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "returned": 5,
+      "coverage_at_5": 1.0,
+      "negative_violations": [],
+      "shortlist": [
+        "l063",
+        "l091",
+        "l154",
+        "l182",
+        "l273"
+      ],
+      "relaxations": []
+    },
+    {
+      "scenario": "sparse_slack",
+      "precision_at_5": null,
+      "ndcg_at_5": null,
+      "returned": 0,
+      "coverage_at_5": 0.0,
+      "negative_violations": [],
+      "shortlist": [],
+      "relaxations": [
+        "location",
+        "parent_category",
+        "budget_10_percent"
+      ]
+    }
+  ],
+  "mean_precision_at_5": 1.0,
+  "empty_scenarios": 1,
+  "tie_trials": 1000,
+  "tie_wins": {
+    "s2": 207,
+    "s0": 187,
+    "s3": 229,
+    "s4": 191,
+    "s1": 186
+  },
+  "arrival_order_invariant": true,
+  "embedding": "deterministic token-vector mock; not pretrained semantic embeddings",
+  "labels": "Independent catalog eligibility and graded relevance rules, frozen before tuning"
+}

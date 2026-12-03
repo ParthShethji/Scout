@@ -1,0 +1,145 @@
+[
+  {
+    "name": "search_products",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query (e.g., \"milk\", \"organic vegetables\", \"bread\")"
+        },
+        "pageNumber": {
+          "type": "number",
+          "description": "Page number for pagination (default: 0)",
+          "default": 0
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Search results with products for widget display",
+      "properties": {
+        "products": {
+          "type": "array",
+          "description": "List of products matching the search query",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique product identifier"
+              },
+              "productVariantId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Product variant ID for cart operations"
+              },
+              "storeProductId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Store product ID"
+              },
+              "cartProductId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cart product ID"
+              },
+              "name": {
+                "type": "string",
+                "description": "Product name"
+              },
+              "price": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Current selling price in paisa (e.g., 9900 for \u20b999)"
+              },
+              "mrp": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Maximum retail price in paisa (e.g., 12000 for \u20b9120)"
+              },
+              "imageUrl": {
+                "type": "string",
+                "description": "Product image URL"
+              },
+              "packSize": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Pack size (e.g., \"500ml\", \"1kg\")"
+              },
+              "availableQuantity": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Available stock quantity"
+              },
+              "isAd": {
+                "type": "boolean",
+                "description": "Whether this is a sponsored product"
+              },
+              "variantId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Variant ID"
+              }
+            }
+          }
+        },
+        "query": {
+          "type": "string",
+          "description": "Original search query"
+        },
+        "totalCount": {
+          "type": "number",
+          "description": "Total number of products found"
+        }
+      },
+      "required": [
+        "products",
+        "query",
+        "totalCount"
+      ]
+    }
+  },
+  {
+    "name": "list_saved_addresses",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "select_saved_address",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "addressId": {
+          "type": "string",
+          "description": "The unique ID of the saved address. Use the ID value returned by list_saved_addresses, NOT the label or index number. Do NOT fabricate or guess this value."
+        }
+      },
+      "required": [
+        "addressId"
+      ]
+    }
+  }
+]

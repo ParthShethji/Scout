@@ -1,0 +1,16 @@
+[
+  {
+    "path": "release",
+    "deal_id": "3ad15fab-67d6-4d35-aa25-ccc422abe293",
+    "amount": 8924,
+    "settlement_status": "RELEASED",
+    "test_mode": true
+  },
+  {
+    "path": "refund",
+    "deal_id": "a2e80913-456b-4427-bbea-c88c0669bbb2",
+    "amount": 2342550,
+    "settlement_status": "REFUNDED",
+    "test_mode": true
+  }
+]

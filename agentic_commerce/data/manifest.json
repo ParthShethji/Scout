@@ -1,0 +1,37 @@
+{
+  "version": 4,
+  "synthetic": true,
+  "nodes": {
+    "User": 40,
+    "UserAgent": 40,
+    "Product": 13600,
+    "Review": 12,
+    "Attribute": 77,
+    "Vendor": 1400,
+    "MarketplaceAgent": 1400,
+    "Category": 1092,
+    "Policy": 2,
+    "Region": 3,
+    "SearchEvent": 3
+  },
+  "relationships": {
+    "CHILD_OF": 1062,
+    "ACTS_FOR": 40,
+    "WROTE": 12,
+    "PURCHASED": 246,
+    "VIEWED": 24,
+    "ABOUT": 12,
+    "MENTIONS": 22,
+    "HAS_ATTRIBUTE": 21998,
+    "SOLD_BY": 13600,
+    "SELLS": 13600,
+    "OPERATES_IN": 1400,
+    "HAS_POLICY": 2600,
+    "IN_CATEGORY": 13600,
+    "SUPPLIED_BY": 1400,
+    "SEARCHED": 3,
+    "SEARCH_CATEGORY": 3
+  },
+  "inventory_coverage": "Four original electronics leaves plus 1,000 new leaves with ten synthetic offers each when using the default taxonomy.",
+  "embedding_note": "Computed in live mode; no fabricated vectors shipped."
+}
