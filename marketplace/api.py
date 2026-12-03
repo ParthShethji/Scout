@@ -33,6 +33,7 @@ def create_app(db=None, service=None):
     @app.exception_handler(ValueError)
     async def invalid(request:Request,exc:ValueError):
         return JSONResponse(status_code=409,content={'detail':str(exc)})
+    from marketplace.onboarding_api import onboarding_router; app.include_router(onboarding_router(database))
     @app.get('/api/health')
     def health(): return {'status':'ok','database':'postgresql','payments':'mock','agents':type(market.negotiator).__name__}
     @app.get('/api/network')
