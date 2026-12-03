@@ -7,7 +7,7 @@ from marketplace.models import Limits, NeedInput, Offer, ProfileInput, ParsedNee
 from marketplace.providers import MockNeedParser, MockNegotiator, parser_input
 from marketplace.discovery import discover, diverse
 from marketplace.rfq import compare_quotes
-from marketplace.settlement import MockLedger
+from marketplace.settlement import settlement_from_env
 
 
 def utcnow(): return datetime.now(timezone.utc)
@@ -21,7 +21,7 @@ def require(row):
 class Marketplace:
     def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None):
         self.db=db; self.clock=clock
-        self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or MockLedger()
+        self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
         self.user_graph = user_graph
 
     def graph_engine(self):
