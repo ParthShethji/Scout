@@ -1,0 +1,3 @@
+[submodule "contracts/commerce-payments"]
+	path = contracts/commerce-payments
+	url = https://github.com/base/commerce-payments
