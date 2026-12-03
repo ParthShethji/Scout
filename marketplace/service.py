@@ -16,13 +16,20 @@ def utcnow(): return datetime.now(timezone.utc)
 def dt(value): return datetime.fromisoformat(value.replace('Z','+00:00'))
 def uid(): return str(uuid4())
 
+def deal_content_hash(d):
+    """SHA-256 binding a cake-deal approval to this exact deal, seller, amount and rail."""
+    import hashlib, json
+    body={'deal_id':d['deal_id'],'listing_id':d['listing_id'],'amount':int(d['amount']),'currency':d['currency'],'rail':d['rail']}
+    return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 def require(row):
     if row is None: raise ValueError('Record not found')
     return row
 
 class Marketplace:
-    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None):
+    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None, approvals=None):
         self.db=db; self.clock=clock
+        # Optional approval gate (marketplace.approvals): when set, every hold needs a live approval for the exact deal.
+        self.approvals=approvals
         self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
         # With no configured buyer model, simulated sellers (Crumbs & Co.) are negotiated with the
         # deterministic anchored buyer policy; an explicitly configured negotiator is used everywhere.
@@ -377,7 +384,16 @@ class Marketplace:
             # Mocked unless a settlement event says it ran on chain (Hedera testnet USDC).
             row['test_mode']=not any(e['kind'].startswith('settlement.') and e['payload'].get('test_mode') is False for e in row['events'])
             return row
-    def hold(self,deal_id,human_approved=False):
+    def hold(self,deal_id,human_approved=False,party_id=None):
+        if self.approvals is not None:
+            with self.db.tx() as c:
+                d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
+                if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
+            if not party_id: raise ValueError('A party is required to approve this hold')
+            # Raises ApprovalRequired/Mismatch/Expired/Consumed; consumed before money moves (fail closed).
+            approval=self.approvals.require(party_id=party_id,scope='cake_deal',content_hash=deal_content_hash(d),total_paise=int(d['amount']),now=self.clock())
+            self.approvals.consume(approval.approval_id,now=self.clock())
+            human_approved=human_approved or approval.approved_by=='human'
         with self.db.tx() as c:
             d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
             if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
