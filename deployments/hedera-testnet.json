@@ -196,6 +196,131 @@
         "accountId": "0.0.11685031"
       },
       "tokenStore": "0x954104df7d912cBF11E48A12BD907440421D128C"
+    },
+    "usdc": {
+      "ranAt": "2026-12-03T09:34:56+00:00",
+      "tokenId": "0.0.429274",
+      "amountUnits": 1000000,
+      "runId": "cf789320",
+      "passed": true,
+      "results": {
+        "capture": {
+          "ok": true,
+          "tokenStoreHeldAfterAuthorize": 1000000,
+          "txs": [
+            {
+              "function": "preApprove",
+              "txHash": "0x72d5abb2f60ac77316d7145b2dc33d7e779d2dbfb6329fe4e3ef2a1b06bd9ae3",
+              "status": 1,
+              "gasUsed": 55878,
+              "blockNumber": 43872780
+            },
+            {
+              "function": "authorize",
+              "txHash": "0x514469b819e54258bb88a3c2f70484f52def94845714dfe137036fd1bc41cc69",
+              "status": 1,
+              "gasUsed": 795092,
+              "blockNumber": 43872783
+            },
+            {
+              "function": "capture",
+              "txHash": "0x9e38be2bcc03edfd705a213c6ee7e0937ac1f16d1f4c977e9ce5046a3d1486f3",
+              "status": 1,
+              "gasUsed": 809386,
+              "blockNumber": 43872788
+            }
+          ],
+          "state": {
+            "hasCollectedPayment": true,
+            "capturableAmount": 0,
+            "refundableAmount": 1000000
+          }
+        },
+        "void": {
+          "ok": true,
+          "txs": [
+            {
+              "function": "preApprove",
+              "txHash": "0xe7cc2eed4acf27b7aaf0fb54e5c11cea7b05c40dc663ccd2576428cc8eae9723",
+              "status": 1,
+              "gasUsed": 55878,
+              "blockNumber": 43872794
+            },
+            {
+              "function": "authorize",
+              "txHash": "0x0eb11ee58bee69ab51342058ebf58a0f2288bc799c40b81a4604438e6732aebb",
+              "status": 1,
+              "gasUsed": 91076,
+              "blockNumber": 43872798
+            },
+            {
+              "function": "void",
+              "txHash": "0x999803d8e17b7fb9de3197cf7ec78deffa32e3e5d371fb29fa0a795d37579418",
+              "status": 1,
+              "gasUsed": 60225,
+              "blockNumber": 43872802
+            }
+          ],
+          "state": {
+            "hasCollectedPayment": true,
+            "capturableAmount": 0,
+            "refundableAmount": 0
+          }
+        },
+        "replay": {
+          "ok": true,
+          "authorizeRevert": "PaymentAlreadyCollected 710f4970d9614f6abd235fdfa2086fb44812da87041dd359a73afb5dfdf322f8",
+          "minedRevertTx": "0x908482984426a9dd21a19880f8be758b8b45ec6b274651b5bc7e70f6730d70c4",
+          "preApproveRevert": "PaymentAlreadyPreApproved 710f4970d9614f6abd235fdfa2086fb44812da87041dd359a73afb5dfdf322f8"
+        },
+        "over_allowance": {
+          "ok": true,
+          "revert": "('[Request ID: 6e545817-5d00-4f92-a488-cdfe35ae3a44] execution reverted: CONTRACT_REVERT_EXECUTED, AMOUNT_EXCEEDS_ALLOWANCE', '0x')",
+          "minedRevertTx": "0x1a870b1abcf9c773464cfcb2e0011bc0c08bed6d615fc3a5cf7fe326e6d85b33",
+          "allowanceUnits": 500000
+        },
+        "reclaim": {
+          "ok": true,
+          "earlyRevert": "BeforeAuthorizationExpiry 000000000000000000000000000000000000000000000000000000006b1137a2000000000000000000000000000000000000000000000000000000006b1137ac",
+          "txs": [
+            {
+              "function": "preApprove",
+              "txHash": "0x6d99708a58c769dd39d4a3a7cd94a750caa3c361f0e982637384ae3e9a77ec3f",
+              "status": 1,
+              "gasUsed": 55878,
+              "blockNumber": 43872825
+            },
+            {
+              "function": "authorize",
+              "txHash": "0xe491bcd64bb7d2e02c3bfcbe908cca3072d5c45993cfbf1bcd9e22c12a895162",
+              "status": 1,
+              "gasUsed": 91076,
+              "blockNumber": 43872828
+            },
+            {
+              "function": "reclaim",
+              "txHash": "0x1d2ad7e49da2d6c011f8a95c30879eac8a4c405a6c11b1b7e8cca71caabf4f40",
+              "status": 1,
+              "gasUsed": 60293,
+              "blockNumber": 43872840
+            }
+          ],
+          "state": {
+            "hasCollectedPayment": true,
+            "capturableAmount": 0,
+            "refundableAmount": 0
+          }
+        },
+        "mirrorBalances": {
+          "buyer": 19000000,
+          "shop": 1000000
+        }
+      },
+      "operator": {
+        "env": "HEDERA_ESCROW_OPERATOR",
+        "accountId": "0.0.11711268"
+      },
+      "tokenStore": "0x7dca9B4Ba11A61220C93d88b436869b60B5E9Cd4"
     }
   },
   "tokenStoreImplementation": "0x0aF8812f8e9D2005A23bD16f34A8D6E605A9E43E",

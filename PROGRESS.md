@@ -11,7 +11,8 @@ Tests: 250 passed, 12 skipped (live Hedera tests are opt-in with `SCOUT_LIVE_HED
 - Deployed to Hedera testnet:
   - `AuthCaptureEscrow` [`0x93601C8f9dfDF7398daA902a839Fcf4386B6cf77`](https://hashscan.io/testnet/contract/0x93601C8f9dfDF7398daA902a839Fcf4386B6cf77)
   - `PreApprovalPaymentCollector` [`0xeda4b6377438879A91C396cE88354808Dc161E57`](https://hashscan.io/testnet/contract/0xeda4b6377438879A91C396cE88354808Dc161E57)
-- Day 1 checks passed with an HTS stand-in token (SCOUTTD `0.0.11711216`): hold → release, hold → cancel, a repeated payment is rejected, a payment above the allowance is rejected on chain, and the payer reclaims after expiry. Transaction hashes are in `deployments/hedera-testnet.json`.
+- Day 1 checks passed with **real Circle testnet USDC** (`0.0.429274`, 1 USDC per payment) and earlier with an HTS stand-in token (SCOUTTD `0.0.11711216`): hold → release ([capture](https://hashscan.io/testnet/transaction/0x9e38be2bcc03edfd705a213c6ee7e0937ac1f16d1f4c977e9ce5046a3d1486f3)), hold → cancel ([void](https://hashscan.io/testnet/transaction/0x999803d8e17b7fb9de3197cf7ec78deffa32e3e5d371fb29fa0a795d37579418)), a repeated payment is rejected, a payment above the allowance is rejected on chain (`AMOUNT_EXCEEDS_ALLOWANCE`), and the payer reclaims after expiry ([reclaim](https://hashscan.io/testnet/transaction/0x1d2ad7e49da2d6c011f8a95c30879eac8a4c405a6c11b1b7e8cca71caabf4f40)). Balances afterwards: buyer 19 USDC, cake shop 1 USDC, escrow store 0. All hashes are in `deployments/hedera-testnet.json`.
+- Circle's faucet appears to deliver only to accounts already associated with USDC: two requests to the unassociated operator account never arrived, while one to the associated buyer account arrived within a minute.
 - Hedera findings (handled without changing the contracts):
   - The escrow's per-operator token store must be pre-created as a hollow account (1 HBAR) before the first payment.
   - Once it becomes a contract it can't take new token types, so each token gets its own escrow operator. USDC uses operator `0.0.11711268`.
@@ -33,7 +34,6 @@ Tests: 250 passed, 12 skipped (live Hedera tests are opt-in with `SCOUT_LIVE_HED
 - Demo user seed: Bengaluru, eggless, chocolate, ₹6,000 budget, approve final cart, test mode.
 
 ### Not done yet
-- USDC round-trip on the escrow: waiting for faucet USDC (`scripts/hedera/escrow_roundtrip.py --token usdc --fund 5`).
 - Live Zepto cart check: needs a Zepto login with cart permission.
 - Crumbs & Co. on-chain `agentWallet` still differs from its payout address (needs `setAgentWallet` signed by the cake shop key).
 - Choose the Zepto real-mode payment flow (payment link, UPI Reserve Pay or cash on delivery).
