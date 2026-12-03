@@ -12,6 +12,7 @@ dependencies = ["fastapi>=0.115,<1", "pydantic==2.13.5", "pydantic-ai-slim[opena
 test = ["pytest>=8,<9", "httpx>=0.27,<1"]
 live = ["sentence-transformers==5.1.1", "transformers==4.57.1"]
 providers = ["cryptography==50.0.2", "jsonschema==4.26.0"]
+onchain = ["web3==8.0.0"]
 
 [tool.setuptools.packages.find]
 where = [".", "agentic_commerce"]
