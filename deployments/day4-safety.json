@@ -1,0 +1,330 @@
+{
+  "ranAt": "2026-12-04T09:14:43+00:00",
+  "network": "hedera-testnet",
+  "chainId": 296,
+  "token": "0.0.429274",
+  "escrow": "0x93601C8f9dfDF7398daA902a839Fcf4386B6cf77",
+  "collector": "0.0.11711193",
+  "accounts": {
+    "buyer": "0.0.11711200",
+    "operator": "0.0.11711268",
+    "shop_evm": "0xd13a52d2fE91abF7d3d0B5Be899646fe85ACf73d",
+    "escrow_store": "0x7dca9B4Ba11A61220C93d88b436869b60B5E9Cd4"
+  },
+  "conversion": {
+    "inr_paise": 205000,
+    "inr": "2050.00",
+    "inr_per_usdc": "85",
+    "demo_scale": "0.01",
+    "usdc": "0.241176",
+    "usdc_units": 241176,
+    "token_id": "0.0.429274",
+    "rounding": "down to 1e-6 USDC",
+    "formula": "usdc = inr / inr_per_usdc * demo_scale"
+  },
+  "cases": {
+    "1_allowance_topup": {
+      "ok": true,
+      "allowance_before_units": 1552944,
+      "allowance_after_units": 4000000,
+      "tx": {
+        "function": "approveTokenAllowance",
+        "amount_units": 4000000,
+        "status": "SUCCESS",
+        "transaction_id": "0.0.11711200@1796375688.188890933",
+        "hashscan": "https://hashscan.io/testnet/transaction/0.0.11711200-1796375688-188890933"
+      },
+      "moves_money": false
+    },
+    "2_dispute_held_then_void": {
+      "ok": true,
+      "checks": {
+        "deal_disputed": true,
+        "capturable_equals_amount": true,
+        "shop_got_nothing": true,
+        "store_holds_amount": true,
+        "refund_was_void": true,
+        "buyer_refunded": true,
+        "store_released": true,
+        "nothing_capturable": true
+      },
+      "deal_id": "9fda3951-82a8-41d8-842d-ea68f8ab7328",
+      "usdc_units": 241176,
+      "onchain_state_while_disputed": {
+        "hasCollectedPayment": true,
+        "capturableAmount": 241176,
+        "refundableAmount": 0
+      },
+      "onchain_state_after": {
+        "hasCollectedPayment": true,
+        "capturableAmount": 0,
+        "refundableAmount": 0
+      },
+      "txs": [
+        {
+          "function": "preApprove",
+          "txHash": "0xddafbf357400868cdf1b77f9f52b5ac9b8eb9ad943e5c5a39070b6c6ecadef20",
+          "hashscan": "https://hashscan.io/testnet/transaction/0xddafbf357400868cdf1b77f9f52b5ac9b8eb9ad943e5c5a39070b6c6ecadef20",
+          "status": 1
+        },
+        {
+          "function": "authorize",
+          "txHash": "0x125569e0b87a1c89f9f2d8f691f3a439fbec9d0612a880f0dae05a5abd87e50f",
+          "hashscan": "https://hashscan.io/testnet/transaction/0x125569e0b87a1c89f9f2d8f691f3a439fbec9d0612a880f0dae05a5abd87e50f",
+          "status": 1
+        },
+        {
+          "function": "void",
+          "txHash": "0xb70dfdfacee5327a81b47c4ab293c38a33f24aa9d7be02027f1560d3a9f6daca",
+          "hashscan": "https://hashscan.io/testnet/transaction/0xb70dfdfacee5327a81b47c4ab293c38a33f24aa9d7be02027f1560d3a9f6daca",
+          "status": 1
+        }
+      ],
+      "balances": {
+        "before": {
+          "buyer": 17276472,
+          "shop": 1783528,
+          "store": 0
+        },
+        "held": {
+          "buyer": 17035296,
+          "shop": 1783528,
+          "store": 241176
+        },
+        "disputed": {
+          "buyer": 17035296,
+          "shop": 1783528,
+          "store": 241176
+        },
+        "after": {
+          "buyer": 17276472,
+          "shop": 1783528,
+          "store": 0
+        }
+      }
+    },
+    "3_timeout_reclaim": {
+      "ok": true,
+      "checks": {
+        "capture_after_expiry_reverts": true,
+        "capture_after_expiry_mined_revert": true,
+        "reclaim_before_expiry_reverts": true,
+        "refund_was_reclaim": true,
+        "deal_timed_out": true,
+        "buyer_refunded": true,
+        "shop_got_nothing": true,
+        "store_released": true
+      },
+      "deal_id": "eca4d822-4cc9-4d0f-85dc-aede7bad4adb",
+      "usdc_units": 241176,
+      "authorization_expiry": 1796375934,
+      "early_reclaim_revert": "BeforeAuthorizationExpiry 000000000000000000000000000000000000000000000000000000006b1284ff000000000000000000000000000000000000000000000000000000006b12857e",
+      "late_capture_revert": "AfterAuthorizationExpiry 000000000000000000000000000000000000000000000000000000006b128582000000000000000000000000000000000000000000000000000000006b12857e",
+      "late_capture_mined_revert": {
+        "txHash": "0x79d8f7b4dde25ff7b2b48f59673826c6a7e6e5547d84780ee75af6814f739182",
+        "hashscan": "https://hashscan.io/testnet/transaction/0x79d8f7b4dde25ff7b2b48f59673826c6a7e6e5547d84780ee75af6814f739182"
+      },
+      "onchain_state_after": {
+        "hasCollectedPayment": true,
+        "capturableAmount": 0,
+        "refundableAmount": 0
+      },
+      "txs": [
+        {
+          "function": "preApprove",
+          "txHash": "0x11dff8bb7c37d98eb2e76d52f8be940d605926ae7517c60e5350ecda1db30768",
+          "hashscan": "https://hashscan.io/testnet/transaction/0x11dff8bb7c37d98eb2e76d52f8be940d605926ae7517c60e5350ecda1db30768",
+          "status": 1
+        },
+        {
+          "function": "authorize",
+          "txHash": "0x25fcd8bb9c77792ac6bd65a04a23d58414589285da95e491dec8646f981b930a",
+          "hashscan": "https://hashscan.io/testnet/transaction/0x25fcd8bb9c77792ac6bd65a04a23d58414589285da95e491dec8646f981b930a",
+          "status": 1
+        },
+        {
+          "function": "reclaim",
+          "txHash": "0xd7c8329a779a7919432eb52aec42f1405c80e17941861249f944e07b672953a3",
+          "hashscan": "https://hashscan.io/testnet/transaction/0xd7c8329a779a7919432eb52aec42f1405c80e17941861249f944e07b672953a3",
+          "status": 1
+        }
+      ],
+      "balances": {
+        "before": {
+          "buyer": 17276472,
+          "shop": 1783528,
+          "store": 0
+        },
+        "held": {
+          "buyer": 17035296,
+          "shop": 1783528,
+          "store": 241176
+        },
+        "after": {
+          "buyer": 17276472,
+          "shop": 1783528,
+          "store": 0
+        }
+      }
+    },
+    "5_release_then_reputation": {
+      "ok": true,
+      "checks": {
+        "deal_released": true,
+        "shop_paid_amount": true,
+        "buyer_paid_amount": true,
+        "capture_within_budget": true,
+        "feedback_given": true,
+        "feedback_idempotent": true,
+        "reputation_count_increased": true
+      },
+      "deal_id": "d7ac3c12-99f3-4200-b925-39476119a45f",
+      "usdc_units": 241176,
+      "txs": [
+        {
+          "function": "preApprove",
+          "txHash": "0x82e1ab87cc5220b2cf0e7c939bfd7f0c2a13432311af3bf479ee6b53cc8e77f4",
+          "hashscan": "https://hashscan.io/testnet/transaction/0x82e1ab87cc5220b2cf0e7c939bfd7f0c2a13432311af3bf479ee6b53cc8e77f4",
+          "status": 1
+        },
+        {
+          "function": "authorize",
+          "txHash": "0xab13aeb6347f5eaa701578fb45b66eed3339143b15f0d62aa264a97ada7632b1",
+          "hashscan": "https://hashscan.io/testnet/transaction/0xab13aeb6347f5eaa701578fb45b66eed3339143b15f0d62aa264a97ada7632b1",
+          "status": 1
+        },
+        {
+          "function": "capture",
+          "txHash": "0x96ea3a0772954e60f81fbc7bdc65b7c7fc57e0d74c086540485d2b639bd91b35",
+          "hashscan": "https://hashscan.io/testnet/transaction/0x96ea3a0772954e60f81fbc7bdc65b7c7fc57e0d74c086540485d2b639bd91b35",
+          "status": 1
+        }
+      ],
+      "feedback": {
+        "deal_id": "d7ac3c12-99f3-4200-b925-39476119a45f",
+        "deal_ref": "deal:2a2c9ec0ec387a955c5c75d75dc46bae",
+        "agent_id": 206,
+        "client_agent_id": 205,
+        "client_address": "0xf74D59778B00a27F076541EcccC575168e043edD",
+        "registry": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+        "score": 95,
+        "feedback_index": 1,
+        "value": 95,
+        "value_decimals": 0,
+        "tag1": "scout-deal",
+        "tag2": "deal:2a2c9ec0ec387a955c5c75d75dc46bae",
+        "status": "given",
+        "source": "chain",
+        "feedback_hash": "0x7eb54afaa9a6c7224271fb2590d9107109b87c17a2e87f87059b39de232d10f2",
+        "tx": {
+          "txHash": "0x5a73b15624d14a6eba57af5850080eaadb8cf7d7fbc8da487efa49e6685bd2d4",
+          "status": 1,
+          "gasUsed": 264703,
+          "blockNumber": 43914614,
+          "hashscan": "https://hashscan.io/testnet/transaction/0x5a73b15624d14a6eba57af5850080eaadb8cf7d7fbc8da487efa49e6685bd2d4"
+        }
+      },
+      "feedback_retry": {
+        "status": "already_given",
+        "source": "events"
+      },
+      "reputation_before": {
+        "agent_id": 206,
+        "count": 0,
+        "value": null,
+        "clients": []
+      },
+      "reputation_after": {
+        "agent_id": 206,
+        "count": 1,
+        "clients": [
+          "0xf74D59778B00a27F076541EcccC575168e043edD"
+        ],
+        "value": "95.0",
+        "tag1": ""
+      },
+      "balances": {
+        "before": {
+          "buyer": 17276472,
+          "shop": 1783528,
+          "store": 0
+        },
+        "after": {
+          "buyer": 17035296,
+          "shop": 2024704,
+          "store": 0
+        }
+      }
+    },
+    "4_revoked_allowance_blocks_authorize": {
+      "ok": true,
+      "checks": {
+        "allowance_was_zero": true,
+        "service_hold_refused": true,
+        "deal_not_held": true,
+        "mined_authorize_reverted": true,
+        "nothing_collected": true,
+        "no_money_moved": true,
+        "allowance_regranted": true
+      },
+      "deal_id": "6afbfb25-9870-4aff-916f-4a6e0451481b",
+      "usdc_units": 241176,
+      "revoke_tx": {
+        "function": "approveTokenAllowance",
+        "amount_units": 0,
+        "status": "SUCCESS",
+        "transaction_id": "0.0.11711200@1796376049.155967950",
+        "hashscan": "https://hashscan.io/testnet/transaction/0.0.11711200-1796376049-155967950"
+      },
+      "service_hold_error": "('[Request ID: 6fae2dba-7100-4f8b-8708-c8b86ace5c41] execution reverted: CONTRACT_REVERT_EXECUTED, AMOUNT_EXCEEDS_ALLOWANCE', '0x')",
+      "mined_authorize_revert": {
+        "txHash": "0x7858fe55884cf68e92798b0868fb7a024abdbb696cb59f8fe5beb383a9855af5",
+        "hashscan": "https://hashscan.io/testnet/transaction/0x7858fe55884cf68e92798b0868fb7a024abdbb696cb59f8fe5beb383a9855af5"
+      },
+      "onchain_state": {
+        "hasCollectedPayment": false,
+        "capturableAmount": 0,
+        "refundableAmount": 0
+      },
+      "regrant_tx": {
+        "function": "approveTokenAllowance",
+        "amount_units": 4000000,
+        "status": "SUCCESS",
+        "transaction_id": "0.0.11711200@1796376085.764244079",
+        "hashscan": "https://hashscan.io/testnet/transaction/0.0.11711200-1796376085-764244079"
+      },
+      "allowance_after_units": 4000000,
+      "balances": {
+        "before": {
+          "buyer": 17035296,
+          "shop": 2024704,
+          "store": 0
+        },
+        "after": {
+          "buyer": 17035296,
+          "shop": 2024704,
+          "store": 0
+        }
+      }
+    }
+  },
+  "balances_start": {
+    "buyer": 17276472,
+    "shop": 1783528,
+    "store": 0
+  },
+  "allowance_start_units": 1552944,
+  "cleanup_txs": [],
+  "balances_end": {
+    "buyer": 17035296,
+    "shop": 2024704,
+    "store": 0
+  },
+  "allowance_end_units": 4000000,
+  "net_change_units": {
+    "buyer": -241176,
+    "shop": 241176,
+    "store": 0
+  },
+  "ok": true
+}
