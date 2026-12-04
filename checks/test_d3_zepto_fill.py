@@ -64,7 +64,9 @@ def test_over_budget_out_of_stock_and_invalid_lines_are_reported_not_carted():
     summary = fill(party, lines)
     tight = summary['lines'][0]
     assert tight['picks'] == [] and tight['planned_paise'] == 0
-    assert tight['misses'] == [dict(phrase='birthday banner', reason='over_budget'),
+    assert tight['misses'] == [dict(phrase='birthday banner', reason='over_budget', product_variant_id='pv-banner',
+                                    store_product_id='sp-banner', title='Happy Birthday Banner', quantity=2,
+                                    unit_price_paise=19900),
                                dict(phrase='party poppers', reason='no_match'),
                                dict(phrase='unknown thing', reason='no_match')]
     assert summary['skipped_lines'] == [dict(line_id='bad', reason='invalid_quantity'),
@@ -117,3 +119,41 @@ def test_party_flow_fill_approve_dry_run_receipt():
     assert receipt['order_placed'] is False and receipt['cart_hash'] == summary['cart_hash']
     assert receipt['subtotal_paise'] == 59200 and gate.consumed == {approval.approval_id}
     assert not ORDER_TOOLS & set(double.names())
+
+
+def test_planner_line_keeps_its_fair_share_with_per_item_quantities():
+    """Day 4 fix: one planner line stays one line, so cheap picks leave room for the next phrase."""
+    from types import SimpleNamespace as NS
+    from marketplace.party_checkout import zepto_lines
+    item = lambda phrase, quantity: NS(phrase=phrase, quantity=quantity)  # noqa: E731
+    plan = NS(lines=[
+        NS(line_id='p-cake', kind='cake', source_tier='p2p', quantity=1, items=[item('1.5 kg cake', 1)],
+           budget_share_paise=240000),
+        NS(line_id='p-decorations', kind='decorations', source_tier='quick_commerce', quantity=7,
+           items=[item('balloons', 2), item('banner', 1), item('candles', 1), item('party poppers', 3)],
+           budget_share_paise=144000)])
+    lines = zepto_lines(plan)
+    assert lines == [dict(line_id='p-decorations', kind='decorations', source_tier='quick_commerce', quantity=7,
+                          items=[dict(phrase='balloons', quantity=2), dict(phrase='banner', quantity=1),
+                                 dict(phrase='candles', quantity=1), dict(phrase='party poppers', quantity=3)],
+                          budget_share_paise=144000)]
+    conn, double, cart, party = party_setup()
+    decor = fill(party, lines)['lines'][0]
+    # An even per-item split (₹360 each) would have dropped the ₹747 poppers; the line share does not.
+    assert [(p['phrase'], p['quantity']) for p in decor['picks']] == [('balloons', 2), ('banner', 1), ('candles', 1),
+                                                                     ('party poppers', 3)]
+    assert decor['misses'] == [] and decor['planned_paise'] == 2 * 9900 + 19900 + 4500 + 3 * 24900
+    assert decor['within_budget'] and decor['line_id'] == 'p-decorations'
+    searches = [c['arguments']['query'] for c in double.calls if c['name'] == 'search_products']
+    assert searches == ['balloons', 'banner', 'candles', 'party poppers']
+
+
+def test_item_quantities_are_validated():
+    conn, double, cart, party = party_setup()
+    summary = fill(party, [dict(line_id='q', source_tier='quick_commerce', items=[dict(phrase='candles', quantity=0)],
+                                budget_share_paise=1000),
+                           dict(line_id='r', source_tier='quick_commerce', items=[dict(phrase=' ', quantity=1)],
+                                budget_share_paise=1000)])
+    assert summary['skipped_lines'] == [dict(line_id='q', reason='invalid_quantity'),
+                                        dict(line_id='r', reason='invalid_items')]
+    assert double.calls == [] or 'search_products' not in double.names()

@@ -1,11 +1,13 @@
 """Fill the owner's Zepto cart from party-planner quick-commerce lines.
 
 Planner line shape: {line_id, kind, source_tier: 'quick_commerce', quantity,
-items: [search phrases], budget_share_paise}. ``quantity`` applies to each
-phrase. Each phrase is searched through the reviewed live Zepto provider; the
-pick is the most relevant of the top results within an even share of the
-line's remaining budget, else the cheapest that still fits. The line budget is
-private: only the phrase, quantity and delivery city reach Zepto.
+items, budget_share_paise}. ``items`` are search phrases, either plain strings
+(``quantity`` then applies to each) or ``{phrase, quantity}`` with a per-item
+quantity, so one planner line keeps its whole budget share. Each phrase is
+searched through the reviewed live Zepto provider; the pick is the most
+relevant of the top results within an even share of the line's remaining
+budget, else the cheapest that still fits. The line budget is private: only
+the phrase, quantity and delivery city reach Zepto.
 
 All picks go into one update_cart (replaceCart false), and the confirming
 view_cart is the summary. No order or payment tool is reachable from here.
@@ -33,16 +35,35 @@ class CartSearchProvider(LiveZeptoProvider):
         return offer
 
 
+def _valid_quantity(quantity):
+    return type(quantity) is int and 1 <= quantity <= MAX_LINE_QUANTITY
+
+
+def line_items(line):
+    """[(phrase, quantity)] from plain phrases (line quantity) or {phrase, quantity} items."""
+    return [(i.strip(), line['quantity']) if isinstance(i, str) else (i['phrase'].strip(), i['quantity'])
+            for i in line['items']]
+
+
 def line_error(line):
     if not isinstance(line.get('line_id'), str) or not line['line_id']:
         return 'invalid_line_id'
     quantity, budget, items = line.get('quantity'), line.get('budget_share_paise'), line.get('items')
-    if type(quantity) is not int or not 1 <= quantity <= MAX_LINE_QUANTITY:
+    if not isinstance(items, list) or not items:
+        return 'invalid_items'
+    plain = [i for i in items if isinstance(i, str)]
+    if plain and not _valid_quantity(quantity):  # the line quantity applies to plain phrases
         return 'invalid_quantity'
     if type(budget) is not int or budget <= 0:
         return 'invalid_budget'
-    if not isinstance(items, list) or not items or not all(isinstance(i, str) and i.strip() for i in items):
-        return 'invalid_items'
+    for item in items:
+        if isinstance(item, str):
+            if not item.strip():
+                return 'invalid_items'
+        elif not (isinstance(item, dict) and isinstance(item.get('phrase'), str) and item['phrase'].strip()):
+            return 'invalid_items'
+        elif not _valid_quantity(item.get('quantity')):
+            return 'invalid_quantity'
     return None
 
 
@@ -92,16 +113,25 @@ class ZeptoPartyCart:
             if error := line_error(line):
                 skipped.append(dict(line_id=line.get('line_id'), reason=error))
                 continue
-            quantity, remaining = line['quantity'], line['budget_share_paise']
+            remaining, items = line['budget_share_paise'], line_items(line)
             picks, misses = [], []
-            for index, phrase in enumerate(line['items']):
-                offers = await self._search(owner, phrase.strip(), quantity, delivery['city'])
-                offer, reason = choose(offers, quantity, remaining, len(line['items']) - index)
+            for index, (phrase, quantity) in enumerate(items):
+                offers = await self._search(owner, phrase, quantity, delivery['city'])
+                offer, reason = choose(offers, quantity, remaining, len(items) - index)
                 key = offer and (offer.variant_id, offer.attributes['store_product_id'])
+                found = None
                 if offer and quantities.get(key, 0) + quantity > MAX_LINE_QUANTITY:
-                    offer, reason = None, 'quantity_limit'
+                    offer, reason, found = None, 'quantity_limit', offer
+                elif reason == 'over_budget':  # cheapest cartable product, so the owner can add it anyway
+                    found = min((o for o in offers[:CANDIDATES_PER_PHRASE] if cartable(o, quantity)),
+                                key=lambda o: o.unit_price_paise)
                 if offer is None:
-                    misses.append(dict(phrase=phrase, reason=reason))
+                    miss = dict(phrase=phrase, reason=reason)
+                    if found is not None:
+                        miss.update(product_variant_id=found.variant_id,
+                                    store_product_id=found.attributes['store_product_id'], title=found.title,
+                                    quantity=quantity, unit_price_paise=found.unit_price_paise)
+                    misses.append(miss)
                     continue
                 remaining -= offer.unit_price_paise * quantity
                 quantities[key] = quantities.get(key, 0) + quantity
