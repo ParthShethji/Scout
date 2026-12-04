@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Negotiation with a local seller</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#F5F5EF}
+a{color:#2C5638}a:hover{color:#1E3F28}
+h1,h2,h3{font-family:Manrope,sans-serif;margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family:'DM Sans',sans-serif;color:#1F3326;background:#F5F5EF;min-height:100vh">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 32px;background:#FCFDF8;border-bottom:1px solid #DFE4D6;font-size:13px;color:#5B6B52">
+    <a href="Main.dc.html" style="text-decoration:none">← Riya's birthday party</a><span>/</span><span style="color:#1F3326;font-weight:600">Cake · local seller</span>
+  </header>
+
+  <div style="display:flex;flex-wrap:wrap;gap:24px;padding:24px 32px;max-width:1440px;margin:0 auto;box-sizing:border-box;align-items:flex-start">
+    <!-- Sellers considered -->
+    <aside aria-label="Sellers" style="flex:1 1 260px;max-width:300px;display:flex;flex-direction:column;gap:12px">
+      <h2 style="font-size:15px">Sellers checked</h2>
+      <div style="background:#FCFDF8;border:1.5px solid #31583D;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:15px">Crumbs &amp; Co.</strong><span style="font-size:11px;font-weight:600;color:#2C5638;background:#E3EDD9;border-radius:6px;padding:4px 7px">Negotiating</span></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#2C5638"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C5638" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>Verified agent #206 on Hedera</div>
+        <div style="font-size:12px;color:#5B6B52">Eggless ✓ · Message ✓ · Sat slot ✓</div>
+        <a href="#" style="font-size:12px">Registration ↗</a>
+      </div>
+      <div style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;opacity:.9">
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:15px">Sugar Rush Bakery</strong><span style="font-size:11px;font-weight:600;color:#8F3527;background:#F6E1DC;border-radius:6px;padding:4px 7px">Rejected</span></div>
+        <div style="font-size:12px;color:#5B6B52">Not a registered agent — Scout won't pay or share details with it.</div>
+      </div>
+      <div style="border:1px dashed #CDD7BE;border-radius:14px;padding:14px;font-size:12px;color:#5B6B52;line-height:1.5">Each quote costs a small fee (0.01 USDC), paid by your agent only when a quote is actually issued.</div>
+    </aside>
+
+    <!-- Thread -->
+    <main style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px">
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:22px 26px;display:flex;flex-wrap:wrap;gap:20px;align-items:center">
+        <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:6px">
+          <h1 style="font-size:26px;letter-spacing:-0.6px">1.5 kg chocolate cake, eggless</h1>
+          <span style="font-size:13px;color:#5B6B52">“Happy Birthday Riya” · 15 guests · deliver Sat 5–6 pm</span>
+        </div>
+        <div style="display:flex;gap:28px">
+          <div><div style="font-size:12px;color:#5B6B52">First quote</div><div style="font-family:Manrope,sans-serif;font-size:20px;font-weight:700;color:#5B6B52;text-decoration:line-through">₹2,400</div></div>
+          <div><div style="font-size:12px;color:#5B6B52">Agreed</div><div style="font-family:Manrope,sans-serif;font-size:20px;font-weight:700;color:#2C5638">₹2,050</div></div>
+          <div><div style="font-size:12px;color:#5B6B52">Saved</div><div style="font-family:Manrope,sans-serif;font-size:20px;font-weight:700">₹350</div></div>
+        </div>
+      </section>
+
+      <!-- Offer ladder -->
+      <section aria-label="Offer history" style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px 26px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:15px">Offers</h2>
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end;height:150px">
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="font-size:12px;font-weight:600">₹2,400</span><span style="width:100%;height:110px;border-radius:8px 8px 0 0;background:#E8D3C3"></span><span style="font-size:11px;color:#5B6B52">Seller</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="font-size:12px;font-weight:600">₹1,800</span><span style="width:100%;height:62px;border-radius:8px 8px 0 0;background:#C9D8BA"></span><span style="font-size:11px;color:#5B6B52">You</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="font-size:12px;font-weight:600">₹2,200</span><span style="width:100%;height:94px;border-radius:8px 8px 0 0;background:#E8D3C3"></span><span style="font-size:11px;color:#5B6B52">Seller</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="font-size:12px;font-weight:600">₹2,000</span><span style="width:100%;height:78px;border-radius:8px 8px 0 0;background:#C9D8BA"></span><span style="font-size:11px;color:#5B6B52">You</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="font-size:12px;font-weight:700;color:#2C5638">₹2,050</span><span style="width:100%;height:82px;border-radius:8px 8px 0 0;background:#31583D"></span><span style="font-size:11px;color:#2C5638;font-weight:600">Agreed</span></div>
+        </div>
+      </section>
+
+      <!-- Messages -->
+      <section aria-label="Messages" style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px 26px;display:flex;flex-direction:column;gap:12px">
+        <h2 style="font-size:15px">Conversation between agents</h2>
+        <div style="align-self:flex-start;max-width:70%;background:#F4ECE4;border-radius:4px 14px 14px 14px;padding:12px 14px;font-size:13px;line-height:1.5"><div style="font-size:11px;font-weight:600;color:#8A4A28;margin-bottom:4px">Crumbs &amp; Co.</div>Chocolate, eggless, 1.5 kg with message — ₹2,400. Saturday 5–6 pm is open.</div>
+        <div style="align-self:flex-end;max-width:70%;background:#E3EDD9;border-radius:14px 4px 14px 14px;padding:12px 14px;font-size:13px;line-height:1.5"><div style="font-size:11px;font-weight:600;color:#2C5638;margin-bottom:4px">Your agent</div>We can do ₹1,800 for the same spec and slot.</div>
+        <div style="align-self:flex-start;max-width:70%;background:#F4ECE4;border-radius:4px 14px 14px 14px;padding:12px 14px;font-size:13px;line-height:1.5"><div style="font-size:11px;font-weight:600;color:#8A4A28;margin-bottom:4px">Crumbs &amp; Co.</div>Best I can do is ₹2,200.</div>
+        <div style="align-self:center;display:flex;gap:8px;align-items:center;font-size:12px;color:#8F3527;background:#F6E1DC;border-radius:999px;padding:6px 12px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8F3527" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 8l8 8"></path></svg>Blocked on chain: an offer above your per-item cap · <a href="#" style="color:#8F3527">HashScan ↗</a></div>
+        <div style="align-self:flex-end;max-width:70%;background:#E3EDD9;border-radius:14px 4px 14px 14px;padding:12px 14px;font-size:13px;line-height:1.5"><div style="font-size:11px;font-weight:600;color:#2C5638;margin-bottom:4px">Your agent</div>₹2,000 and we confirm now.</div>
+        <div style="align-self:flex-start;max-width:70%;background:#F4ECE4;border-radius:4px 14px 14px 14px;padding:12px 14px;font-size:13px;line-height:1.5"><div style="font-size:11px;font-weight:600;color:#8A4A28;margin-bottom:4px">Crumbs &amp; Co.</div>Meet at ₹2,050 and it's yours.</div>
+      </section>
+    </main>
+
+    <!-- Deal panel -->
+    <aside aria-label="Deal" style="flex:1 1 280px;max-width:340px;display:flex;flex-direction:column;gap:16px">
+      <section style="background:#FFFFFF;border:1.5px solid #31583D;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <h2 style="font-size:16px">Deal terms</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#5B6B52">Price</span><span>₹2,050</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#5B6B52">Paid as</span><span>0.2412 testnet USDC</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#5B6B52">How</span><span>Held in escrow until delivery</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#5B6B52">If it goes wrong</span><span>Dispute keeps money held</span></div>
+        <a href="Approval.dc.html" style="display:block;text-align:center;text-decoration:none;background:#31583D;color:#FFFFFF;border-radius:10px;padding:12px;font-weight:600;font-size:14px;margin-top:4px">Add to approval</a>
+      </section>
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:8px">
+        <h2 style="font-size:14px">What stays private</h2>
+        <p style="margin:0;font-size:12px;line-height:1.6;color:#41523A">Your budget and cap never reach the seller. The seller's lowest price never reaches you. The public log only sees amounts and hashes.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

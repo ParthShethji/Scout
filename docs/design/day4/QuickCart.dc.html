@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quick-commerce cart</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#F5F5EF}
+a{color:#2C5638}a:hover{color:#1E3F28}
+h1,h2,h3{font-family:Manrope,sans-serif;margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family:'DM Sans',sans-serif;color:#1F3326;background:#F5F5EF;min-height:100vh">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 32px;background:#FCFDF8;border-bottom:1px solid #DFE4D6;font-size:13px;color:#5B6B52">
+    <a href="Main.dc.html" style="text-decoration:none">← Riya's birthday party</a><span>/</span><span style="color:#1F3326;font-weight:600">Quick commerce</span>
+  </header>
+
+  <div style="display:flex;flex-wrap:wrap;gap:24px;padding:24px 32px;max-width:1440px;margin:0 auto;box-sizing:border-box;align-items:flex-start">
+    <main style="flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h1 style="font-size:28px;letter-spacing:-0.6px">Decorations &amp; snacks</h1>
+          <span style="font-size:13px;color:#5B6B52">Delivered before 6 pm Saturday · Koramangala address on Zepto</span>
+        </div>
+        <div role="tablist" aria-label="Store" style="display:flex;background:#EEF1E6;border-radius:10px;padding:4px;gap:4px">
+          <button role="tab" aria-selected="true" style="border:0;background:#FFFFFF;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(31,51,38,.12)">Zepto · ₹243</button>
+          <button role="tab" aria-selected="false" style="border:0;background:transparent;border-radius:8px;padding:9px 16px;font-size:13px;color:#41523A">Instamart · ₹268</button>
+          <button role="tab" aria-selected="false" style="border:0;background:transparent;border-radius:8px;padding:9px 16px;font-size:13px;color:#41523A">Compare</button>
+        </div>
+      </div>
+
+      <!-- Plan line: decorations -->
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;overflow:hidden">
+        <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid #E3E8D9">
+          <h2 style="font-size:16px">Decorations</h2>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#5B6B52">Line budget ₹576<span style="width:120px;height:6px;border-radius:3px;background:#E3E8D9;display:inline-block"><span style="display:block;width:42%;height:6px;border-radius:3px;background:#31583D"></span></span>₹243 used</div>
+        </div>
+        <div style="display:flex;flex-direction:column">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #EEF1E6">
+            <div style="width:44px;height:44px;border-radius:10px;background:#EEF1E5;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5B6B52" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="5" ry="6"></ellipse><path d="M12 15v6"></path></svg></div>
+            <div style="flex:1 1 220px;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Party Balloons, 25 pack</strong><span style="font-size:12px;color:#5B6B52">For “balloons” · ₹99 each</span></div>
+            <div style="display:flex;align-items:center;border:1px solid #DFE4D6;border-radius:8px"><button aria-label="Fewer" style="width:34px;height:34px;border:0;background:transparent;font-size:16px">−</button><span style="width:28px;text-align:center;font-size:14px">2</span><button aria-label="More" style="width:34px;height:34px;border:0;background:transparent;font-size:16px">+</button></div>
+            <strong style="width:70px;text-align:right;font-size:14px">₹198</strong>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #EEF1E6">
+            <div style="width:44px;height:44px;border-radius:10px;background:#EEF1E5;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5B6B52" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 21V11h6v10M12 11V7"></path><path d="M12 7c-1-1-1-3 0-4 1 1 1 3 0 4z"></path></svg></div>
+            <div style="flex:1 1 220px;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Birthday Candles</strong><span style="font-size:12px;color:#5B6B52">For “candles” · ₹45</span></div>
+            <div style="display:flex;align-items:center;border:1px solid #DFE4D6;border-radius:8px"><button aria-label="Fewer" style="width:34px;height:34px;border:0;background:transparent;font-size:16px">−</button><span style="width:28px;text-align:center;font-size:14px">1</span><button aria-label="More" style="width:34px;height:34px;border:0;background:transparent;font-size:16px">+</button></div>
+            <strong style="width:70px;text-align:right;font-size:14px">₹45</strong>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #EEF1E6;background:#FBF6EC">
+            <div style="width:44px;height:44px;border-radius:10px;border:1px dashed #D8B98A;display:grid;place-items:center;color:#7A5418;font-size:18px">?</div>
+            <div style="flex:1 1 220px;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Banner</strong><span style="font-size:12px;color:#7A5418">Nothing close enough — 2 options found</span></div>
+            <button style="border:1px solid #C9A46E;background:#FFFFFF;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;color:#6A4A15">Pick one</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 22px;background:#FBF6EC">
+            <div style="width:44px;height:44px;border-radius:10px;border:1px dashed #D8B98A;display:grid;place-items:center;color:#7A5418;font-size:18px">!</div>
+            <div style="flex:1 1 220px;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Party poppers ×3</strong><span style="font-size:12px;color:#7A5418">₹747 — above this line's budget</span></div>
+            <button style="border:1px solid #C9A46E;background:#FFFFFF;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;color:#6A4A15">Add anyway</button>
+            <button style="border:0;background:transparent;padding:9px 6px;font-size:13px;color:#5B6B52">Skip</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Plan line: snacks (optional) -->
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:16px 22px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <h2 style="font-size:16px;flex:1 1 200px">Snacks &amp; drinks <span style="font:500 12px 'DM Sans',sans-serif;color:#5B6B52;background:#EEF1E6;border-radius:5px;padding:3px 7px;margin-left:6px">optional</span></h2>
+        <span style="font-size:13px;color:#5B6B52">Chips, namkeen, soft drinks · ₹1,260 budget</span>
+        <button style="border:1px solid #DFE4D6;background:#FFFFFF;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600">Search these</button>
+      </section>
+    </main>
+
+    <aside aria-label="Cart summary" style="flex:1 1 300px;max-width:360px;display:flex;flex-direction:column;gap:16px">
+      <section style="background:#FFFFFF;border:1.5px solid #31583D;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:16px">Your Zepto cart</h2><span style="font-size:11px;font-weight:600;color:#2C5638;background:#E3EDD9;border-radius:6px;padding:4px 7px">Synced</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Items</span><span>₹243</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:#5B6B52"><span>Delivery &amp; fees</span><span>shown by Zepto</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;border-top:1px solid #E3E8D9;padding-top:10px"><span>Subtotal</span><span>₹243</span></div>
+        <a href="Approval.dc.html" style="display:block;text-align:center;text-decoration:none;background:#31583D;color:#FFFFFF;border-radius:10px;padding:12px;font-weight:600;font-size:14px;margin-top:4px">Add to approval</a>
+        <span style="font-size:12px;color:#5B6B52;line-height:1.5">This is your real Zepto cart. Scout never places the order without your approval of exactly these items.</span>
+      </section>
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px">
+        <h2 style="font-size:14px">Price check</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Zepto</span><strong>₹243</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:#5B6B52"><span>Instamart</span><span>₹268</span></div>
+        <span style="font-size:12px;color:#2C5638">Zepto is ₹25 cheaper for the same items.</span>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

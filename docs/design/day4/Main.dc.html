@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scout task workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#F5F5EF}
+a{color:#2C5638}a:hover{color:#1E3F28}
+h1,h2,h3{font-family:Manrope,sans-serif;margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family:'DM Sans',sans-serif;color:#1F3326;background:#F5F5EF;min-height:100vh">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 32px;background:#FCFDF8;border-bottom:1px solid #DFE4D6">
+    <div style="display:flex;align-items:center;gap:10px;font-family:Manrope,sans-serif;font-weight:800;font-size:22px;letter-spacing:-0.5px;color:#2C5638">
+      <span style="width:32px;height:32px;border-radius:9px;background:#31583D;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4-4"></path></svg></span>Scout
+    </div>
+    <label style="flex:1 1 360px;display:flex;align-items:center;gap:10px;background:#F5F5EF;border:1px solid #DFE4D6;border-radius:12px;padding:0 14px;height:44px">
+      <span style="position:absolute;width:1px;height:1px;overflow:hidden">New task</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6B52" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      <input placeholder="Tell Scout what you need — a party, groceries, a replacement charger…" style="border:0;background:transparent;flex:1;font:inherit;font-size:14px;color:#1F3326;outline:none">
+    </label>
+    <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#7A5418;background:#F4ECD8;border-radius:999px;padding:6px 12px"><span style="width:7px;height:7px;border-radius:50%;background:#B7832A"></span>Test mode</span>
+    <button aria-label="Account" style="width:40px;height:40px;border-radius:50%;border:1px solid #DFE4D6;background:#E6EBDA;font-weight:600;color:#2C5638">P</button>
+  </header>
+
+  <div style="display:flex;flex-wrap:wrap;gap:24px;padding:24px 32px;max-width:1440px;margin:0 auto;box-sizing:border-box;align-items:flex-start">
+    <!-- Left: tasks -->
+    <nav aria-label="Tasks" style="flex:1 1 220px;max-width:250px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:11px;font-weight:600;letter-spacing:1.5px;color:#5B6B52;padding:4px 8px">YOUR TASKS</div>
+      <a href="#" style="text-decoration:none;color:#1F3326;background:#FCFDF8;border:1px solid #A9BC94;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+        <strong style="font-size:14px">Riya's birthday party</strong>
+        <span style="font-size:12px;color:#5B6B52">Sat 7 pm · 3 sources</span>
+        <span style="height:4px;border-radius:2px;background:#E3E8D9"><span style="display:block;width:55%;height:4px;border-radius:2px;background:#31583D"></span></span>
+      </a>
+      <a href="#" style="text-decoration:none;color:#1F3326;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+        <strong style="font-size:14px">Weekly groceries</strong>
+        <span style="font-size:12px;color:#5B6B52">Waiting for your approval</span>
+      </a>
+      <a href="#" style="text-decoration:none;color:#1F3326;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+        <strong style="font-size:14px">Laptop charger</strong>
+        <span style="font-size:12px;color:#5B6B52">Delivered · 2 Dec</span>
+      </a>
+    </nav>
+
+    <!-- Center: task -->
+    <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px">
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:24px 28px;display:flex;flex-direction:column;gap:16px">
+        <div style="font-size:11px;font-weight:600;letter-spacing:1.5px;color:#5B6B52">TASK · STARTED 4 MIN AGO</div>
+        <h1 style="font-size:32px;letter-spacing:-0.8px;line-height:1.15">Riya's birthday party</h1>
+        <p style="margin:0;font-size:14px;line-height:1.6;color:#41523A;max-width:720px">“Birthday party for 15 people this Saturday at 7 pm in Bangalore. Budget ₹6,000. Chocolate eggless cake, and some decorations.”</p>
+        <ol style="list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px">
+          <li style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#2C5638;background:#E3EDD9;border-radius:999px;padding:7px 14px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C5638" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>Plan</li>
+          <li style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#FFFFFF;background:#31583D;border-radius:999px;padding:7px 14px">2 · Source</li>
+          <li style="font-size:13px;color:#5B6B52;border:1px solid #DFE4D6;border-radius:999px;padding:7px 14px">3 · Approve</li>
+          <li style="font-size:13px;color:#5B6B52;border:1px solid #DFE4D6;border-radius:999px;padding:7px 14px">4 · Pay</li>
+          <li style="font-size:13px;color:#5B6B52;border:1px solid #DFE4D6;border-radius:999px;padding:7px 14px">5 · Deliver</li>
+        </ol>
+      </section>
+
+      <!-- Source groups -->
+      <section style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style="font-size:18px">Local sellers <span style="font:500 12px 'DM Sans',sans-serif;color:#5B6B52">negotiated by your agent</span></h2></div>
+        <article style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:14px;padding:18px 20px;display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+          <div style="width:48px;height:48px;border-radius:12px;background:#F3E6DC;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9A5530" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M5 20v-7h14v7M8 13V9h8v4M12 9V6"></path></svg></div>
+          <div style="flex:1 1 240px;display:flex;flex-direction:column;gap:4px">
+            <h3 style="font-size:16px">1.5 kg chocolate cake · eggless</h3>
+            <span style="font-size:13px;color:#5B6B52">Crumbs &amp; Co. · <span style="color:#2C5638;font-weight:600">Verified agent #206</span> · deliver Sat by 6 pm</span>
+          </div>
+          <div style="text-align:right;display:flex;flex-direction:column;gap:2px">
+            <span style="font-size:12px;color:#5B6B52;text-decoration:line-through">₹2,400</span>
+            <strong style="font-family:Manrope,sans-serif;font-size:20px">₹2,050</strong>
+            <span style="font-size:11px;color:#5B6B52">0.2412 USDC</span>
+          </div>
+          <span style="font-size:12px;font-weight:600;color:#2C5638;background:#E3EDD9;border-radius:6px;padding:5px 9px">Agreed</span>
+          <a href="Negotiation.dc.html" style="font-size:13px;font-weight:600">Open negotiation →</a>
+        </article>
+      </section>
+
+      <section style="display:flex;flex-direction:column;gap:12px">
+        <h2 style="font-size:18px">Quick commerce <span style="font:500 12px 'DM Sans',sans-serif;color:#5B6B52">Zepto · Instamart, compared</span></h2>
+        <article style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+            <h3 style="font-size:16px;flex:1 1 200px">Decorations &amp; snacks</h3>
+            <span style="font-size:12px;font-weight:600;color:#7A5418;background:#F4ECD8;border-radius:6px;padding:5px 9px">2 items need a pick</span>
+            <a href="QuickCart.dc.html" style="font-size:13px;font-weight:600">Open cart →</a>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+            <div style="border:1px solid #E3E8D9;border-radius:10px;padding:10px 12px;font-size:13px"><div style="font-weight:600">Balloons ×2</div><div style="color:#5B6B52">₹198 · Zepto</div></div>
+            <div style="border:1px solid #E3E8D9;border-radius:10px;padding:10px 12px;font-size:13px"><div style="font-weight:600">Candles ×1</div><div style="color:#5B6B52">₹45 · Zepto</div></div>
+            <div style="border:1px dashed #D8B98A;border-radius:10px;padding:10px 12px;font-size:13px;background:#FBF6EC"><div style="font-weight:600">Banner</div><div style="color:#7A5418">No match yet</div></div>
+            <div style="border:1px dashed #D8B98A;border-radius:10px;padding:10px 12px;font-size:13px;background:#FBF6EC"><div style="font-weight:600">Party poppers</div><div style="color:#7A5418">Over line budget</div></div>
+          </div>
+        </article>
+      </section>
+
+      <section style="display:flex;flex-direction:column;gap:12px">
+        <h2 style="font-size:18px">E-commerce <span style="font:500 12px 'DM Sans',sans-serif;color:#5B6B52">later</span></h2>
+        <div style="border:1px dashed #CDD7BE;border-radius:14px;padding:18px 20px;font-size:13px;color:#5B6B52">Lines that need days, not minutes, will appear here with their own cart. Nothing in this task needs it.</div>
+      </section>
+
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px 24px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2 style="font-size:18px">Latest activity</h2><a href="Timeline.dc.html" style="font-size:13px;font-weight:600">Full timeline →</a></div>
+        <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column">
+          <li style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #EEF1E6;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:#31583D"></span><span style="flex:1">Deal agreed with Crumbs &amp; Co. at ₹2,050</span><span style="color:#5B6B52">2 min</span><a href="#" style="font-size:12px">HCS ↗</a></li>
+          <li style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #EEF1E6;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:#31583D"></span><span style="flex:1">Paid 0.01 USDC for a quote (x402)</span><span style="color:#5B6B52">3 min</span><a href="#" style="font-size:12px">HCS ↗</a></li>
+          <li style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #EEF1E6;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:#A33F2F"></span><span style="flex:1">Sugar Rush Bakery rejected — not a registered agent</span><span style="color:#5B6B52">3 min</span><a href="#" style="font-size:12px">HCS ↗</a></li>
+        </ul>
+      </section>
+    </main>
+
+    <!-- Right: checkout rail -->
+    <aside aria-label="Checkout" style="flex:1 1 300px;max-width:360px;display:flex;flex-direction:column;gap:16px">
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:16px">Budget</h2><span style="font-size:13px;color:#5B6B52">₹6,000 · private</span></div>
+        <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;background:#E3E8D9"><span style="width:34%;background:#9A5530"></span><span style="width:4%;background:#31583D"></span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:13px">
+          <div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#9A5530;margin-right:8px"></span>Cake</span><span>₹2,050</span></div>
+          <div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#31583D;margin-right:8px"></span>Quick commerce</span><span>₹243</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:600;border-top:1px solid #E3E8D9;padding-top:8px"><span>Left</span><span>₹3,707</span></div>
+        </div>
+      </section>
+
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:16px">How Scout asks you</h2>
+        <div role="radiogroup" aria-label="Approval mode" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#EEF1E6;border-radius:10px;padding:4px;gap:4px">
+          <button role="radio" aria-checked="false" style="border:0;background:transparent;border-radius:8px;padding:9px 4px;font-size:12px;color:#41523A">Each step</button>
+          <button role="radio" aria-checked="true" style="border:0;background:#FFFFFF;border-radius:8px;padding:9px 4px;font-size:12px;font-weight:600;color:#1F3326;box-shadow:0 1px 2px rgba(31,51,38,.12)">Final cart</button>
+          <button role="radio" aria-checked="false" style="border:0;background:transparent;border-radius:8px;padding:9px 4px;font-size:12px;color:#41523A">Within limits</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">Real payments</span><span style="font-size:12px;color:#5B6B52">Off — orders stop at a dry-run receipt</span></div>
+          <button role="switch" aria-checked="false" aria-label="Real payments" style="width:46px;height:28px;border-radius:14px;border:0;background:#CCD5C0;position:relative;padding:0"><span style="position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#FFFFFF"></span></button>
+        </div>
+      </section>
+
+      <section style="background:#FFFFFF;border:1.5px solid #31583D;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:16px">Ready to approve</h2><span style="font-size:12px;color:#7A5418">expires 9:42</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Cake · escrow hold</span><span>₹2,050</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Zepto cart · 2 items</span><span>₹243</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;border-top:1px solid #E3E8D9;padding-top:10px"><span>Total</span><span>₹2,293</span></div>
+        <a href="Approval.dc.html" style="display:block;text-align:center;text-decoration:none;background:#31583D;color:#FFFFFF;border-radius:10px;padding:13px;font-weight:600;font-size:14px">Review &amp; approve</a>
+        <span style="font-size:12px;color:#5B6B52;line-height:1.5">One approval covers both. If the cart or deal changes, Scout asks again.</span>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

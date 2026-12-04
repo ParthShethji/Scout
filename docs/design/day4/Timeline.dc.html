@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audit timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#F5F5EF}
+a{color:#2C5638}a:hover{color:#1E3F28}
+h1,h2,h3{font-family:Manrope,sans-serif;margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family:'DM Sans',sans-serif;color:#1F3326;background:#F5F5EF;min-height:100vh">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 32px;background:#FCFDF8;border-bottom:1px solid #DFE4D6;font-size:13px;color:#5B6B52">
+    <a href="Main.dc.html" style="text-decoration:none">← Riya's birthday party</a><span>/</span><span style="color:#1F3326;font-weight:600">Timeline</span>
+  </header>
+
+  <div style="display:flex;flex-wrap:wrap;gap:24px;padding:24px 32px;max-width:1200px;margin:0 auto;box-sizing:border-box;align-items:flex-start">
+    <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px">
+        <div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;letter-spacing:-0.6px">Everything Scout did</h1><span style="font-size:13px;color:#5B6B52">Each step is stamped on a public log — amounts and fingerprints only, never your address or budget.</span></div>
+        <div role="tablist" aria-label="Filter" style="display:flex;background:#EEF1E6;border-radius:10px;padding:4px;gap:4px">
+          <button role="tab" aria-selected="true" style="border:0;background:#FFFFFF;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600">All</button>
+          <button role="tab" aria-selected="false" style="border:0;background:transparent;border-radius:8px;padding:8px 14px;font-size:13px;color:#41523A">Money</button>
+          <button role="tab" aria-selected="false" style="border:0;background:transparent;border-radius:8px;padding:8px 14px;font-size:13px;color:#41523A">Checks</button>
+        </div>
+      </div>
+
+      <ol style="list-style:none;margin:0;padding:0;background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px">
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#31583D;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Plan made</strong><span style="font-size:12px;color:#5B6B52">Cake from a local seller, decorations from quick commerce</span></div><span style="font-size:12px;color:#5B6B52">7:02</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#A33F2F;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Sugar Rush Bakery rejected</strong><span style="font-size:12px;color:#5B6B52">Not registered as an agent</span></div><span style="font-size:12px;color:#5B6B52">7:02</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#31583D;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Crumbs &amp; Co. verified · quote bought</strong><span style="font-size:12px;color:#5B6B52">Agent #206 · paid 0.01 USDC · quote ₹2,400</span></div><span style="font-size:12px;color:#5B6B52">7:03</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#A33F2F;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Over-cap payment refused on chain</strong><span style="font-size:12px;color:#5B6B52">Above your per-item cap — no money moved</span></div><span style="font-size:12px;color:#5B6B52">7:04</span><a href="#" style="font-size:12px;width:60px;text-align:right">HashScan ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#31583D;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Deal agreed at ₹2,050</strong><span style="font-size:12px;color:#5B6B52">After 4 rounds · saved ₹350</span></div><span style="font-size:12px;color:#5B6B52">7:05</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#31583D;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">You approved ₹2,293</strong><span style="font-size:12px;color:#5B6B52">Cake + Zepto cart · fingerprint 9f3a…c21e</span></div><span style="font-size:12px;color:#5B6B52">7:08</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;border-bottom:1px solid #EEF1E6;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;background:#B7832A;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">₹2,050 held in escrow</strong><span style="font-size:12px;color:#5B6B52">0.2412 USDC · waiting for delivery</span></div><span style="font-size:12px;color:#5B6B52">7:08</span><a href="#" style="font-size:12px;width:60px;text-align:right">HashScan ↗</a></li>
+        <li style="display:flex;gap:16px;padding:16px 22px;align-items:flex-start"><span style="width:12px;height:12px;border-radius:50%;border:2px solid #31583D;box-sizing:border-box;margin-top:4px;flex-shrink:0"></span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><strong style="font-size:14px">Zepto order — dry run</strong><span style="font-size:12px;color:#5B6B52">Test mode · order not placed</span></div><span style="font-size:12px;color:#5B6B52">7:08</span><a href="#" style="font-size:12px;width:60px;text-align:right">HCS ↗</a></li>
+      </ol>
+    </main>
+
+    <aside aria-label="Money summary" style="flex:1 1 260px;max-width:300px;display:flex;flex-direction:column;gap:16px">
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <h2 style="font-size:15px">Where the money is</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>In escrow</span><strong>₹2,050</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Paid to sellers</span><span>₹0</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span>Quote fees</span><span>0.01 USDC</span></div>
+        <button style="margin-top:6px;border:0;background:#31583D;color:#FFFFFF;border-radius:10px;padding:12px;font-size:14px;font-weight:600">Cake arrived — release</button>
+        <button style="border:1px solid #DFE4D6;background:#FFFFFF;border-radius:10px;padding:12px;font-size:14px;color:#8F3527">Something's wrong</button>
+      </section>
+      <section style="background:#FCFDF8;border:1px solid #DFE4D6;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:6px">
+        <h2 style="font-size:14px">Public log</h2>
+        <a href="#" style="font-size:13px">Topic 0.0.11711910 ↗</a>
+        <span style="font-size:12px;color:#5B6B52;line-height:1.5">Anyone can check these steps happened in this order.</span>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

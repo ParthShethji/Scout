@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approve and pay</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0;background:#F5F5EF}
+a{color:#2C5638}a:hover{color:#1E3F28}
+h1,h2,h3{font-family:Manrope,sans-serif;margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family:'DM Sans',sans-serif;color:#1F3326;background:#E9ECE1;min-height:100vh;display:flex;flex-direction:column">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 32px;background:#FCFDF8;border-bottom:1px solid #DFE4D6;font-size:13px;color:#5B6B52">
+    <a href="Main.dc.html" style="text-decoration:none">← Riya's birthday party</a><span>/</span><span style="color:#1F3326;font-weight:600">Approve</span>
+  </header>
+
+  <div style="flex:1;display:flex;justify-content:center;padding:40px 24px">
+    <section role="dialog" aria-labelledby="approve-title" style="width:100%;max-width:680px;background:#FFFFFF;border-radius:20px;box-shadow:0 12px 40px rgba(31,51,38,.12);display:flex;flex-direction:column;overflow:hidden">
+      <div style="padding:28px 32px 20px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <span style="font-size:11px;font-weight:600;letter-spacing:1.5px;color:#5B6B52">ONE APPROVAL · FINAL CART</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#7A5418;background:#F4ECD8;border-radius:999px;padding:5px 11px"><span style="width:7px;height:7px;border-radius:50%;background:#B7832A"></span>Test mode</span>
+        </div>
+        <h1 id="approve-title" style="font-size:30px;letter-spacing:-0.8px">Approve ₹2,293 for Riya's party</h1>
+        <p style="margin:0;font-size:14px;color:#41523A;line-height:1.6">Scout will hold the cake money in escrow and place the Zepto order — nothing else.</p>
+      </div>
+
+      <div style="padding:0 32px;display:flex;flex-direction:column;gap:12px">
+        <div style="border:1px solid #E3E8D9;border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start">
+          <div style="width:40px;height:40px;border-radius:10px;background:#F3E6DC;display:grid;place-items:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A5530" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M5 20v-7h14v7M8 13V9h8v4M12 9V6"></path></svg></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:3px">
+            <div style="display:flex;justify-content:space-between;gap:12px"><strong style="font-size:15px">Cake from Crumbs &amp; Co.</strong><strong style="font-size:15px">₹2,050</strong></div>
+            <span style="font-size:13px;color:#5B6B52">1.5 kg chocolate, eggless · Sat 5–6 pm</span>
+            <span style="font-size:12px;color:#5B6B52">Held in escrow as 0.2412 USDC · released when you confirm delivery</span>
+          </div>
+        </div>
+        <div style="border:1px solid #E3E8D9;border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start">
+          <div style="width:40px;height:40px;border-radius:10px;background:#E6EDDC;display:grid;place-items:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2C5638" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h2l2 11h11l2-8H7"></path><circle cx="10" cy="20" r="1"></circle><circle cx="18" cy="20" r="1"></circle></svg></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:3px">
+            <div style="display:flex;justify-content:space-between;gap:12px"><strong style="font-size:15px">Zepto cart</strong><strong style="font-size:15px">₹243</strong></div>
+            <span style="font-size:13px;color:#5B6B52">Balloons ×2, candles ×1</span>
+            <span style="font-size:12px;color:#5B6B52">Delivery fees as Zepto shows them at checkout</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin:18px 32px 0;background:#F5F5EF;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#5B6B52">Party budget</span><span>₹6,000</span></div>
+        <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#DDE3D2"><span style="width:34%;background:#9A5530"></span><span style="width:4%;background:#31583D"></span></div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600"><span>Left after this</span><span>₹3,707</span></div>
+      </div>
+
+      <div style="padding:20px 32px 0;display:flex;flex-direction:column;gap:6px;font-size:12px;color:#5B6B52;line-height:1.5">
+        <span>Bound to this exact cart and deal. If either changes, this approval stops working and Scout asks again.</span>
+        <span>Expires in 9:42 · single use</span>
+      </div>
+
+      <div style="padding:24px 32px 28px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <button style="flex:1 1 260px;border:0;background:#31583D;color:#FFFFFF;border-radius:12px;padding:15px;font-size:15px;font-weight:600">Approve ₹2,293</button>
+        <button style="flex:0 0 auto;border:1px solid #DFE4D6;background:#FFFFFF;border-radius:12px;padding:15px 22px;font-size:15px;color:#41523A">Not now</button>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

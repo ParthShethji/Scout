@@ -1,0 +1,17 @@
+/* Shared design tokens for the task workspace (from docs/design/day4). Screens import this; do not edit per screen. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap');
+.ws{
+  --ground:#F5F5EF; --surface:#FCFDF8; --white:#FFFFFF; --border:#DFE4D6; --divider:#EEF1E6; --track:#E3E8D9; --chip:#EEF1E6;
+  --ink:#1F3326; --ink-2:#41523A; --muted:#5B6B52;
+  --primary:#31583D; --primary-hover:#264A31; --primary-ink:#2C5638; --primary-soft:#E3EDD9;
+  --local:#9A5530; --local-soft:#F3E6DC; --seller-bubble:#F4ECE4; --seller-ink:#8A4A28;
+  --held:#B7832A; --held-ink:#7A5418; --held-soft:#F4ECD8; --warn-bg:#FBF6EC; --warn-border:#D8B98A;
+  --refused:#A33F2F; --refused-ink:#8F3527; --refused-soft:#F6E1DC;
+  --radius-lg:16px; --radius-md:14px; --radius-sm:10px;
+  --shadow-dialog:0 12px 40px rgba(31,51,38,.12);
+  font-family:'DM Sans',sans-serif; color:var(--ink); background:var(--ground); min-height:100vh;
+}
+.ws h1,.ws h2,.ws h3{font-family:Manrope,sans-serif;margin:0}
+.ws a{color:var(--primary-ink)} .ws a:hover{color:var(--primary-hover)}
+.ws button{font-family:inherit;cursor:pointer}
+.ws :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
