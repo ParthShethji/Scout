@@ -1,8 +1,9 @@
-import React, {useEffect, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowUpRight, ArrowRight, Layers3, Network, ShieldCheck, SlidersHorizontal, LockKeyhole, Check, LoaderCircle, Smartphone, Laptop, Headphones, Package, ChevronDown, Activity, Wallet, RotateCcw} from 'lucide-react';
-import './style.css';
-import BasketApp from './BasketApp';
+import WorkspaceApp from './workspace/App';
+// The basket and legacy views keep their global stylesheet; the task workspace (default) is scoped under .ws.
+const BasketApp = lazy(() => import('./BasketApp'));
 
 type Listing={listing_id:string;title:string;category:string;city:string;price:number;score:number;is_new:boolean;features:Record<string,number>;contributions:Record<string,number>;affordability:string;quote_price:number|null;attributes:Record<string,string>};
 type Discovery={shortlist:Listing[];rfq_candidates:Listing[];relaxations:string[];eligible_count:number};
@@ -43,4 +44,11 @@ function App(){
    <footer><span><Layers3 size={15}/>Scout · Agent Negotiation Marketplace</span><span>Prototype · {health.agents==='MockNegotiator'?'Deterministic agents':'Model agents'} · Mock payments</span></footer>
    </div></main></div>
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{new URLSearchParams(location.search).get('view')==='legacy'?<App/>:<BasketApp/>}</React.StrictMode>);
+const view=new URLSearchParams(location.search).get('view');
+const root=createRoot(document.getElementById('root')!);
+if(view==='legacy'||view==='basket'){
+ import('./workspace/legacyStyles').then(()=>root.render(<React.StrictMode>{view==='legacy'?<App/>:<Suspense fallback={null}><BasketApp/></Suspense>}</React.StrictMode>));
+}else{
+ document.title='Scout — Tasks';
+ root.render(<React.StrictMode><WorkspaceApp/></React.StrictMode>);
+}
