@@ -125,3 +125,43 @@ Tests: 417 passed, 19 skipped.
 - Approval, party and onboarding routes have no auth (single-operator prototype).
 - Buyer allowance to the collector is about 1.55 USDC after this run; top it up before more live holds.
 - Carried over: live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, scheduled HCS worker.
+
+## Day 4 — Dec 4 (ran ahead)
+
+Tests: 448 passed, 21 skipped.
+
+**Done when** (plan §4): the demo story runs end to end in test mode in the UI. **Met** — run twice in the browser, each from a fresh database (`scripts/dev/workspace_server.py`):
+request → plan (cake from a local seller; decorations, snacks and drinks from quick commerce) → Crumbs & Co. verified (agent #206), Sugar Rush rejected → quote ₹2,400 → negotiated to ₹2,050 → Zepto cart filled from the demo store (7 items, ₹2,113) → one approval for ₹4,163 → escrow hold + Zepto dry-run receipt → delivery confirmed, ₹2,050 paid to the seller.
+
+### Task workspace (W6) — one layout for every task, not just parties
+Design: `docs/design/day4/` (five screens). Contract: `docs/day4-task-api.md`.
+- **Workspace:** your tasks; the request and a five-step stepper; lines grouped by source (local sellers, quick commerce, e-commerce placeholder); latest activity; a checkout rail with the budget by source, the approval mode (each step / final cart / within limits), the real-payments switch and the approval card.
+- **Negotiation:** sellers checked (verified / rejected with reason), first quote vs agreed, offer bars, the agents' conversation, deal terms and what stays private.
+- **Quick-commerce cart:** store tabs and a price comparison, per-line budget bars, quantity steppers, items not found or over budget (pick / add anyway / skip).
+- **Approve:** one card for everything ready, budget left after, bound to the exact cart and deal, live expiry.
+- **Timeline:** every step with HCS / HashScan links, money / checks filters, where the money is, release or dispute.
+- The old basket app stays at `?view=basket`.
+
+### Task API (W4)
+- `/api/tasks`: create, source a local line (discovery → paid quotes → opened), negotiate / accept, fill and edit the Zepto cart, request / approve / reject one approval, execute (escrow hold + dry run; refused without a matching approval), confirm, dispute, timeline.
+- `SCOUT_ZEPTO_FAKE=1` serves Zepto from an in-process demo store; real Zepto needs the buyer's basket link.
+- Fixed: a planner line stays one Zepto line with its own budget share (Day 3 split it per item).
+
+### On-chain safety (W1) — all on Hedera testnet, evidence in `deployments/day4-safety.json`
+| Case | Result |
+|---|---|
+| Allowance top-up | [granted 4 USDC](https://hashscan.io/testnet/transaction/0.0.11711200-1796375688-188890933) |
+| Dispute keeps money held | [authorize](https://hashscan.io/testnet/transaction/0x125569e0b87a1c89f9f2d8f691f3a439fbec9d0612a880f0dae05a5abd87e50f) → disputed, still capturable, shop unpaid → [void](https://hashscan.io/testnet/transaction/0xb70dfdfacee5327a81b47c4ab293c38a33f24aa9d7be02027f1560d3a9f6daca) |
+| Timeout → reclaim | capture after expiry [reverted](https://hashscan.io/testnet/transaction/0x79d8f7b4dde25ff7b2b48f59673826c6a7e6e5547d84780ee75af6814f739182) → buyer [reclaimed](https://hashscan.io/testnet/transaction/0xd7c8329a779a7919432eb52aec42f1405c80e17941861249f944e07b672953a3) |
+| Revoked allowance blocks payment | allowance [set to 0](https://hashscan.io/testnet/transaction/0.0.11711200-1796376049-155967950) → authorize [reverted](https://hashscan.io/testnet/transaction/0x7858fe55884cf68e92798b0868fb7a024abdbb696cb59f8fe5beb383a9855af5) → [re-granted](https://hashscan.io/testnet/transaction/0.0.11711200-1796376085-764244079) |
+| Reputation after release | [capture](https://hashscan.io/testnet/transaction/0x96ea3a0772954e60f81fbc7bdc65b7c7fc57e0d74c086540485d2b639bd91b35) → agent 205 [rated agent 206](https://hashscan.io/testnet/transaction/0x5a73b15624d14a6eba57af5850080eaadb8cf7d7fbc8da487efa49e6685bd2d4) 95/100 on the ERC-8004 Reputation registry (v2.0.0; no signature from the shop needed; self-rating refused) |
+
+- Confirming a delivery now rates the seller automatically when settlement is live on Hedera, after the release is saved (a failed rating never undoes a payment).
+- Balances after: buyer 17.04 USDC, shop 2.02, escrow store 0; allowance 4 USDC.
+
+### Not done yet
+- Onboarding screens (six steps) and the post-task "save these preferences?" card.
+- HCS links appear once the mirror worker runs; it isn't scheduled yet, so local test runs show none.
+- One local deal per task (approval scope is fixed to the cake deal).
+- "Pick one" for items with no match is not built; the Instamart tab compares totals only.
+- Carried over: live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, no auth on routes.
