@@ -1,0 +1,40 @@
+/* Screen 5 · Timeline. Workstream C. */
+.tl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,300px);gap:24px;align-items:start;max-width:1200px;width:100%;margin:0 auto}
+.tl-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.tl-aside{display:flex;flex-direction:column;gap:16px}
+.tl-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.tl-title{display:flex;flex-direction:column;gap:6px;font-size:13px;flex:1 1 320px}
+.tl-title h1{font-size:28px;letter-spacing:-.6px;line-height:1.2}
+.tl-h-sm{font-size:14px!important}
+
+.tl-list{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg)}
+.tl-item{display:flex;gap:16px;padding:12px 22px;border-bottom:1px solid var(--divider);align-items:flex-start}
+.tl-item:last-child{border-bottom:0}
+.tl-dot{width:12px;height:12px;border-radius:50%;margin-top:16px;flex-shrink:0}
+.tl-dot-ok{background:var(--primary)}
+.tl-dot-refused{background:var(--refused)}
+.tl-dot-held{background:var(--held)}
+.tl-dot-pending{border:2px solid var(--primary);background:transparent}
+.tl-text{flex:1;display:flex;flex-direction:column;gap:2px;font-size:12px;padding-top:12px;min-width:0}
+.tl-text strong{font-size:14px}
+.tl-time{font-size:12px;color:var(--muted);padding-top:13px;white-space:nowrap}
+.tl-links{display:flex;flex-direction:column;align-items:flex-end;min-width:78px}
+.tl-links a{justify-content:flex-end}
+
+.tl-row > :first-child{color:var(--ink)}
+.tl-actions{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.tl-confirm{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--radius-sm);background:var(--refused-soft)}
+.tl-confirm p{margin:0;font-size:13px;color:var(--refused-ink);line-height:1.5}
+.tl-confirm-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tl-topic{font-size:13px;min-height:32px}
+
+@media (max-width:1099px){
+  .tl-grid{grid-template-columns:minmax(0,1fr)}
+  .tl-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start}
+}
+@media (max-width:640px){
+  .tl-title h1{font-size:23px}
+  .tl-item{flex-wrap:wrap;gap:4px 12px;padding:10px 16px}
+  .tl-text{flex:1 1 calc(100% - 100px)}
+  .tl-links{flex-direction:row;gap:12px;flex-basis:100%;padding-left:24px;align-items:center;margin-top:-6px}
+}

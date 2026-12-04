@@ -1,0 +1,57 @@
+/* Shared frame for the detail screens (negotiation, cart, timeline). Workstream C. Uses tokens.css variables. */
+.dt{--seller-bar:#E8D3C3;--buyer-bar:#C9D8BA;--dash:#CDD7BE;line-height:1.4}
+.dt *,.dt *::before,.dt *::after{box-sizing:border-box}
+.dt-crumbs{padding:12px 32px;background:var(--surface);border-bottom:1px solid var(--border);font-size:13px;color:var(--muted)}
+.dt-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:12px;list-style:none;margin:0;padding:0;max-width:1440px;margin:0 auto}
+.dt-crumbs a{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:none;font-weight:500}
+.dt-crumbs [aria-current]{color:var(--ink);font-weight:600}
+.dt-page{padding:24px 32px 48px;max-width:1440px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.dt-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+.dt-card-strong{background:var(--white);border:1.5px solid var(--primary)}
+.dt h2{font-size:15px}
+.dt-muted{color:var(--muted)}
+.dt-small{font-size:12px}
+.dt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.dt-row > :first-child{color:var(--muted)}
+.dt-row > :last-child{text-align:right}
+.dt-badge{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:4px 7px;white-space:nowrap;color:var(--primary-ink);background:var(--primary-soft)}
+.dt-badge-refused{color:var(--refused-ink);background:var(--refused-soft)}
+.dt-badge-held{color:var(--held-ink);background:var(--held-soft)}
+.dt-badge-neutral{color:var(--ink-2);background:var(--chip)}
+
+.dt-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:var(--radius-sm);font-size:14px;font-weight:600;border:1px solid var(--border);background:var(--white);color:var(--ink);text-decoration:none;text-align:center}
+.dt-btn:hover:not(:disabled):not([aria-disabled=true]){border-color:var(--primary)}
+.dt-btn-primary{background:var(--primary);border-color:var(--primary);color:var(--white)}
+.dt a.dt-btn-primary,.dt a.dt-btn-primary:hover{color:var(--white)}
+.dt-btn-primary:hover:not(:disabled){background:var(--primary-hover)}
+.dt-btn-ghost{border-color:transparent;background:transparent;color:var(--ink-2);font-weight:500;padding:10px 10px}
+.dt-btn-danger{color:var(--refused-ink)}
+.dt-btn:disabled,.dt-btn[aria-disabled=true]{opacity:.6;cursor:not-allowed}
+.dt-btn[aria-busy=true]{cursor:progress}
+.dt-spin{animation:dt-spin 1s linear infinite}
+@keyframes dt-spin{to{transform:rotate(360deg)}}
+
+.dt-error{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--radius-md);background:var(--refused-soft);color:var(--refused-ink);font-size:13px;border:1px solid #E5BDB4}
+.dt-error > span:first-of-type{flex:1 1 240px}
+.dt-error-actions{display:flex;gap:4px}
+.dt-error .dt-btn-ghost{color:var(--refused-ink);font-weight:600;min-height:36px}
+.dt-notice{padding:12px 14px;border-radius:var(--radius-md);background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--held-ink);font-size:13px;line-height:1.5}
+.dt-ok{padding:10px 14px;border-radius:var(--radius-md);background:var(--primary-soft);color:var(--primary-ink);font-size:13px}
+
+.dt-tabs{display:flex;background:var(--chip);border-radius:var(--radius-sm);padding:4px;gap:4px;flex-wrap:wrap}
+.dt-tab{border:0;background:transparent;border-radius:8px;min-height:40px;padding:8px 16px;font-size:13px;color:var(--ink-2)}
+.dt-tab[aria-selected=true]{background:var(--white);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(31,51,38,.12)}
+
+.dt-skel{display:block;background:linear-gradient(90deg,var(--chip) 0%,var(--divider) 40%,var(--chip) 80%);background-size:200% 100%;animation:dt-shimmer 1.4s ease-in-out infinite}
+@keyframes dt-shimmer{to{background-position:-200% 0}}
+.dt-loading{gap:14px}
+.dt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.dt-empty{padding:28px 22px;text-align:center;color:var(--muted);font-size:14px}
+.dt-ext{display:inline-flex;align-items:center;min-height:44px;font-size:12px}
+
+@media (prefers-reduced-motion:reduce){.dt-skel,.dt-spin{animation:none}}
+@media (max-width:640px){
+  .dt-crumbs{padding:4px 16px}
+  .dt-page{padding:16px 16px 40px}
+  .dt-card{padding:16px}
+}

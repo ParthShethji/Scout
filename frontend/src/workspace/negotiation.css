@@ -1,0 +1,72 @@
+/* Screen 2 · Negotiation. Workstream C. */
+.ng-grid{display:grid;grid-template-columns:minmax(240px,290px) minmax(0,1fr) minmax(280px,340px);grid-template-areas:"sellers main deal";gap:24px;align-items:start}
+.ng-sellers{grid-area:sellers;display:flex;flex-direction:column;gap:12px}
+.ng-main{grid-area:main;min-width:0;display:flex;flex-direction:column;gap:16px}
+.ng-deal{grid-area:deal;display:flex;flex-direction:column;gap:16px}
+.ng-h-lg{font-size:16px!important}
+.ng-h-sm{font-size:14px!important}
+
+.ng-seller{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;display:flex;flex-direction:column;gap:8px}
+.ng-seller-chosen{border:1.5px solid var(--primary)}
+.ng-seller-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ng-seller-head strong{font-size:15px}
+.ng-verified{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--primary-ink)}
+.ng-checks{display:flex;flex-wrap:wrap;gap:0;list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted)}
+.ng-checks li+li::before{content:"·";padding:0 6px}
+.ng-reason{margin:0;font-size:12px;color:var(--muted);line-height:1.5}
+.ng-fee-note{margin:0;border:1px dashed var(--dash);border-radius:var(--radius-md);padding:14px;font-size:12px;color:var(--muted);line-height:1.5}
+
+.ng-summary{flex-direction:row;flex-wrap:wrap;align-items:center;gap:20px;padding:22px 26px}
+.ng-summary-title{flex:1 1 300px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.ng-summary-title h1{font-size:26px;letter-spacing:-.6px;line-height:1.2}
+.ng-figures{display:flex;flex-wrap:wrap;gap:28px;margin:0}
+.ng-figures dt{font-size:12px;color:var(--muted)}
+.ng-figures dd{margin:0}
+.ng-fig{font-family:Manrope,sans-serif;font-size:20px;font-weight:700}
+.ng-struck{color:var(--muted)}
+.ng-agreed{color:var(--primary-ink)}
+
+.ng-ladder{display:grid;gap:10px;align-items:end;list-style:none;margin:0;padding:0}
+.ng-bar-col{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:flex-end;min-width:0}
+.ng-bar-price{font-size:12px;font-weight:600;white-space:nowrap}
+.ng-bar{display:block;width:100%;border-radius:8px 8px 0 0}
+.ng-bar-who{font-size:11px;color:var(--muted)}
+.ng-bar-col.is-agreed .ng-bar-price{font-weight:700;color:var(--primary-ink)}
+.ng-bar-col.is-agreed .ng-bar-who{color:var(--primary-ink);font-weight:600}
+.ng-bar-seller{background:var(--seller-bar)}
+.ng-bar-buyer{background:var(--buyer-bar)}
+.ng-bar-agreed{background:var(--primary)}
+.ng-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:11px;color:var(--muted)}
+.ng-legend span{display:inline-flex;align-items:center;gap:6px}
+.ng-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+
+.ng-thread{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.ng-msg{max-width:70%;padding:12px 14px;font-size:13px;line-height:1.5}
+.ng-msg-seller{align-self:flex-start;background:var(--seller-bubble);border-radius:4px 14px 14px 14px}
+.ng-msg-buyer{align-self:flex-end;background:var(--primary-soft);border-radius:14px 4px 14px 14px}
+.ng-msg-who{display:flex;gap:8px;align-items:baseline;font-size:11px;font-weight:600;margin-bottom:4px}
+.ng-msg-seller .ng-msg-who{color:var(--seller-ink)}
+.ng-msg-buyer .ng-msg-who{color:var(--primary-ink)}
+.ng-msg-time{font-weight:400;color:var(--muted)}
+.ng-system{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;font-size:12px;color:var(--ink-2);background:var(--chip);border-radius:999px;padding:6px 14px;text-align:center}
+.ng-system.is-blocked{color:var(--refused-ink);background:var(--refused-soft)}
+.ng-system a{color:inherit;font-weight:600}
+
+.ng-actions{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.ng-approve{margin-top:4px}
+.ng-live{margin:0}
+.ng-private{margin:0;font-size:12px;line-height:1.6;color:var(--ink-2)}
+
+@media (max-width:1099px){
+  .ng-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"main main" "sellers deal"}
+}
+@media (max-width:700px){
+  .ng-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "deal" "sellers"}
+  .ng-summary{padding:18px}
+  .ng-summary-title h1{font-size:22px}
+  .ng-figures{gap:20px}
+  .ng-msg{max-width:88%}
+  .ng-system{border-radius:14px}
+  .ng-ladder{gap:6px}
+  .ng-bar-price{font-size:11px}
+}
