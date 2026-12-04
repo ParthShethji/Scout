@@ -21,13 +21,23 @@ def deal_content_hash(d):
     import hashlib, json
     body={'deal_id':d['deal_id'],'listing_id':d['listing_id'],'amount':int(d['amount']),'currency':d['currency'],'rail':d['rail']}
     return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def reputation_from_env(env=None):
+    """Rate sellers on the ERC-8004 Reputation registry only when settlement is live on Hedera testnet."""
+    import os
+    env=os.environ if env is None else env
+    if env.get('SCOUT_SETTLEMENT')!='hedera' or env.get('SCOUT_LIVE_HEDERA')!='1': return None
+    from marketplace.onchain.reputation import give_feedback
+    return lambda deal,agent,db,now: give_feedback(deal,DELIVERED_SCORE,seller_agent_id=agent,db=db,now=now)
+DELIVERED_SCORE=95  # delivered as agreed and confirmed by the buyer
 def require(row):
     if row is None: raise ValueError('Record not found')
     return row
 
 class Marketplace:
-    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None, approvals=None):
+    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None, approvals=None, reputation=None):
         self.db=db; self.clock=clock
+        # ERC-8004 feedback after release: callable(deal, seller_agent_id, db, now). Default: on only for live Hedera settlement.
+        self.reputation=reputation if reputation is not None else reputation_from_env()
         # Optional approval gate (marketplace.approvals): when set, every hold needs a live approval for the exact deal.
         self.approvals=approvals
         self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
@@ -416,7 +426,20 @@ class Marketplace:
             c.execute("UPDATE deals SET state='RELEASED' WHERE deal_id=?",(deal_id,))
             from marketplace.user_memory import enqueue_purchase
             enqueue_purchase(c, d, self.clock())
+        self._rate(deal_id)
         return result
+    def _rate(self,deal_id):
+        """Best effort, after the release is committed: a failed rating never undoes a payment."""
+        if self.reputation is None: return None
+        try:
+            deal=self.deal(deal_id)
+            if deal['test_mode']: return None  # only deals settled on chain
+            from marketplace.onchain.reputation import seller_agent_id_for_listing
+            with self.db.tx() as c: agent=seller_agent_id_for_listing(c,deal['listing_id'])
+            return None if agent is None else self.reputation(deal,agent,self.db,self.clock())
+        except Exception as error:
+            import logging; logging.getLogger(__name__).warning('reputation feedback failed for %s: %s',deal_id,type(error).__name__)
+            return None
     def dispute(self,deal_id):
         with self.db.tx() as c:
             d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
@@ -437,6 +460,7 @@ class Marketplace:
             else: raise ValueError('Unsupported resolution')
             c.execute('UPDATE deals SET state=? WHERE deal_id=?',(state,deal_id))
             event(c,deal_id,'dispute.resolved',{'action':action},self.clock())
+        if action=='release': self._rate(deal_id)
         return result
     def expire(self):
         count=0
