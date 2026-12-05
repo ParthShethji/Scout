@@ -2,8 +2,10 @@ import {useId, useState} from 'react';
 import {ArrowRight, LoaderCircle, Plus} from 'lucide-react';
 
 /** "Tell Scout what you need…" — creates a task. Used in the top bar and in the empty state. */
-export default function NewTask({onCreate, busy, variant = 'bar', autoFocus}: {
+export default function NewTask({onCreate, busy, variant = 'bar', autoFocus, hint}: {
   onCreate: (text: string) => Promise<boolean>; busy: boolean; variant?: 'bar' | 'hero'; autoFocus?: boolean;
+  /** Shown under the hero field, e.g. the "From your profile" chip. */
+  hint?: React.ReactNode;
 }) {
   const [text, setText] = useState('');
   const id = useId();
@@ -27,6 +29,7 @@ export default function NewTask({onCreate, busy, variant = 'bar', autoFocus}: {
           {busy ? 'Planning…' : 'Start'}
         </button>
       )}
+      {hint && variant === 'hero' && <div className="ob-newtask-hint">{hint}</div>}
     </form>
   );
 }

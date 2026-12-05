@@ -63,6 +63,8 @@ const MESSAGES: Record<string, string> = {
   delivery_address_required: 'Add a delivery address before Scout places an order.',
   not_found: "We couldn't find that task. It may have been removed.",
   invalid_state: "That step isn't available right now. Refresh and try again.",
+  over_budget: 'This would go over your budget, so nothing was paid. Remove something or raise the budget.',
+  over_item_cap: 'This is above your per-item limit, so nothing was paid. Raise the limit in Profile & guardrails if you want it.',
 };
 
 export function errorCode(e: unknown): string | null { return e instanceof ApiError ? e.code : null; }

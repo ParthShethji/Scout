@@ -17,6 +17,8 @@ const GUIDANCE: Record<string, string> = {
   approval_consumed: 'That approval was already used.',
   not_found: 'We could not find this. It may have been removed.',
   invalid_state: 'That step is not available right now. Refresh to see the latest state.',
+  over_budget: 'This would go over your budget, so nothing was paid. Remove something or raise the budget.',
+  over_item_cap: 'This is above your per-item limit, so nothing was paid. Raise the limit in Profile & guardrails if you want it.',
 };
 
 export function describeError(e: unknown): {code: string; message: string} {

@@ -5,6 +5,9 @@ import NewTask from './NewTask';
 import {paths} from './router';
 import SourceGroups, {type GroupActions} from './SourceGroups';
 import TaskList from './TaskList';
+import {ProfileChip} from './OnboardingChip';
+import {stepData, type OnboardingState} from './onboardingTypes';
+import SuggestionsCard from './SuggestionsCard';
 import type {TaskSummary, TaskView, TimelineView} from './types';
 import {STEPS, mockNow, relativeTime, stageIndex, useNow} from './workspaceUtil';
 
@@ -78,10 +81,13 @@ function TaskSkeleton() {
   );
 }
 
-export default function Workspace({tasks, tasksLoading, activeId, task, taskLoading, taskFailed, onRetry, timeline, busy, creating, actions, onCreate}: {
+export default function Workspace({tasks, tasksLoading, activeId, task, taskLoading, taskFailed, onRetry, timeline, busy, creating, actions, onCreate,
+  buyer, profile = null, onProfile}: {
   tasks: TaskSummary[] | null; tasksLoading: boolean; activeId: string | null;
   task: TaskView | null; taskLoading: boolean; taskFailed: boolean; onRetry: () => void; timeline: TimelineView | null | undefined;
   busy: string | null; creating: boolean; actions: WorkspaceActions; onCreate: (text: string) => Promise<boolean>;
+  /** Onboarding: the profile chip, the post-task suggestions card and the rail's default approval mode. */
+  buyer?: string; profile?: OnboardingState | null; onProfile?: (s: OnboardingState) => void;
 }) {
   const realNow = useNow(30_000);
   const now = MOCK && task ? mockNow(task.created_at) : realNow;
@@ -93,7 +99,7 @@ export default function Workspace({tasks, tasksLoading, activeId, task, taskLoad
         <div className="ws-empty__icon" aria-hidden="true"><Inbox size={28}/></div>
         <h1>What can Scout get for you?</h1>
         <p>Describe it in your own words. Scout plans it, finds sellers and carts, and asks you once before any money moves.</p>
-        <NewTask onCreate={onCreate} busy={creating} variant="hero" autoFocus/>
+        <NewTask onCreate={onCreate} busy={creating} variant="hero" autoFocus hint={<ProfileChip state={profile}/>}/>
       </div>
     );
   }
@@ -116,12 +122,14 @@ export default function Workspace({tasks, tasksLoading, activeId, task, taskLoad
               <div className="ws-eyebrow">TASK · STARTED {started(task.created_at, now).toUpperCase()}</div>
               <h1 id="ws-task-title">{task.title}</h1>
               <p className="ws-head__request">“{task.request_text}”</p>
+              {profile && <div className="ob-headchip"><ProfileChip state={profile} compact/></div>}
               <Stepper task={task}/>
             </section>
+            {task.stage === 'done' && buyer && onProfile && <SuggestionsCard key={task.task_id} buyer={buyer} taskId={task.task_id} onState={onProfile}/>}
             <SourceGroups task={task} busy={busy} actions={actions}/>
             <Activity task={task} timeline={timeline} now={now}/>
           </main>
-          <CheckoutRail task={task} busy={busy} actions={actions}/>
+          <CheckoutRail task={task} busy={busy} actions={actions} profileMode={stepData(profile, 'guardrails')?.approval_mode ?? null}/>
         </>
       )}
     </div>

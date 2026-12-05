@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {ArrowLeft, Search} from 'lucide-react';
+import {ArrowLeft, Search, SlidersHorizontal} from 'lucide-react';
 import NewTask from './NewTask';
 import {paths} from './router';
 import type {PaymentMode} from './types';
@@ -40,6 +40,7 @@ function Account({buyer}: {buyer: string}) {
       {open && (
         <div id="ws-account-menu" className="ws-account__menu">
           <div className="ws-account__who">Signed in as <strong>{buyer}</strong></div>
+          <a href={paths.onboarding()}>Profile &amp; guardrails</a>
           <a href="?view=basket">Open the basket view</a>
           <a href="?view=legacy">Open the classic marketplace</a>
         </div>
@@ -48,13 +49,25 @@ function Account({buyer}: {buyer: string}) {
   );
 }
 
-export function TopBar({buyer, paymentMode, onCreate, creating}: {
-  buyer: string; paymentMode: PaymentMode | null; onCreate: (text: string) => Promise<boolean>; creating: boolean;
+/** Opens onboarding for edits. A dot shows while setup still has unanswered steps. */
+function ProfileLink({incomplete}: {incomplete: boolean}) {
+  return (
+    <a className="ob-profilelink" href={paths.onboarding()} aria-label={incomplete ? 'Profile & guardrails (setup not finished)' : 'Profile & guardrails'}>
+      <SlidersHorizontal size={18} aria-hidden="true"/>
+      {incomplete && <span className="ob-profilelink__dot" aria-hidden="true"/>}
+      <span className="ob-profilelink__label">Profile &amp; guardrails</span>
+    </a>
+  );
+}
+
+export function TopBar({buyer, paymentMode, onCreate, creating, setupIncomplete = false}: {
+  buyer: string; paymentMode: PaymentMode | null; onCreate: (text: string) => Promise<boolean>; creating: boolean; setupIncomplete?: boolean;
 }) {
   return (
     <header className="ws-topbar">
       <Brand/>
       <NewTask onCreate={onCreate} busy={creating}/>
+      <ProfileLink incomplete={setupIncomplete}/>
       <ModePill mode={paymentMode}/>
       <Account buyer={buyer}/>
     </header>

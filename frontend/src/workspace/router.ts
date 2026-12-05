@@ -1,5 +1,6 @@
 // Tiny hash router for the task workspace (routes in docs/day4-task-api.md).
 import {useEffect, useState} from 'react';
+import {STEP_IDS, type StepId} from './onboardingTypes';
 
 export type Route =
   | {name: 'home'}
@@ -8,6 +9,7 @@ export type Route =
   | {name: 'negotiation'; taskId: string; lineId: string}
   | {name: 'cart'; taskId: string}
   | {name: 'timeline'; taskId: string}
+  | {name: 'onboarding'; step: StepId | 'summary' | null}
   | {name: 'not_found'};
 
 const seg = (s: string) => decodeURIComponent(s);
@@ -15,6 +17,12 @@ const seg = (s: string) => decodeURIComponent(s);
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts.length === 0) return {name: 'home'};
+  if (parts[0] === 'onboarding') {
+    if (parts.length === 1) return {name: 'onboarding', step: null};
+    const step = seg(parts[1]);
+    if (parts.length === 2 && (step === 'summary' || (STEP_IDS as string[]).includes(step))) return {name: 'onboarding', step: step as StepId | 'summary'};
+    return {name: 'not_found'};
+  }
   if (parts[0] !== 'tasks' || !parts[1]) return {name: 'not_found'};
   const taskId = seg(parts[1]);
   const rest = parts.slice(2);
@@ -34,6 +42,7 @@ export const paths = {
   negotiation: (id: string, line: string) => `#/tasks/${enc(id)}/lines/${enc(line)}/negotiation`,
   cart: (id: string) => `#/tasks/${enc(id)}/cart`,
   timeline: (id: string) => `#/tasks/${enc(id)}/timeline`,
+  onboarding: (step?: StepId | 'summary') => step ? `#/onboarding/${step}` : '#/onboarding',
 };
 
 export function navigate(hash: string, opts: {replace?: boolean} = {}) {

@@ -176,7 +176,11 @@ function ApprovalCard({task, busy, actions}: {task: TaskView; busy: string | nul
   );
 }
 
-export default function CheckoutRail({task, busy, actions}: {task: TaskView; busy: string | null; actions: RailActions}) {
+export default function CheckoutRail({task, busy, actions, profileMode = null}: {
+  task: TaskView; busy: string | null; actions: RailActions;
+  /** The buyer's default approval mode from onboarding (Profile & guardrails), when set. */
+  profileMode?: ApprovalMode | null;
+}) {
   const mode = task.settings.approval_mode;
   return (
     <aside aria-label="Checkout" className="ws-rail">
@@ -185,6 +189,11 @@ export default function CheckoutRail({task, busy, actions}: {task: TaskView; bus
         <h2 id="ws-asks-h">How Scout asks you</h2>
         <ApprovalModeControl value={mode} disabled={busy === 'settings'} onChange={actions.setApprovalMode}/>
         <p id="ws-asks-hint" className="ws-tiny ws-muted ws-lh ws-m0">{MODE_HINT[mode]}</p>
+        {profileMode && (
+          <a className="ws-tiny ob-railnote" href={paths.onboarding('guardrails')}>
+            {profileMode === mode ? 'Your default from Profile & guardrails' : `Your profile default is “${MODE_LABEL[profileMode]}”`}
+          </a>
+        )}
         <RealSwitch task={task} onChange={actions.setPaymentMode} disabled={busy === 'settings'}/>
       </section>
       <ApprovalCard task={task} busy={busy} actions={actions}/>

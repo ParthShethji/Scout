@@ -2,12 +2,16 @@
 import Negotiation from './Negotiation';
 import QuickCart from './QuickCart';
 import Timeline from './Timeline';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {Construction, X} from 'lucide-react';
 import './tokens.css';
 import './workspace.css';
 import {MOCK, tasksApi} from './api';
 import ApproveScreen from './ApproveScreen';
+import Onboarding from './Onboarding';
+import {SetupBanner} from './OnboardingChip';
+import {OnboardingError, onboardingApi} from './onboardingApi';
+import {setupDone, type OnboardingState} from './onboardingTypes';
 import {navigate, parseHash, paths, useRoute} from './router';
 import {SubHeader, TopBar} from './TopBar';
 import type {ApprovalMode, PaymentMode, TaskSummary, TaskView, TimelineView} from './types';
@@ -46,7 +50,25 @@ function Banner({text, onClose}: {text: string; onClose: () => void}) {
 
 export default function App() {
   const route = useRoute();
-  const buyer = useMemo(buyerId, []);
+  const [buyer, setBuyer] = useState(buyerId);
+  // Onboarding profile: null while loading; ``profileMissing`` when this buyer has no profile yet (404).
+  const [profile, setProfile] = useState<OnboardingState | null>(null);
+  const [profileMissing, setProfileMissing] = useState(false);
+  const [profileFailed, setProfileFailed] = useState(false);
+  const loadProfile = useCallback(() => {
+    setProfileFailed(false);
+    onboardingApi.state(buyer).then(s => { setProfile(s); setProfileMissing(false); })
+      .catch(e => { if (e instanceof OnboardingError && e.status === 404) setProfileMissing(true); else setProfileFailed(true); });
+  }, [buyer]);
+  useEffect(() => { loadProfile(); }, [loadProfile]);
+  const onProfileCreated = useCallback((s: OnboardingState) => {
+    // A brand-new profile gets a server-chosen buyer ID: remember it and keep any ?buyer= in the URL in step.
+    try { localStorage.setItem('scout.buyer_id', s.buyer_id); } catch { /* private mode */ }
+    const url = new URL(location.href);
+    if (url.searchParams.has('buyer')) { url.searchParams.set('buyer', s.buyer_id); history.replaceState(history.state, '', url); }
+    setBuyer(s.buyer_id); setProfile(s); setProfileMissing(false);
+    navigate(paths.onboarding(s.steps[0].step), {replace: true});
+  }, []);
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksFailed, setTasksFailed] = useState(false);
@@ -92,7 +114,12 @@ export default function App() {
     if (shownId.current !== activeId) { setTaskLoading(true); setTimeline(undefined); shownId.current = activeId; }
     tasksApi.get(activeId)
       // ?mock=1 always answers with the one fixture task; relabel it so every task in the list opens.
-      .then(t => MOCK && t.task_id !== activeId ? {...t, task_id: activeId, title: tasks?.find(x => x.task_id === activeId)?.title ?? t.title} : t)
+      .then(t => {
+        if (!MOCK || t.task_id === activeId) return t;
+        const summary = tasks?.find(x => x.task_id === activeId);
+        // A finished task in the list opens as finished, so the post-task suggestions card can be seen in mock mode.
+        return {...t, task_id: activeId, title: summary?.title ?? t.title, ...(summary?.stage === 'done' ? {stage: 'done' as const, next_actions: []} : {})};
+      })
       .then(t => { if (seq === loadSeq.current) setTask(t); })
       .catch(e => {
         if (seq !== loadSeq.current) return;
@@ -155,6 +182,10 @@ export default function App() {
     case 'timeline':
       screen = <Timeline taskId={route.taskId} navigate={navigate}/>;
       break;
+    case 'onboarding':
+      screen = <Onboarding buyer={buyer} state={profile} missing={profileMissing} failed={profileFailed} step={route.step}
+        onState={setProfile} onCreated={onProfileCreated} onRetry={loadProfile}/>;
+      break;
     case 'not_found':
       screen = (
         <div className="ws-empty">
@@ -167,7 +198,9 @@ export default function App() {
     default:
       screen = (
         <>
-          <TopBar buyer={buyer} paymentMode={task?.settings.payment_mode ?? null} onCreate={onCreate} creating={creating}/>
+          <TopBar buyer={buyer} paymentMode={task?.settings.payment_mode ?? null} onCreate={onCreate} creating={creating}
+            setupIncomplete={profileMissing || (!!profile && !setupDone(profile))}/>
+          <SetupBanner state={profile} missing={profileMissing}/>
           {tasksFailed && !tasks && !activeId ? (
             <div className="ws-empty">
               <h1>Couldn't load your tasks</h1>
@@ -175,7 +208,8 @@ export default function App() {
               <button className="ws-btn ws-btn--primary" onClick={() => { setBanner(null); reloadTasks(); }} disabled={tasksLoading} aria-busy={tasksLoading}>Try again</button>
             </div>
           ) : <Workspace tasks={tasks} tasksLoading={tasksLoading} activeId={activeId} task={task && task.task_id === activeId ? task : null}
-            taskLoading={taskLoading} taskFailed={taskFailed} onRetry={() => { setBanner(null); setRetry(n => n + 1); }} timeline={timeline} busy={busy} creating={creating} actions={actions} onCreate={onCreate}/>}
+            taskLoading={taskLoading} taskFailed={taskFailed} onRetry={() => { setBanner(null); setRetry(n => n + 1); }} timeline={timeline} busy={busy} creating={creating} actions={actions} onCreate={onCreate}
+            buyer={buyer} profile={profile} onProfile={setProfile}/>}
         </>
       );
   }
