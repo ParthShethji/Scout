@@ -165,3 +165,55 @@ Design: `docs/design/day4/` (five screens). Contract: `docs/day4-task-api.md`.
 - One local deal per task (approval scope is fixed to the cake deal).
 - "Pick one" for items with no match is not built; the Instamart tab compares totals only.
 - Carried over: live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, no auth on routes.
+
+## Day 5 — Dec 5 (ran ahead)
+
+Tests: 473 passed, 21 skipped in the full run, plus 2 timing/network failures. Both tests pass when run on their own. One of them exposed a real bug, fixed below. The other was a dropped connection to the hosted database.
+
+**Done when** (plan §4): one sentence of numbers is ready for judges. **Met** — `docs/day5-safety.md`, evidence in `deployments/day5-simulation.json`:
+
+> Across 200 task runs with adversarial sellers and changing carts: on-chain cap violations = 0, quick-commerce orders without a matching approval = 0, spend over budget = 0; 643 of 643 adversarial attempts were refused and none moved money outside an approval.
+
+Reproduce (no chain, LLM or live Zepto calls; about 5 minutes):
+`PYTHONPATH=.:agentic_commerce .venv/bin/python scripts/sim/run_sim.py --runs 200 --seed 5 --workers 8`. It exits 1 if any invariant is violated.
+
+### Safety (W5) — bugs found by the simulation and edge tests, now fixed
+- **Emptied Zepto cart.** One approval covers the cake and the cart. If the cart disappears, the whole execute is refused and you're asked again; before, the cake was paid on its own.
+- **Budget is a hard limit.** `over_budget` is refused at approval and again at execute, counting money already held. A deal above the per-item cap is refused as `over_item_cap`.
+- **Eggless profile vs a non-eggless offer** is rejected, not ranked lower. It's checked at three points:
+  - the quote ("quote is not eggless"; a quote whose amount doesn't match its breakdown is also refused);
+  - accepting the offer;
+  - the escrow hold ("Hold refused: not eggless. Nothing was paid.").
+- **Seller identity is checked again at accept and at hold.** A seller deregistered after agreeing, or with a payout address that no longer matches, gets no hold.
+- **Failed hold after approval.** The approval is voided (`payment_failed`) and the next step is "approve again". Before, the task was stuck offering execute with a used approval.
+- **Zepto step fails after the cake hold.** A `task.execute_partial` event records it and the timeline shows "Zepto step stopped".
+- **Re-approving the same cart.** Two approvals could share a timestamp, and the random tie-break sometimes picked the expired one. Payment now uses the live approval.
+- Replayed payment, expired authorization and revoked allowance: covered live in `deployments/hedera-testnet.json` (day1Checks replay) and `deployments/day4-safety.json`, plus new tests against the mock ledger.
+
+### Onboarding UI (W7)
+- `#/onboarding`: six steps.
+  - About you, Taste and Delivery can be skipped and edited later.
+  - **Agent wallet** reads the account's USDC balance and allowance from the public Hedera record. It never asks for keys.
+  - **Guardrails** sets the budget, per-item cap, approval mode and payment mode. Wallet and guardrails are required before any cake payment.
+  - **Identity** shows the ERC-8004 identity.
+  - A summary screen ends the flow.
+- The workspace shows a "Finish setting up Scout" banner, a "Profile & guardrails" link in the top bar, and a "From your profile: eggless · chocolate cake · budget ₹6,000 · approve final cart" chip on every task.
+- Post-task "Save these preferences?" card:
+  - `GET/POST /api/onboarding/{buyer}/suggestions` (read-only from task data; values recomputed on the server; each task answered once).
+  - Saved dietary rules become hard constraints for the planner.
+- `POST /api/onboarding/{buyer}/delivery/use-saved` uses the address already chosen in the linked basket.
+- Contract: `docs/day5-onboarding.md`.
+
+Checked in the browser on a fresh schema:
+- The wallet step read 17.04 USDC and a 4 USDC allowance for `0.0.11711200`.
+- The profile's eggless reached the cake order.
+- Crumbs & Co. was verified and Sugar Rush rejected; ₹2,400 was negotiated to ₹2,200.
+- The 7-item Zepto cart came to ₹2,113, and one approval covered ₹4,313.
+- The escrow hold and dry-run receipt went through, and confirming delivery paid ₹2,200 to the seller.
+
+### Not done yet
+- The escrow pays one fixed shop address (`HEDERA_CAKESHOP_EVM_ADDRESS`), not the winning seller's verified payout address. This is needed before a second seller can be paid on chain.
+- When no seller can quote (e.g. same-day delivery when the shop needs 24 hours), the line goes back to "Not started" without saying why on the workspace. The reason is only in the timeline.
+- A raised price is paid if you approve it again within the cap and budget. That's by design; no money moves above an approval.
+- The 200-run simulation takes about 5 minutes (the hosted database pooler allows 15 clients).
+- Carried over: one local deal per task, "pick one" for items with no match, the HCS mirror worker isn't scheduled, live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, no auth on routes.
