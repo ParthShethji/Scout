@@ -930,9 +930,9 @@ _KIND_ORDER = {'plan.created': 0, 'party.private': 1, 'need.created': 2, 'identi
                'rfq.unsealed': 6, 'policy.probe': 7, 'negotiation.turn': 8, 'deal.agreed': 9,
                'approval.requested': 10, 'task.approval_requested': 11, 'approval.granted': 12,
                'approval.approved': 13, 'approval.rejected': 13, 'approval.expired': 14, 'approval.consumed': 15,
-               'settlement.hold': 16, 'zepto.receipt': 17, 'deal.confirmed': 18, 'settlement.release': 19,
+               'policy.cap_refused': 16, 'settlement.hold': 16, 'zepto.receipt': 17, 'deal.confirmed': 18, 'settlement.release': 19,
                'deal.disputed': 18, 'dispute.resolved': 19, 'settlement.refund': 20, 'offer.refused': 9,
-               'deal.refused': 16, PARTIAL_KIND: 17}
+               'deal.refused': 16, PARTIAL_KIND: 17, 'reputation.feedback': 20}
 
 
 def _title(plan: PartyPlan) -> str:
@@ -1091,6 +1091,16 @@ def _describe(r: dict, ctx: dict):
                   'superseded': 'Replaced by a newer approval',
                   'payment_failed': 'The payment did not go through; approve again'}.get(p.get('reason'), 'Approval expired')
         return 'Approval no longer valid', reason, 'refused', 'check', []
+    if kind == 'policy.cap_refused':
+        tried, cap = p.get('attempted_usdc_units'), p.get('max_usdc_units')
+        detail = (f'{tried / 1e6:.4f} USDC tried against {cap / 1e6:.4f} USDC approved · '
+                  if isinstance(tried, int) and isinstance(cap, int) else '')
+        return 'Over-cap charge refused on chain', detail + 'the escrow contract reverted it (ExceedsMaxAmount); ' \
+            'nothing moved', 'refused', 'check', _tx_links(p)
+    if kind == 'reputation.feedback':
+        tx = p.get('tx') if isinstance(p.get('tx'), dict) else {}
+        links = [{'label': 'HashScan', 'url': tx['hashscan']}] if isinstance(tx.get('hashscan'), str) else []
+        return f"Seller rated {p.get('score')}/100", 'ERC-8004 reputation feedback after delivery', 'ok', 'check', links
     if kind == 'settlement.hold':
         units = p.get('usdc_units')
         detail = (f'{units / 1e6:.4f} USDC · ' if isinstance(units, int) else '') + 'waiting for delivery'

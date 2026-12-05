@@ -22,7 +22,7 @@ from datetime import datetime
 from decimal import ROUND_DOWN, Decimal
 
 from marketplace.db import dumps, event, loads
-from marketplace.onchain.escrow_client import EscrowClient, PaymentInfo, build_payment_info
+from marketplace.onchain.escrow_client import EscrowClient, EscrowRevert, PaymentInfo, build_payment_info
 from marketplace.onchain.escrow_config import (
     HASHSCAN, USDC_DECIMALS, USDC_EVM_ADDRESS, USDC_TOKEN_ID, ConfigError, HederaAccount,
     account_from_env, load_dotenv_if_present,
@@ -30,6 +30,7 @@ from marketplace.onchain.escrow_config import (
 
 ONE_USDC = 10**USDC_DECIMALS
 STATUS = {"hold": "HELD", "release": "RELEASED", "refund": "REFUNDED"}
+CAP_REFUSED_KIND = "policy.cap_refused"  # public: amounts in USDC units and the reverted tx hash
 
 
 class SettlementConflict(RuntimeError):
@@ -91,11 +92,15 @@ class HederaEscrowSettlement:
     adapter = "HederaEscrow"
 
     def __init__(self, client: EscrowClient, operator: HederaAccount, payer: HederaAccount, receiver: str,
-                 conversion: UsdcConversion, auth_grace_s: int = 86400, refund_window_s: int = 7 * 86400):
+                 conversion: UsdcConversion, auth_grace_s: int = 86400, refund_window_s: int = 7 * 86400,
+                 cap_probe: bool = False):
+        """``cap_probe``: before each hold, mine one authorize above the approved maximum so the escrow's
+        own ``ExceedsMaxAmount`` revert is on-chain evidence that the approval cap holds (gas only)."""
         if auth_grace_s < 0 or refund_window_s < 0:
             raise ConfigError("Escrow windows cannot be negative")
         self.client, self.operator, self.payer, self.receiver = client, operator, payer, receiver
         self.conversion, self.auth_grace_s, self.refund_window_s = conversion, auth_grace_s, refund_window_s
+        self.cap_probe = cap_probe
 
     @classmethod
     def from_env(cls, env=os.environ) -> "HederaEscrowSettlement":
@@ -103,7 +108,8 @@ class HederaEscrowSettlement:
         shop = env.get("HEDERA_CAKESHOP_EVM_ADDRESS", "").strip() or account_from_env("HEDERA_CAKESHOP").evm_address
         return cls(EscrowClient(), account_from_env("HEDERA_ESCROW_OPERATOR"), account_from_env("HEDERA_BUYER_AGENT"),
                    shop, UsdcConversion.from_env(env), int(env.get("SCOUT_ESCROW_AUTH_GRACE_SECONDS", "86400")),
-                   int(env.get("SCOUT_ESCROW_REFUND_WINDOW_SECONDS", str(7 * 86400))))
+                   int(env.get("SCOUT_ESCROW_REFUND_WINDOW_SECONDS", str(7 * 86400))),
+                   cap_probe=env.get("SCOUT_ESCROW_CAP_PROBE") == "1")
 
     # ---- deterministic payment --------------------------------------
     def payment_info(self, deal: dict) -> tuple[PaymentInfo, dict]:
@@ -163,6 +169,8 @@ class HederaEscrowSettlement:
             result[f"{tx['function'].lower()}_tx"] = tx["txHash"]
         c.execute("INSERT INTO settlement_operations VALUES (?,?,?,?,?)",
                   (deal["deal_id"], operation, deal["amount"], dumps(result), now.isoformat()))
+        if chain.get("cap_probe"):
+            event(c, deal["deal_id"], CAP_REFUSED_KIND, {"deal_id": deal["deal_id"], **chain["cap_probe"]}, now)
         event(c, deal["deal_id"], "settlement." + operation, result, now)
         return result
 
@@ -176,11 +184,30 @@ class HederaEscrowSettlement:
         txs = []
         if not self.client.is_pre_approved(info):
             txs.append(_tx(self.client.pre_approve(self.payer, info)))
+        probe = self._probe_over_cap(info, units) if self.cap_probe else None
         txs.append(_tx(self.client.authorize(self.operator, info, units)))
         state = self.client.payment_state(info)
         if state["capturableAmount"] != units:
             raise SettlementConflict(f"Authorize did not hold the expected amount: {state}")
-        return {"method": "authorize", "already_on_chain": False, "txs": txs, "onchain_state": state}
+        out = {"method": "authorize", "already_on_chain": False, "txs": txs, "onchain_state": state}
+        if probe:
+            out["cap_probe"] = probe
+        return out
+
+    def _probe_over_cap(self, info: PaymentInfo, units: int) -> dict | None:
+        """Mine an authorize 10% above the approved maximum; the escrow must revert it before any token
+        moves. Best effort: a probe that cannot be sent never blocks the real hold."""
+        over = units + max(1, units // 10)
+        try:
+            self.client.authorize(self.operator, info, over, simulate=False, gas=400_000)
+        except EscrowRevert as exc:
+            if not exc.tx_hash:
+                return None
+            return {"attempted_usdc_units": over, "max_usdc_units": units, "reason": "ExceedsMaxAmount",
+                    "revert_tx": exc.tx_hash, "hashscan": f"{HASHSCAN}/transaction/{exc.tx_hash}"}
+        except Exception:
+            return None
+        raise SettlementConflict("Escrow accepted an authorize above the approved maximum")
 
     def _chain_release(self, info: PaymentInfo, units: int) -> dict:
         state = self.client.payment_state(info)
