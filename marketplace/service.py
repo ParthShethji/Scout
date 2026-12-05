@@ -364,25 +364,52 @@ class Marketplace:
                 return True
             except ValueError: return False
     def accept(self,thread_id):
+        refused=None
         with self.db.tx() as c:
             t=require(c.one('SELECT * FROM threads WHERE thread_id=?',(thread_id,)))
             old=c.one('SELECT deal_id FROM deals WHERE thread_id=?',(thread_id,))
             if old: return old
             if t['status'] not in ('NEGOTIATING','EXHAUSTED'): raise ValueError('Thread cannot accept')
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(t['rfq_id'],)))
-            need,_,limits,_=self._need(c,rfq['need_id'])
+            need,_,limits,profile=self._need(c,rfq['need_id'])
             if c.one('SELECT deal_id FROM deals WHERE need_id=?',(rfq['need_id'],)): raise ValueError('A winner already exists')
-            offer=Offer.model_validate(loads(t['current_offer'])); self._valid(c,t['listing_id'],offer,need,limits)
-            deal_id=uid()
-            c.execute('UPDATE listings SET stock=stock-1 WHERE listing_id=? AND stock>0',(t['listing_id'],))
-            c.execute('INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?)',(deal_id,rfq['need_id'],thread_id,t['listing_id'],'AGREED',offer.price,offer.rail,offer.currency,(self.clock()+timedelta(days=offer.delivery_days)).isoformat(),0))
-            c.execute("UPDATE threads SET status='LOST' WHERE rfq_id=?",(t['rfq_id'],))
-            c.execute("UPDATE threads SET status='AGREED' WHERE thread_id=?",(thread_id,))
-            c.execute("UPDATE rfqs SET status='CLOSED' WHERE rfq_id=?",(t['rfq_id'],))
-            event(c,deal_id,'deal.agreed',{'listing_id':t['listing_id']},self.clock())
-            from marketplace.user_memory import reserve_purchase
-            reserve_purchase(c, c.one('SELECT * FROM deals WHERE deal_id=?', (deal_id,)), self.clock())
+            offer=Offer.model_validate(loads(t['current_offer']))
+            # Hard rules (dietary, seller identity) refuse the offer outright; they are never a ranking signal.
+            refused=self._deal_screen(c,t['listing_id'],profile,offer.terms)
+            if refused:
+                self._refuse_offer(c,t,rfq,refused)
+            else:
+                self._valid(c,t['listing_id'],offer,need,limits)
+                deal_id=uid()
+                c.execute('UPDATE listings SET stock=stock-1 WHERE listing_id=? AND stock>0',(t['listing_id'],))
+                c.execute('INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?)',(deal_id,rfq['need_id'],thread_id,t['listing_id'],'AGREED',offer.price,offer.rail,offer.currency,(self.clock()+timedelta(days=offer.delivery_days)).isoformat(),0))
+                c.execute("UPDATE threads SET status='LOST' WHERE rfq_id=?",(t['rfq_id'],))
+                c.execute("UPDATE threads SET status='AGREED' WHERE thread_id=?",(thread_id,))
+                c.execute("UPDATE rfqs SET status='CLOSED' WHERE rfq_id=?",(t['rfq_id'],))
+                event(c,deal_id,'deal.agreed',{'listing_id':t['listing_id']},self.clock())
+                from marketplace.user_memory import reserve_purchase
+                reserve_purchase(c, c.one('SELECT * FROM deals WHERE deal_id=?', (deal_id,)), self.clock())
+        if refused: raise ValueError('Offer refused: '+'; '.join(refused))  # after commit: the refusal is recorded
         return {'deal_id':deal_id}
+    def _deal_screen(self,c,listing_id,profile,terms=''):
+        """Reasons to refuse committing to (accept) or paying (hold) this seller now: the buyer's hard
+        dietary rules against the current listing and agreed terms, and the seller's ERC-8004 identity
+        re-verified (live mode also matches its payout address against the registration)."""
+        from marketplace.sellers.registry import offer_violations
+        row=require(c.one('SELECT * FROM listings WHERE listing_id=?',(listing_id,)))
+        reasons=offer_violations(profile,row,terms)
+        record=self.sellers.record(row['agent_id'])
+        if record is not None:
+            check=self.sellers.verify(record)
+            if not check.verified:
+                reasons+=['seller failed ERC-8004 verification: '+r for r in check.reasons] or ['seller failed ERC-8004 verification']
+        return reasons
+    def _refuse_offer(self,c,t,rfq,reasons):
+        self._message(c,t['thread_id'],'system',('Offer refused: '+'; '.join(reasons)+'. Nothing was agreed or paid.')[:1000])
+        c.execute("UPDATE threads SET status='LOST' WHERE thread_id=?",(t['thread_id'],))
+        if not c.one("SELECT thread_id FROM threads WHERE rfq_id=? AND status IN ('NEGOTIATING','EXHAUSTED')",(t['rfq_id'],)):
+            c.execute("UPDATE rfqs SET status='INCOMPLETE' WHERE rfq_id=?",(t['rfq_id'],))  # the line can be sourced again
+        event(c,rfq['need_id'],'offer.refused',{'listing_id':t['listing_id'],'thread_id':t['thread_id'],'reasons':reasons},self.clock())
     def deal(self,deal_id):
         with self.db.tx() as c:
             row=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
@@ -395,24 +422,49 @@ class Marketplace:
             row['test_mode']=not any(e['kind'].startswith('settlement.') and e['payload'].get('test_mode') is False for e in row['events'])
             return row
     def hold(self,deal_id,human_approved=False,party_id=None):
+        refused=None
+        with self.db.tx() as c:
+            d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
+            if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
+            if d['state']=='AGREED':
+                # Re-checked before any approval is used or money moves: a seller whose identity, payout
+                # address or listing (e.g. no longer eggless) changed since agreement is refused and the
+                # deal is cancelled, so the line can be sourced again.
+                thread=require(c.one('SELECT current_offer FROM threads WHERE thread_id=?',(d['thread_id'],)))
+                _,_,_,profile=self._need(c,d['need_id'],active=False)
+                refused=self._deal_screen(c,d['listing_id'],profile,loads(thread['current_offer']).get('terms',''))
+                if refused:
+                    c.execute("UPDATE deals SET state='TIMEOUT' WHERE deal_id=?",(deal_id,))
+                    c.execute('UPDATE listings SET stock=stock+1 WHERE listing_id=?',(d['listing_id'],))
+                    event(c,deal_id,'deal.refused',{'listing_id':d['listing_id'],'reasons':refused},self.clock())
+                    self._message(c,d['thread_id'],'system',('Payment stopped: '+'; '.join(refused)+'. The deal was cancelled and nothing was paid.')[:1000])
+        if refused: raise ValueError('Hold refused: '+'; '.join(refused)+'. Nothing was paid.')
+        with self.db.tx() as c:  # cheap refusals before an approval is used (rechecked inside the hold)
+            if d['state']!='AGREED': raise ValueError('Deal is not ready for hold')
+            _,_,limits,_=self._need(c,d['need_id']); limits.check(self.clock(),d['amount'],d['rail'])
+            if self.clock()>=dt(d['delivery_deadline']): raise ValueError('Deal timed out')
+        approval=None
         if self.approvals is not None:
-            with self.db.tx() as c:
-                d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
-                if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
             if not party_id: raise ValueError('A party is required to approve this hold')
             # Raises ApprovalRequired/Mismatch/Expired/Consumed; consumed before money moves (fail closed).
             approval=self.approvals.require(party_id=party_id,scope='cake_deal',content_hash=deal_content_hash(d),total_paise=int(d['amount']),now=self.clock())
             self.approvals.consume(approval.approval_id,now=self.clock())
             human_approved=human_approved or approval.approved_by=='human'
-        with self.db.tx() as c:
-            d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
-            if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
-            if d['state']!='AGREED': raise ValueError('Deal is not ready for hold')
-            _,_,limits,_=self._need(c,d['need_id']); limits.check(self.clock(),d['amount'],d['rail'])
-            if self.clock()>=dt(d['delivery_deadline']): raise ValueError('Deal timed out')
-            if d['amount']>limits.approval_threshold and not human_approved: raise ValueError('Human approval required before hold')
-            result=self.settlement.hold(c,d,self.clock())
-            c.execute("UPDATE deals SET state='HELD',approved=? WHERE deal_id=?",(int(human_approved),deal_id))
+        try:
+            with self.db.tx() as c:
+                d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
+                if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
+                if d['state']!='AGREED': raise ValueError('Deal is not ready for hold')
+                _,_,limits,_=self._need(c,d['need_id']); limits.check(self.clock(),d['amount'],d['rail'])
+                if self.clock()>=dt(d['delivery_deadline']): raise ValueError('Deal timed out')
+                if d['amount']>limits.approval_threshold and not human_approved: raise ValueError('Human approval required before hold')
+                result=self.settlement.hold(c,d,self.clock())
+                c.execute("UPDATE deals SET state='HELD',approved=? WHERE deal_id=?",(int(human_approved),deal_id))
+        except Exception:
+            # Nothing was held (the hold transaction rolled back), so the used approval is void:
+            # the buyer must approve again before a retry. An on-chain retry reuses the deal's salt.
+            if approval is not None: self.approvals.void(approval.approval_id,now=self.clock(),reason='payment_failed')
+            raise
         return result
     def confirm(self,deal_id):
         with self.db.tx() as c:

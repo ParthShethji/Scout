@@ -9,7 +9,7 @@ and are single use. State lives only in the append-only ``events`` table:
   approval.rejected   aggregate=request_id
   approval.granted    aggregate=approval_id  one per component of an approved request
   approval.consumed   aggregate=approval_id  an order or escrow hold used it
-  approval.expired    aggregate=request_id|approval_id  reason ttl|content_changed|superseded
+  approval.expired    aggregate=request_id|approval_id  reason ttl|content_changed|superseded|payment_failed
 
 Payloads carry ids, scope, content hash, totals, mode and status only. Budget and
 per-item cap come from onboarding guardrails, are read inside the transaction and
@@ -335,10 +335,12 @@ class ApprovalService:
                         if a.payment_mode == payment_mode and a.run_id == run_id]
             exact = [a for a in same_run if a.content_hash == content_hash and a.total_paise == total_paise]
             if exact:
-                status = self._grant_status(c, exact[0], now)
-                if status == 'live':
-                    return exact[0]
-                error = ApprovalConsumed() if status == 'consumed' else ApprovalExpired()
+                # Re-approving identical content can give grants with the same timestamp, and the
+                # event_id tie-break is random: look for a live one instead of trusting the order.
+                statuses = [self._grant_status(c, a, now) for a in exact]
+                if 'live' in statuses:
+                    return exact[statuses.index('live')]
+                error = ApprovalConsumed() if statuses[0] == 'consumed' else ApprovalExpired()
             else:
                 live = [a for a in same_run if self._grant_status(c, a, now) == 'live']
                 for a in live:  # bound to old content: any change invalidates it (re-prompt)
@@ -362,6 +364,35 @@ class ApprovalService:
                     return
                 error = ApprovalConsumed() if status == 'consumed' else ApprovalExpired()
         raise error
+
+    def live(self, party_id: str, scope: str, now: datetime) -> Optional[Approval]:
+        """The newest live (approved, unused, unexpired) approval for this party and scope, if any."""
+        with self.db.tx() as c:
+            return next((a for a in self._grants(c, party_id, scope) if self._grant_status(c, a, now) == 'live'), None)
+
+    def invalidate(self, party_id: str, scope: str, now: datetime) -> None:
+        """The approved content no longer exists (e.g. the cart was emptied): expire live approvals for
+        the scope as ``content_changed`` and refuse, so the buyer is asked again."""
+        with self.db.tx() as c:
+            for a in self._grants(c, party_id, scope):
+                if self._grant_status(c, a, now) == 'live':
+                    event(c, a.approval_id, 'approval.expired',
+                          {'approval_id': a.approval_id, 'status': 'expired', 'reason': 'content_changed'}, now)
+        raise ApprovalMismatch()
+
+    def void(self, approval_id: str, *, now: datetime, reason: str = 'payment_failed') -> None:
+        """A consumed approval whose payment did not happen (the hold failed and rolled back) is void:
+        it no longer counts as spent and cannot be used again. Recorded after the consumption."""
+        with self.db.tx() as c:
+            row = c.one("SELECT created_at FROM events WHERE aggregate_id=? AND kind='approval.consumed'",
+                        (approval_id,))
+            if row is None:
+                return
+            # created_at is TEXT ordered by collation: step to the next whole second so it sorts last.
+            consumed = datetime.fromisoformat(row['created_at'])
+            at = max(now, consumed.replace(microsecond=0) + timedelta(seconds=1))
+            event(c, approval_id, 'approval.expired',
+                  {'approval_id': approval_id, 'status': 'expired', 'reason': reason}, at)
 
     def expire(self, now: datetime) -> int:
         """Sweep: record approval.expired for pending requests and live approvals past their TTL."""

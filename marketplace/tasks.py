@@ -19,6 +19,7 @@ State is append-only in ``events`` (no schema change). Task-level events are nev
   task.approval_requested  aggregate=task   request_id, escalation_reason (owner-only display)
   identity.verified|rejected aggregate=need seller identity screening result (mirrored: public fields only)
   zepto.receipt            aggregate=task   dry-run receipt (mirrored: public fields only)
+  task.execute_partial     aggregate=task   the cake hold went through but the Zepto step stopped (code only)
 
 Budget, shares, caps and remaining amounts appear only in owner responses built here.
 """
@@ -32,7 +33,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
 from commerce.discovery.providers import ProviderError
-from marketplace.approvals import MODES, ApprovalService
+from marketplace.approvals import MODES, ApprovalError, ApprovalService
 from marketplace.db import event, loads
 from marketplace.hcs_mirror import delivery_status
 from marketplace.models import NeedInput
@@ -53,6 +54,9 @@ from marketplace.zepto_party import FEES_NOTE, ZeptoPartyCart
 SETTINGS_KIND, SOURCED_KIND = 'task.settings', 'task.line_sourced'
 FILLED_KIND, SKIP_KIND, APPROVAL_KIND = 'task.cart_filled', 'task.cart_line_skipped', 'task.approval_requested'
 RECEIPT_KIND = 'zepto.receipt'
+PARTIAL_KIND = 'task.execute_partial'
+OVER_BUDGET = 'This would take the task over its budget; remove something or raise the budget'
+OVER_ITEM_CAP = 'This deal is above your per-item limit'
 IDENTITY_KINDS = ('identity.verified', 'identity.rejected')
 QUOTE_WINDOW_ENV = 'SCOUT_TASK_QUOTE_WINDOW_SECONDS'
 DEFAULT_QUOTE_WINDOW = 2  # seconds the sealed RFQ stays open; simulated sellers quote at once
@@ -67,6 +71,10 @@ PROVIDER_MESSAGES = {
     'cart_not_approvable': 'The cart has items without a price; it cannot be approved',
     **REAL_REASONS}
 LIVE_DEAL_STATES = ('AGREED', 'HELD', 'CONFIRMED', 'RELEASED', 'DISPUTED')
+SPENT_DEAL_STATES = ('HELD', 'CONFIRMED', 'RELEASED', 'DISPUTED')  # money held or paid out
+STOP_MESSAGES = {'approval_mismatch': 'The cart changed after you approved it; approve again',
+                 'approval_expired': 'The approval expired; approve again',
+                 'approval_required': 'The cart needs an approval', 'approval_consumed': 'The approval was already used'}
 
 
 class TaskError(Exception):
@@ -301,10 +309,10 @@ class TaskService:
             for m in msgs:
                 m['offer'] = loads(m['offer'])
             state['messages'] = sorted(msgs, key=lambda m: _dt(m['created_at']))
-        for r in self._rows(c, [rec['need_id'], rec['rfq_id']]):
+        for r in self._rows(c, [rec['need_id'], rec['rfq_id'], deal['deal_id'] if deal else None]):
             if r['kind'] in IDENTITY_KINDS:
                 state['identity'].append(r['payload'])
-            elif r['kind'] == 'seller.quote_rejected':
+            elif r['kind'] in ('seller.quote_rejected', 'offer.refused', 'deal.refused'):
                 state['quote_rejections'].append(r['payload'])
             elif r['kind'] == 'quote.paid':
                 state['quote_fees'].append(r['payload'])
@@ -469,7 +477,7 @@ class TaskService:
                              'blocked': False, 'link': None})
             if price is not None and m['role'] in ('buyer', 'seller'):
                 offers.append({'by': m['role'], 'price_paise': price, 'at': m['created_at'], 'agreed': False})
-        if deal and offers:
+        if deal and deal['state'] in LIVE_DEAL_STATES and offers:
             offers[-1]['agreed'] = True
         first = next((o['price_paise'] for o in offers if o['by'] == 'seller'), None)
         agreed = int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None
@@ -720,6 +728,7 @@ class TaskService:
         deal_id, ready_cart = self._ready(task, locals_, cart)
         if deal_id is None and ready_cart is None:
             raise TaskError('invalid_state', 'Nothing is ready for approval yet')
+        self._check_budget(task, locals_, deal_id, ready_cart)
         settings = self.settings(task)
         comps = self.checkout.components(deal_id, ready_cart)
         for comp in comps:  # display text for the approval card (no amounts, names of people or addresses)
@@ -730,6 +739,24 @@ class TaskService:
             event(c, task_id, APPROVAL_KIND, {'request_id': req['request_id'],
                                               'escalation_reason': req.get('escalation_reason')}, self.clock())
         return self.view(task_id)
+
+    @staticmethod
+    def _spent(task: Task, locals_) -> int:
+        """Paise already held/paid for local deals plus every Zepto (dry-run) order of this task."""
+        held = sum(int(s['deal']['amount']) for _, _, s in locals_ if s['deal'] and s['deal']['state'] in SPENT_DEAL_STATES)
+        return held + sum(int(r.get('subtotal_paise') or 0) for r in task.all(RECEIPT_KIND))
+
+    def _check_budget(self, task: Task, locals_, deal_id: Optional[str], cart: Optional[dict]) -> None:
+        """The task budget and per-item cap are hard limits at approval and again at payment, whatever the
+        approval mode (the trusted-mode escalation in ApprovalService still applies on top)."""
+        deal = next((s['deal'] for _, _, s in locals_ if s['deal'] and s['deal']['deal_id'] == deal_id), None)
+        if deal is not None:
+            guard = step_data(self._profile(task.plan.buyer_id), 'guardrails') or {}
+            if int(deal['amount']) > min(guard.get('per_item_cap_paise') or task.plan.budget_paise, task.plan.budget_paise):
+                raise TaskError('over_item_cap', OVER_ITEM_CAP)
+        asked = (int(deal['amount']) if deal else 0) + (int(cart['subtotal_paise'] or 0) if cart else 0)
+        if self._spent(task, locals_) + asked > task.plan.budget_paise:
+            raise TaskError('over_budget', OVER_BUDGET)
 
     def _latest_request(self, task: Task) -> Optional[dict]:
         return task.latest(APPROVAL_KIND)
@@ -754,10 +781,28 @@ class TaskService:
         access = self.zepto(task) if task.latest(FILLED_KIND) else None
         cart = self._run(access.cart.view(access.owner)) if access else None
         deal_id, ready_cart = self._ready(task, locals_, cart)
+        now = self.clock()
+        # One approval covers every part: if a part of the current approval is gone (cart emptied in the
+        # Zepto app, deal cancelled), nothing runs and the buyer is asked again.
+        request_id = (self._latest_request(task) or {}).get('request_id')
+        for scope, ready in ((ZEPTO_SCOPE, ready_cart), (CAKE_SCOPE, deal_id)):
+            live = self.approvals.live(task_id, scope, now) if ready is None and request_id else None
+            if live is not None and live.request_id == request_id:
+                self.approvals.invalidate(task_id, scope, now)
         if deal_id is None and ready_cart is None:
             raise TaskError('invalid_state', 'Nothing is ready to pay for')
-        out = self._run(self.checkout.execute(task_id, deal_id, access.cart if ready_cart else None,
-                                              access.owner if access else None))
+        self._check_budget(task, locals_, deal_id, ready_cart)
+        try:
+            out = self._run(self.checkout.execute(task_id, deal_id, access.cart if ready_cart else None,
+                                                  access.owner if access else None))
+        except (ProviderError, ApprovalError) as error:
+            # Approvals are checked before anything moves; only a Zepto change or session loss between the
+            # cake hold and the Zepto step lands here with the hold done. Say so, never as an order.
+            if deal_id is not None and self.market.deal(deal_id)['settlement_status'] == 'HELD':
+                with self.db.tx() as c:
+                    event(c, task_id, PARTIAL_KIND, {'code': getattr(error, 'code', 'provider_error'),
+                                                     'cake_held': True, 'zepto_order_placed': False}, self.clock())
+            raise
         if out['zepto'] is not None:
             r = out['zepto']
             with self.db.tx() as c:
@@ -886,7 +931,8 @@ _KIND_ORDER = {'plan.created': 0, 'party.private': 1, 'need.created': 2, 'identi
                'approval.requested': 10, 'task.approval_requested': 11, 'approval.granted': 12,
                'approval.approved': 13, 'approval.rejected': 13, 'approval.expired': 14, 'approval.consumed': 15,
                'settlement.hold': 16, 'zepto.receipt': 17, 'deal.confirmed': 18, 'settlement.release': 19,
-               'deal.disputed': 18, 'dispute.resolved': 19, 'settlement.refund': 20}
+               'deal.disputed': 18, 'dispute.resolved': 19, 'settlement.refund': 20, 'offer.refused': 9,
+               'deal.refused': 16, PARTIAL_KIND: 17}
 
 
 def _title(plan: PartyPlan) -> str:
@@ -1019,6 +1065,16 @@ def _describe(r: dict, ctx: dict):
         if p.get('seller_action'):
             return f"Round {p['turn']}: seller countered {_rupees(p.get('price'))}", '', 'ok', 'step', []
         return f"Round {p['turn']}", '', 'ok', 'step', []
+    if kind == 'offer.refused':
+        return f"{name(p.get('listing_id'))} offer refused", (p.get('reasons') or ['Refused'])[0] + \
+            ' · nothing was agreed or paid', 'refused', 'check', []
+    if kind == 'deal.refused':
+        return 'Payment stopped', (p.get('reasons') or ['Refused'])[0] + ' · deal cancelled, nothing was paid', \
+            'refused', 'check', []
+    if kind == PARTIAL_KIND:
+        return 'Zepto step stopped', STOP_MESSAGES.get(p.get('code'), PROVIDER_MESSAGES.get(
+            p.get('code'), 'Zepto could not complete this step')) + ' · the cake hold stands, no Zepto order was placed', \
+            'refused', 'check', []
     if kind == 'deal.agreed':
         return f'Deal agreed at {amount}', f"with {name(p.get('listing_id'))}", 'ok', 'step', []
     if kind == 'approval.requested':
@@ -1032,7 +1088,8 @@ def _describe(r: dict, ctx: dict):
         return 'You rejected the approval', 'Nothing was paid', 'refused', 'check', []
     if kind == 'approval.expired':
         reason = {'content_changed': 'The cart or deal changed after approval', 'ttl': 'Approval timed out',
-                  'superseded': 'Replaced by a newer approval'}.get(p.get('reason'), 'Approval expired')
+                  'superseded': 'Replaced by a newer approval',
+                  'payment_failed': 'The payment did not go through; approve again'}.get(p.get('reason'), 'Approval expired')
         return 'Approval no longer valid', reason, 'refused', 'check', []
     if kind == 'settlement.hold':
         units = p.get('usdc_units')

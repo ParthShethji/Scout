@@ -6,6 +6,7 @@ Marketplace ``agents.agent_id`` equals ``seller_id`` for these sellers ("crumbs"
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -18,6 +19,8 @@ from marketplace.sellers.negotiation import ConcessionPolicy, SellerReply
 from marketplace.sellers.verification import Verification, Verifier, default_verifier, recorded_agents
 
 TRUE = ('true', 'yes', '1')
+_NOT_EGGLESS = re.compile(r'\b(?:not|non)[- ]?eggless\b|\bwith eggs?\b|\bcontains eggs?\b', re.I)
+_EGGLESS = re.compile(r'\beggless\b', re.I)
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,37 @@ def cake_request_from_need(need: dict, listing_attributes: dict, profile: Option
     return request, reasons
 
 
+def quote_problems(quote: dict, request: dict) -> list[str]:
+    """Reasons a seller's quote does not match the request it answers (hard rules, amount integrity)."""
+    item, problems = quote.get('item') or {}, []
+    if request.get('eggless') and item.get('eggless') is not True:
+        problems.append('quote is not eggless')
+    if request.get('flavour') and str(item.get('flavour', '')).casefold() != str(request['flavour']).casefold():
+        problems.append('quote is for a different flavour')
+    lines = quote.get('breakdown') or []
+    price = quote.get('price_paise')
+    if not isinstance(price, int) or isinstance(price, bool) or price <= 0:
+        problems.append('quote has no valid amount')
+    elif not lines or sum(int(line.get('paise', 0)) for line in lines) != price:
+        problems.append('quote amount does not match its itemised breakdown')
+    return problems
+
+
+def offer_violations(profile: dict, listing: dict, offer_terms: str = '') -> list[str]:
+    """Hard dietary rules re-checked against the listing *and* the agreed terms (accept / hold time).
+
+    ``listing`` is a listings row (attributes may still be JSON text). Only food listings are checked.
+    """
+    if not str(listing.get('category', '')).startswith('food.'):
+        return []
+    attributes = loads(listing['attributes']) if isinstance(listing.get('attributes'), str) else listing.get('attributes') or {}
+    found = constraint_violations(profile, attributes, listing.get('title', ''))
+    if 'eggless' in hard_constraints(profile)['dietary'] and offer_terms and 'not eggless' not in found:
+        if _NOT_EGGLESS.search(offer_terms) or not _EGGLESS.search(offer_terms):
+            found.append('offer is not eggless')
+    return found
+
+
 class SellerDesk:
     """What ``Marketplace`` calls: screening, quoting and the seller side of negotiation."""
 
@@ -153,6 +187,9 @@ class SellerDesk:
             quote = record.shop.quote(request, now)
         if quote['status'] != 'quoted':
             return None, quote['reasons']
+        problems = quote_problems(quote, request)
+        if problems:  # the seller quoted something other than what was asked: refuse, never rank lower
+            return None, problems
         item, slot = quote['item'], quote['delivery']
         ends = datetime.fromisoformat(slot['ends_at'])
         days = min(30, math.ceil((ends - now) / timedelta(days=1)) + 1)
