@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
 from marketplace.onboarding import DEMO_IDENTITY, DEMO_WALLET, OnboardingService, seed_demo_user
@@ -63,5 +63,22 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
 
     @router.post('/{buyer_id}/steps/{step}/skip')
     def skip(buyer_id: str, step: str): return call(service.skip_step, buyer_id, step)
+
+    @router.post('/{buyer_id}/delivery/use-saved')
+    def use_saved(buyer_id: str, data: dict[str, Any] = Body(...)):
+        # {"providers": ["zepto"]}: stores the address already chosen in the linked basket.
+        providers = data.get('providers')
+        if not isinstance(providers, list) or not all(isinstance(p, str) for p in providers):
+            raise HTTPException(422, [{'loc': ['providers'], 'msg': 'Choose zepto and/or instamart', 'type': 'value_error'}])
+        return call(service.use_saved_addresses, buyer_id, providers)
+
+    @router.get('/{buyer_id}/suggestions')
+    def suggestions(buyer_id: str, task_id: str = Query(..., min_length=1, max_length=100)):
+        return call(service.task_suggestions, buyer_id, task_id)
+
+    @router.post('/{buyer_id}/suggestions')
+    def answer(buyer_id: str, data: dict[str, Any] = Body(...)):
+        # {"task_id": ..., "ids": ["flavour:chocolate"], "save": true}; save=false is "Not now".
+        return call(service.answer_task_suggestions, buyer_id, data)
 
     return router
