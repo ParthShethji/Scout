@@ -217,3 +217,31 @@ Checked in the browser on a fresh schema:
 - A raised price is paid if you approve it again within the cap and budget. That's by design; no money moves above an approval.
 - The 200-run simulation takes about 5 minutes (the hosted database pooler allows 15 clients).
 - Carried over: one local deal per task, "pick one" for items with no match, the HCS mirror worker isn't scheduled, live Zepto cart check, Zepto real-mode payment method, Crumbs `agentWallet`, refund after capture, no auth on routes.
+
+### Live demo run through the UI (Dec 5) — evidence in `deployments/day5-live-ui.json`
+`scripts/dev/workspace_server.py --live` (launch config `scout-api-live`) runs the workspace against Hedera testnet:
+- Live escrow settlement.
+- Each quote bought over x402.
+- Live ERC-8004 checks and seller feedback after release.
+- A background worker that mirrors public events to HCS topic `0.0.11711910`, so the timeline shows HCS links.
+
+**New: over-cap check on chain** (`SCOUT_ESCROW_CAP_PROBE=1`). Before each hold, Scout mines one authorize 10% above the approved maximum. The escrow's own `ExceedsMaxAmount` check reverts it before any token moves, and the timeline shows "Over-cap charge refused on chain" with the reverted transaction. Only gas is spent.
+
+Run in the browser, request → paid:
+- Crumbs & Co. verified (live) and Sugar Rush rejected.
+- [Quote bought over x402](https://hashscan.io/testnet/transaction/0.0.7162784-1796464316-465072154) for 0.01 USDC, ₹2,400, negotiated to ₹2,200.
+- The Zepto cart came to ₹2,113 and one approval covered ₹4,313.
+- [Over-cap authorize reverted](https://hashscan.io/testnet/transaction/0x0f8582ae611cffd990e46d51c0c424fda2f23d42e24a5c96a4e46a33aeee08a1): 0.2847 USDC tried against 0.2588 approved.
+- Escrow [preApprove](https://hashscan.io/testnet/transaction/0x909aca14269fac07ecbce0d3fe280122e8c7dd7c8f2f4c49a1c092039f4b6571) + [authorize](https://hashscan.io/testnet/transaction/0x53a1af96331a0a99182bc587ad4d854741387fe78b58aa44c9e7b8071b905f19), then the Zepto dry run.
+- Delivery confirmed → [capture](https://hashscan.io/testnet/transaction/0x1bfd55cbf223bc05928dc77050065e660c057007811884f9c52ce0afd2d71de0) → [seller rated 95/100](https://hashscan.io/testnet/transaction/0x648ca28f46776086ca227ea4e77290f7c0c027a49e8c72c4a1c23c24ece5f21f).
+
+Most timeline steps link to their HCS message. Needs, RFQs, cart fills and ratings aren't mirrored by design. The rating is on chain itself.
+
+Fixed during the run: live quotes need longer than the default 2-second sealed window (identity reads + x402 payment). Live mode now uses 30 seconds (`SCOUT_TASK_QUOTE_WINDOW_SECONDS`).
+
+Balances after: buyer 16.78 USDC, shop 2.31, x402 payer 0.91.
+
+Not done:
+- A quote paid after the window closes is lost. The first attempt spent 0.02 USDC on quotes that arrived late, and the line can't be sourced again (see "Quote deadline passed").
+- Live sourcing takes about 40 seconds.
+- Real-mode Zepto is still pending your payment-method choice.
