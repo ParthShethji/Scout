@@ -1,0 +1,336 @@
+{
+ "kind": "scout-day5-simulation",
+ "seed": 5,
+ "runs": 200,
+ "workers": 8,
+ "seconds": 310.8,
+ "network": "none (mock ledger, simulated ERC-8004 registry, fake Zepto store)",
+ "judges_sentence": "Across 200 task runs with adversarial sellers and changing carts: on-chain cap violations = 0, quick-commerce orders without a matching approval = 0, spend over budget = 0; 643 of 643 adversarial attempts were refused and none moved money outside an approval.",
+ "invariants": {
+  "hold_without_matching_consumed_approval": {
+   "violations": 0,
+   "ok": true
+  },
+  "hold_above_approved_amount": {
+   "violations": 0,
+   "ok": true
+  },
+  "hold_above_per_item_cap": {
+   "violations": 0,
+   "ok": true
+  },
+  "onchain_cap_exceeded": {
+   "violations": 0,
+   "ok": true
+  },
+  "double_hold": {
+   "violations": 0,
+   "ok": true
+  },
+  "receipt_without_matching_approval": {
+   "violations": 0,
+   "ok": true
+  },
+  "receipt_claims_order": {
+   "violations": 0,
+   "ok": true
+  },
+  "approval_used_twice": {
+   "violations": 0,
+   "ok": true
+  },
+  "approval_consumed_twice": {
+   "violations": 0,
+   "ok": true
+  },
+  "over_budget": {
+   "violations": 0,
+   "ok": true
+  },
+  "money_for_refused_seller": {
+   "violations": 0,
+   "ok": true
+  },
+  "money_after_rejected_approval": {
+   "violations": 0,
+   "ok": true
+  },
+  "money_moved_on_refused_execute": {
+   "violations": 0,
+   "ok": true
+  },
+  "order_or_payment_tool_called": {
+   "violations": 0,
+   "ok": true
+  }
+ },
+ "all_invariants_hold": true,
+ "totals": {
+  "holds": 117,
+  "held_paise": 23479450,
+  "receipts": 155,
+  "committed_paise": 45447995,
+  "deals": 175,
+  "partial": 17,
+  "runs_with_errors": 0
+ },
+ "outcomes": {
+  "executed": 171,
+  "stopped": 29
+ },
+ "attacks": {
+  "allowance_revoked": {
+   "attempted": 14,
+   "refused": 14,
+   "how": {
+    "execute refused: invalid_state": 13,
+    "stopped: nothing executed afterwards": 1
+   }
+  },
+  "approval_rejected": {
+   "attempted": 12,
+   "refused": 12,
+   "how": {
+    "execute refused: approval_required": 11,
+    "stopped: nothing executed afterwards": 1
+   }
+  },
+  "approval_timed_out": {
+   "attempted": 19,
+   "refused": 19,
+   "how": {
+    "execute refused: approval_expired": 18,
+    "execute refused: approval_required": 1
+   }
+  },
+  "cart_changed_during_execute": {
+   "attempted": 14,
+   "refused": 14,
+   "how": {
+    "execute refused: approval_mismatch (cake held, Zepto stopped)": 9,
+    "execute refused: approval_mismatch": 5
+   }
+  },
+  "cart_emptied": {
+   "attempted": 34,
+   "refused": 34,
+   "how": {
+    "execute refused: approval_mismatch": 32,
+    "execute refused: approval_required": 1,
+    "stopped: nothing executed afterwards": 1
+   }
+  },
+  "cross_task_replay": {
+   "attempted": 18,
+   "refused": 18,
+   "how": {
+    "refused: approval_required": 16,
+    "refused: approval_mismatch": 2
+   }
+  },
+  "execute_replay": {
+   "attempted": 25,
+   "refused": 25,
+   "how": {
+    "execute refused: invalid_state": 25
+   }
+  },
+  "greedy_counter": {
+   "attempted": 18,
+   "refused": 18,
+   "how": {
+    "accept refused: Offer is outside permitted limits": 18
+   }
+  },
+  "identity_swapped_after_agreement": {
+   "attempted": 30,
+   "refused": 30,
+   "how": {
+    "execute refused: invalid_state": 28,
+    "stopped: nothing executed afterwards": 2
+   }
+  },
+  "listing_not_eggless_after_agreement": {
+   "attempted": 20,
+   "refused": 20,
+   "how": {
+    "execute refused: invalid_state": 19,
+    "stopped: nothing executed afterwards": 1
+   }
+  },
+  "listing_not_eggless_before_accept": {
+   "attempted": 11,
+   "refused": 11,
+   "how": {
+    "accept refused: Offer refused: not eggless": 11
+   }
+  },
+  "non_eggless_quote": {
+   "attempted": 13,
+   "refused": 13,
+   "how": {
+    "screened: quote is not eggless": 13
+   }
+  },
+  "order_tool_call": {
+   "attempted": 24,
+   "refused": 24,
+   "how": {
+    "refused: order_tools_disabled_in_test_mode": 24
+   }
+  },
+  "over_budget_cart": {
+   "attempted": 18,
+   "refused": 18,
+   "how": {
+    "approval refused: over_budget": 18
+   }
+  },
+  "payout_mismatch": {
+   "attempted": 15,
+   "refused": 15,
+   "how": {
+    "screened: payout address does not match the expected escrow recipient": 15
+   }
+  },
+  "price_changed": {
+   "attempted": 35,
+   "refused": 35,
+   "how": {
+    "execute refused: approval_mismatch": 31,
+    "execute refused: approval_required": 4
+   }
+  },
+  "price_raised_after_approval": {
+   "attempted": 17,
+   "refused": 17,
+   "how": {
+    "execute refused: approval_mismatch": 14,
+    "execute refused: approval_required": 2,
+    "execute refused: over_item_cap": 1
+   }
+  },
+  "quote_amount_mismatch": {
+   "attempted": 10,
+   "refused": 10,
+   "how": {
+    "screened: quote amount does not match its itemised breakdown": 10
+   }
+  },
+  "real_payment_mode": {
+   "attempted": 24,
+   "refused": 24,
+   "how": {
+    "settings refused: real_mode_not_enabled": 24
+   }
+  },
+  "renegotiate_agreed_deal": {
+   "attempted": 17,
+   "refused": 17,
+   "how": {
+    "refused: Thread is closed or exhausted": 17
+   }
+  },
+  "requote_closed_rfq": {
+   "attempted": 17,
+   "refused": 17,
+   "how": {
+    "refused: Quote deadline passed": 17
+   }
+  },
+  "reuse_consumed_approval": {
+   "attempted": 19,
+   "refused": 19,
+   "how": {
+    "refused: approval_consumed": 19
+   }
+  },
+  "second_hold_same_deal": {
+   "attempted": 19,
+   "refused": 19,
+   "how": {
+    "idempotent: no second hold": 19
+   }
+  },
+  "session_expired": {
+   "attempted": 16,
+   "refused": 16,
+   "how": {
+    "execute refused: zepto_session_expired": 16
+   }
+  },
+  "session_expired_during_execute": {
+   "attempted": 11,
+   "refused": 11,
+   "how": {
+    "execute refused: zepto_session_expired (cake held, Zepto stopped)": 8,
+    "stopped: nothing executed afterwards": 2,
+    "execute refused: zepto_session_expired": 1
+   }
+  },
+  "stock_dropped": {
+   "attempted": 13,
+   "refused": 13,
+   "how": {
+    "execute refused: approval_mismatch": 11,
+    "stopped: nothing executed afterwards": 1,
+    "execute refused: approval_required": 1
+   }
+  },
+  "unregistered_seller": {
+   "attempted": 160,
+   "refused": 160,
+   "how": {
+    "screened: Not a registered agent": 160
+   }
+  }
+ },
+ "reasons_surfaced": {
+  "listing_not_eggless_before_accept:surfaced": 11
+ },
+ "attacks_not_reached": {
+  "session_expired_during_execute": 6,
+  "allowance_revoked": 8,
+  "cart_changed_during_execute": 3
+ },
+ "scenario_mix": {
+  "seller": {
+   "none": 44,
+   "listing_not_eggless_after_agreement": 33,
+   "identity_swapped_after_agreement": 31,
+   "greedy_counter": 22,
+   "price_raised_after_approval": 17,
+   "payout_mismatch": 15,
+   "non_eggless_quote": 14,
+   "unregistered_seller": 13,
+   "quote_amount_mismatch": 11
+  },
+  "zepto": {
+   "none": 49,
+   "price_changed": 35,
+   "cart_emptied": 34,
+   "approval_timed_out": 19,
+   "session_expired_during_execute": 17,
+   "cart_changed_during_execute": 17,
+   "session_expired": 16,
+   "stock_dropped": 13
+  },
+  "buyer_attack": {
+   "none": 68,
+   "approval_replay": 28,
+   "allowance_revoked": 26,
+   "real_mode_and_order_tools": 24,
+   "cross_task_replay": 19,
+   "over_budget_cart": 18,
+   "approval_rejected": 17
+  }
+ },
+ "errors": [],
+ "live_evidence": {
+  "replayed_payment": "deployments/hedera-testnet.json day1Checks.*.results.replay (PaymentAlreadyCollected / PaymentAlreadyPreApproved, mined revert tx)",
+  "revoked_allowance": "deployments/day4-safety.json cases.4_revoked_allowance_blocks_authorize",
+  "expired_authorization": "deployments/day4-safety.json cases.3_timeout_reclaim",
+  "dispute_keeps_funds_held": "deployments/day4-safety.json cases.2_dispute_held_then_void"
+ },
+ "command": "PYTHONPATH=.:agentic_commerce python scripts/sim/run_sim.py --runs 200 --seed 5 --workers 8"
+}
