@@ -36,9 +36,7 @@ services:
       - key: X402_FACILITATOR_URL  # gitleaks:allow (variable name, no value)
         value: https://api.testnet.blocky402.com
       # Secrets: Render prompts for these on first deploy; copy them from Scout's .env and
-      # never commit the values. SCOUT_SITE_PASSWORD gates the whole site (HTTP Basic auth).
-      - key: SCOUT_SITE_PASSWORD
-        sync: false
+      # never commit the values.
       - key: DATABASE_URL
         sync: false
       - key: HEDERA_OPERATOR_ID

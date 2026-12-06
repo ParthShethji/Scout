@@ -125,34 +125,6 @@ def serve_frontend(app) -> None:
     app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 
 
-def require_site_password(app, password: str) -> None:
-    """HTTP Basic auth on every route except the health probe (any username, this password).
-
-    The task and approval routes have no per-user auth, so a public host with live keys
-    must not be open to anyone holding the URL.
-    """
-    import base64
-    import hmac
-
-    from starlette.responses import PlainTextResponse
-
-    @app.middleware('http')
-    async def gate(request, call_next):
-        if request.url.path == '/api/health':
-            return await call_next(request)
-        header = request.headers.get('authorization', '')
-        supplied = ''
-        if header.startswith('Basic '):
-            try:
-                supplied = base64.b64decode(header[6:]).decode().partition(':')[2]
-            except Exception:
-                supplied = ''
-        if hmac.compare_digest(supplied.encode(), password.encode()):
-            return await call_next(request)
-        return PlainTextResponse('Password required', status_code=401,
-                                 headers={'WWW-Authenticate': 'Basic realm="Scout"'})
-
-
 def link_demo_basket(db) -> None:
     owners = json.loads(os.environ.get('BASKET_TOKEN_OWNERS') or '{}')
     if len(set(owners.values())) == 1:
@@ -189,10 +161,6 @@ def main() -> None:
             zepto = 'real Zepto (test mode)' if mount_zepto_basket(app, db) else 'real Zepto NOT configured'
             if args.link_demo_basket:
                 link_demo_basket(db)
-        if os.environ.get('SCOUT_SITE_PASSWORD'):
-            require_site_password(app, os.environ['SCOUT_SITE_PASSWORD'])
-        elif args.live and args.host != '127.0.0.1':
-            raise SystemExit('--live on a public host needs SCOUT_SITE_PASSWORD (routes have no per-user auth)')
         if args.serve_frontend:
             serve_frontend(app)
         print(f'workspace API on {args.host}:{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
