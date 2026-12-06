@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: scout
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: >-
+      pip install -r requirements.lock &&
+      pip install -e '.[providers]' &&
+      cd frontend && npm ci && npm run build
+    # Mock ledger + in-process Zepto demo store: no Hedera keys on the host, no real orders.
+    # The persistent demo schema keeps tasks across restarts; the application schema is never used.
+    startCommand: >-
+      python scripts/dev/workspace_server.py --host 0.0.0.0 --port $PORT
+      --demo-schema scout_demo_hosted --serve-frontend
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.14
+      - key: PYTHONPATH
+        value: .:agentic_commerce
+      - key: SCOUT_ZEPTO_FAKE
+        value: "1"
+      - key: SCOUT_INR_PER_USDC
+        value: "85"
+      - key: SCOUT_USDC_DEMO_SCALE
+        value: "0.01"
+      - key: BASKET_VALIDATOR
+        value: "off"
+      # Secret: Render prompts for it on first deploy; never commit the value.
+      - key: DATABASE_URL
+        sync: false

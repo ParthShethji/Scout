@@ -114,6 +114,17 @@ def mount_zepto_basket(app, db) -> bool:
     return True
 
 
+def serve_frontend(app) -> None:
+    """Serve frontend/dist at / after every API route, so /api/* keeps precedence."""
+    from pathlib import Path
+
+    from fastapi.staticfiles import StaticFiles
+    dist = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+    if not dist.is_dir():
+        raise SystemExit('frontend/dist is missing: run npm ci && npm run build in frontend/ first')
+    app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
+
+
 def link_demo_basket(db) -> None:
     owners = json.loads(os.environ.get('BASKET_TOKEN_OWNERS') or '{}')
     if len(set(owners.values())) == 1:
@@ -125,6 +136,9 @@ def link_demo_basket(db) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8000)
+    parser.add_argument('--host', default='127.0.0.1', help='bind address (0.0.0.0 on a hosting platform)')
+    parser.add_argument('--serve-frontend', action='store_true',
+                        help='also serve the built frontend (frontend/dist) from this process')
     parser.add_argument('--live', action='store_true', help='Hedera testnet settlement, x402 quotes and HCS mirroring')
     parser.add_argument('--demo-schema', help='persistent schema (scout_demo...) instead of a fresh one per start')
     parser.add_argument('--link-demo-basket', action='store_true',
@@ -147,9 +161,11 @@ def main() -> None:
             zepto = 'real Zepto (test mode)' if mount_zepto_basket(app, db) else 'real Zepto NOT configured'
             if args.link_demo_basket:
                 link_demo_basket(db)
-        print(f'workspace API on :{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
+        if args.serve_frontend:
+            serve_frontend(app)
+        print(f'workspace API on {args.host}:{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
         try:
-            uvicorn.run(app, host='127.0.0.1', port=args.port, log_level='warning')
+            uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
         finally:
             stop.set()
 
