@@ -382,16 +382,19 @@ function WalletStatus({state, busy, onRefresh}: {state: OnboardingState; busy: s
 export function WalletStep(props: StepProps) {
   const saved = stepData(props.state, 'wallet');
   const [account, setAccount] = useState(saved?.hedera_account_id ?? '');
+  const [changing, setChanging] = useState(false);
+  const connected = saved?.status === 'verified' && !changing;
   const {busy, err, run, skip, fields} = useSave(props, 'wallet');
   const id = useId();
   const check = (e: React.FormEvent) => {
     e.preventDefault();
-    run('check', () => onboardingApi.save(props.buyer, 'wallet', {hedera_account_id: account.trim()}));
+    run('check', () => onboardingApi.save(props.buyer, 'wallet', {hedera_account_id: account.trim()}))
+      .then(() => setChanging(false));
   };
   return (
     <StepFrame step="wallet" props={props} err={err}
       footer={<Footer props={props} step="wallet" busy={busy} skip={skip} inline/>}>
-      <form className="ob-inline" onSubmit={check} noValidate>
+      {!connected && <><form className="ob-inline" onSubmit={check} noValidate>
         <Field id={id + 'w'} label="Hedera testnet account ID" hint="Looks like 0.0.12345. You'll find it in your wallet app (e.g. HashPack)." error={fields.hedera_account_id}>
           <input id={id + 'w'} className="ob-input" value={account} onChange={e => setAccount(e.target.value)} placeholder="0.0.12345"
             inputMode="decimal" autoComplete="off" spellCheck={false} {...describe(id + 'w', true, fields.hedera_account_id)}/>
@@ -400,8 +403,9 @@ export function WalletStep(props: StepProps) {
           {busy === 'check' && <LoaderCircle size={16} className="ws-spin" aria-hidden="true"/>}{busy === 'check' ? 'Checking…' : saved ? 'Save & check again' : 'Save & check'}
         </button>
       </form>
-      <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Scout only needs your account ID. It will never ask for your private key or recovery phrase, so never paste them anywhere in Scout.</p>
+      <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Scout only needs your account ID. It will never ask for your private key or recovery phrase, so never paste them anywhere in Scout.</p></>}
       <WalletStatus state={props.state} busy={busy} onRefresh={() => run('refresh', () => onboardingApi.refreshWallet(props.buyer))}/>
+      {connected && <button type="button" className="ws-link ob-wallet__change" onClick={() => setChanging(true)}>Change wallet</button>}
       <details className="ob-explain">
         <summary>What's an allowance?</summary>
         <p>An allowance is a spending limit you set from your own wallet. Scout's payment contract{props.state.links?.payment_collector
