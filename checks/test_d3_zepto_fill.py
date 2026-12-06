@@ -80,8 +80,8 @@ def test_existing_cart_items_are_shown_and_live_prices_win():
     lines = [dict(line_id='c', kind='decorations', source_tier='quick_commerce', quantity=3, items=['candles'],
                   budget_share_paise=13500)]
     original = double.cart_content
-    double.cart_content = lambda: {'cartItems': [dict(r, price=r['price'] + 100 if r['productVariantId'] == 'pv-candles'
-                                                      else r['price']) for r in original()['cartItems']]}
+    double.cart_content = lambda: {'items': [dict(r, price=r['price'] + 100 if r['productVariantId'] == 'pv-candles'
+                                                      else r['price']) for r in original()['items']]}
     summary = fill(party, lines)
     line = summary['lines'][0]
     assert line['picks'][0]['search_price_paise'] == 4500 and line['picks'][0]['unit_price_paise'] == 4600

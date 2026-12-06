@@ -4,9 +4,9 @@ Contract provenance (see zepto_cart_tools.json):
 - Input schemas of all seven cart/order/payment tools are copied verbatim from
   an authenticated live tools/list of zepto-mcp-server 1.0.0 (protocol
   2025-06-18) recorded on 2026-10-15. They are re-checked on every session.
-- None of these tools advertises an outputSchema and no live response has been
-  recorded. CART_OUTPUT below is a modeled shape, UNVERIFIED until a live
-  view_cart response is captured. Anything else fails closed.
+- None of these tools advertises an outputSchema. CART_OUTPUT below matches a
+  live view_cart response captured on 2026-12-06 (items under ``items``).
+  Anything else fails closed.
 
 Each tool is pinned separately: a drifted cart tool disables only that tool,
 never catalog search, and never falls back to guessing arguments.
@@ -28,10 +28,10 @@ ORDER_TOOLS = frozenset({'get_payment_methods', 'create_order', 'create_upi_rese
 if set(CONTRACT) != CART_TOOLS | ORDER_TOOLS:
     raise RuntimeError('zepto_cart_tools.json does not match the reviewed tool set')
 INPUT_SCHEMAS_VERIFIED = 'live tools/list, zepto-mcp-server 1.0.0, recorded 2026-10-15'
-OUTPUT_SHAPES_VERIFIED = False
-# Modeled from update_cart's input item fields and view_cart's description
-# ("Returns all items with productVariantId, storeProductId, and quantity").
-CART_OUTPUT = {'items_key': 'cartItems'}
+OUTPUT_SHAPES_VERIFIED = 'live view_cart response shape, recorded 2026-12-06'
+# view_cart returns {items: [{productVariantId, storeProductId, quantity, name, price (paise), ...}],
+# isEmpty, totalItems}. update_cart's *input* still uses cartItems.
+CART_OUTPUT = {'items_key': 'items'}
 MAX_LINE_QUANTITY = 20
 
 

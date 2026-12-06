@@ -120,7 +120,7 @@ def test_drifted_order_tool_is_disabled_and_empty_or_unpriced_cart_not_approvabl
     approvals.approve('party-1', empty, now=datetime.now(timezone.utc))  # Even a gate-approved empty cart.
     with pytest.raises(ProviderError, match='cart_not_approvable'):
         call(gate, 'create_upi_reserve_pay_order', {'confirmOrder': True}, approvals)
-    double.cart_content = lambda: {'cartItems': [dict(productVariantId='pv', storeProductId='sp', quantity=1)]}
+    double.cart_content = lambda: {'items': [dict(productVariantId='pv', storeProductId='sp', quantity=1)]}
     with pytest.raises(ProviderError, match='cart_not_approvable'):  # Unpriced cart.
         call(gate, 'create_upi_reserve_pay_order', {'confirmOrder': True}, approvals)
     assert not ORDER_TOOLS & set(double.names())

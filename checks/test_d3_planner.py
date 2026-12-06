@@ -53,7 +53,7 @@ def test_demo_template_plan():
                                    'delivery_window': '16:00-18:00', 'city': 'Bengaluru'}
     deco = kinds['decorations']
     assert deco.source_tier == 'quick_commerce' and not deco.optional
-    assert {i.phrase: i.quantity for i in deco.items} == {'balloons': 2, 'banner': 1, 'candles': 1, 'party poppers': 3}
+    assert {i.phrase: i.quantity for i in deco.items} == {'balloons': 2, 'happy birthday banner': 1, 'birthday candles': 1, 'party poppers': 3}
     assert kinds['snacks'].optional and kinds['drinks'].optional
     assert sum(l.budget_share_paise for l in plan.lines) <= plan.budget_paise
     # The demo cake (quote ₹2,400, settles ₹2,050) fits its share and quotes cleanly.
@@ -86,7 +86,7 @@ def test_model_receives_no_amounts_budget_or_name():
     assert 'Riya' not in sent and parser_input(data['request']) == data['request']
     assert plan.planner == 'model' and plan.cake_request()['flavour'] == 'vanilla'
     deco = next(l for l in plan.lines if l.kind == 'decorations')
-    assert [i.phrase for i in deco.items] == ['balloons', 'banner']
+    assert [i.phrase for i in deco.items] == ['balloons', 'happy birthday banner']
     assert not next(l for l in plan.lines if l.kind == 'snacks').optional
     # Deterministic fields never come from the model.
     assert (plan.guests, plan.budget_paise, plan.event_at.hour) == (15, 600000, 19)

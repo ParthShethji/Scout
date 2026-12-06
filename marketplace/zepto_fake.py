@@ -41,6 +41,12 @@ SEARCH = {'balloons': [('pv-balloons-xl', 'sp-balloons-xl'), ('pv-balloons', 'sp
           'candles': [('pv-candles', 'sp-candles')], 'party poppers': [('pv-poppers', 'sp-poppers')],
           'chips party pack': [('pv-chips-mega', 'sp-chips-mega'), ('pv-chips', 'sp-chips')],
           'namkeen': [('pv-namkeen', 'sp-namkeen'), ('pv-mixture', 'sp-mixture')],
+          # Planner phrases (party_planner tunes these for live Zepto); same products as the bare words.
+          'happy birthday banner': [('pv-banner', 'sp-banner'), ('pv-banner-led', 'sp-banner-led')],
+          'happy anniversary banner': [('pv-banner', 'sp-banner'), ('pv-banner-led', 'sp-banner-led')],
+          'party banner': [('pv-banner', 'sp-banner'), ('pv-banner-led', 'sp-banner-led')],
+          'birthday candles': [('pv-candles', 'sp-candles')],
+          'potato chips': [('pv-chips-mega', 'sp-chips-mega'), ('pv-chips', 'sp-chips')],
           'soft drinks 2.25 l': [('pv-cola', 'sp-cola'), ('pv-orange', 'sp-orange')]}
 
 
@@ -64,7 +70,7 @@ class ZeptoDouble:
         return tools
 
     def cart_content(self):
-        return {'cartItems': [dict(productVariantId=pv, storeProductId=sp, quantity=q, name=self.catalog[(pv, sp)][0],
+        return {'items': [dict(productVariantId=pv, storeProductId=sp, quantity=q, name=self.catalog[(pv, sp)][0],
                                    price=self.catalog[(pv, sp)][1]) for (pv, sp), q in sorted(self.cart.items())]}
 
     def search_content(self, query):

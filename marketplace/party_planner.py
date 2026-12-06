@@ -247,9 +247,14 @@ def build_plan(buyer_id: str, text: str, profile: dict, now: datetime, honoree: 
                       constraints={'flavour': flavour, 'guests': guests, 'eggless': eggless, 'message': message,
                                    'delivery_date': slot_date.isoformat(), 'delivery_window': window, 'city': city},
                       hard_rules=food_rules, budget_share_paise=cake_share)]
+    # Search phrases tuned against live Zepto results (bare 'candles'/'banner' return home decor and tape).
+    banner = 'party banner' if draft.occasion == 'party' else f'happy {draft.occasion} banner'
+    search = {'banner': banner, 'candles': 'birthday candles'}
     decorations = [d for d in draft.decorations if candles or d != 'candles']
+    qty.update({search[d]: qty[d] for d in decorations if d in search})
+    decorations = [search.get(d, d) for d in decorations]
     extras = [('decorations', decorations, False),
-              ('snacks', ['chips party pack', 'namkeen'], not draft.snacks),
+              ('snacks', ['potato chips', 'namkeen'], not draft.snacks),
               ('drinks', ['soft drinks 2.25 l'], not draft.drinks)]
     for kind, phrases, optional in extras:
         if not phrases:

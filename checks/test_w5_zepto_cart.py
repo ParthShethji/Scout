@@ -70,7 +70,7 @@ def test_missing_tool_is_disabled_and_unexpected_output_fails_closed():
     conn, double, cart = cart_setup()
     tools = [t for t in double.tools() if t['name'] != 'view_cart']
     assert 'view_cart' not in enabled_tools(tools) and 'update_cart' in enabled_tools(tools)
-    double.cart_content = lambda: {'items': []}  # Shape other than the modeled one.
+    double.cart_content = lambda: {'cartItems': []}  # Shape other than the live one.
     with pytest.raises(ProviderError, match='schema_incompatible'):
         asyncio.run(cart.view('alice'))
 

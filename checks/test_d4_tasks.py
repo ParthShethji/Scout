@@ -184,7 +184,7 @@ def test_whole_flow_over_http(env):
     check_task_shape(view)
     quick = view['groups'][1]
     decor = next(l for l in quick['lines'] if l['line_id'].endswith('-decorations'))
-    assert [p['phrase'] for p in decor['picks']] == ['balloons', 'banner', 'candles', 'party poppers']
+    assert [p['phrase'] for p in decor['picks']] == ['balloons', 'happy birthday banner', 'birthday candles', 'party poppers']
     assert decor['misses'] == [] and decor['within_budget'] and decor['planned_paise'] == 2 * 9900 + 19900 + 4500 + 3 * 24900
     assert all(l['searched'] for l in quick['lines'])
     cart = quick['cart']
