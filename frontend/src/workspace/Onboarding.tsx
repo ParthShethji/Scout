@@ -43,7 +43,7 @@ function Stepper({state, current}: {state: OnboardingState; current: StepId | 's
                 <span className="ob-step__text">
                   <span className="ob-step__name">{STEP_META[id].short}</span>
                   <span className="ob-step__status">
-                    {status === 'complete' ? 'Saved' : status === 'skipped' ? 'Skipped' : 'To do'}
+                    {status === 'complete' ? (id === 'wallet' && stepData(state, 'wallet')?.status === 'verified' ? 'Connected' : 'Saved') : status === 'skipped' ? 'Skipped' : 'To do'}
                     {(id === 'wallet' || id === 'guardrails') && status !== 'complete' && ' · needed to pay'}
                   </span>
                 </span>

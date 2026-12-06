@@ -1,7 +1,7 @@
 // The six onboarding step cards (build plan section 1-0). Each saves through onboardingApi and shows the
 // backend's own validation messages next to the field they belong to.
 import {useId, useState} from 'react';
-import {Check, CircleAlert, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldCheck} from 'lucide-react';
+import {Check, CircleAlert, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldCheck, Wallet} from 'lucide-react';
 import {inr} from './api';
 import {OnboardingError, onboardingApi, rupees, splitList, usdcAmount} from './onboardingApi';
 import {stepData, stepStatus, type OnboardingState, type PriceSensitivity, type StepId} from './onboardingTypes';
@@ -217,8 +217,8 @@ export function TasteStep(props: StepProps) {
     <form onSubmit={submit} noValidate>
       <StepFrame step="taste" props={props} err={err} footer={<Footer props={props} step="taste" busy={busy} skip={skip}/>}>
         <fieldset className="ob-fieldset">
-          <legend className="ob-label">Favourite cake flavours</legend>
-          <span className="ob-hint">The first one you pick is Scout's default when a request doesn't say.</span>
+          <legend className="ob-label">Favourite flavours</legend>
+          <span className="ob-hint">Scout uses these to personalise cakes, snacks and treats. The first one is your default when a request doesn't say.</span>
           <div className="ob-toggles">
             {FLAVOURS.map(f => {
               const n = flavours.indexOf(f);
@@ -339,7 +339,8 @@ function WalletStatus({state, busy, onRefresh}: {state: OnboardingState; busy: s
   const w = stepData(state, 'wallet');
   if (!w) return null;
   const tone = w.status === 'verified' ? 'ok' : w.status === 'not_found' ? 'refused' : 'held';
-  const title = {verified: 'Found on Hedera testnet', not_found: 'Account not found', unverified: "Couldn't check right now"}[w.status];
+  const title = {verified: 'Agent wallet connected', not_found: 'Account not found', unverified: "Couldn't check right now"}[w.status];
+  const short = (a: string) => a.slice(0, 6) + '…' + a.slice(-4);
   const missing = state.missing_for_payment.filter(m => m.startsWith('wallet'));
   return (
     <div className={'ob-observed ob-observed--' + tone} aria-live="polite">
@@ -349,8 +350,18 @@ function WalletStatus({state, busy, onRefresh}: {state: OnboardingState; busy: s
           <RefreshCw size={14} aria-hidden="true" className={busy === 'refresh' ? 'ws-spin' : undefined}/>Refresh
         </button>
       </div>
+      {w.status === 'verified' && (
+        <div className="ob-wallet">
+          <span className="ob-wallet__icon" aria-hidden="true"><Wallet size={18}/></span>
+          <div className="ob-wallet__id">
+            <span className="ob-wallet__addr" title={w.evm_address ?? undefined}>{w.evm_address ? short(w.evm_address) : w.hedera_account_id}</span>
+            <span className="ob-wallet__sub">{w.hedera_account_id} · Hedera testnet</span>
+          </div>
+          <span className="ob-wallet__pill"><span className="ob-wallet__dot" aria-hidden="true"/>Connected</span>
+        </div>
+      )}
       <dl className="ob-facts">
-        <div><dt>Account</dt><dd>{w.hedera_account_id}</dd></div>
+        {w.status !== 'verified' && <div><dt>Account</dt><dd>{w.hedera_account_id}</dd></div>}
         {w.status === 'verified' && <>
           <div><dt>Accepts USDC</dt><dd>{w.usdc_associated ? 'Yes' : 'Not yet'}</dd></div>
           <div><dt>USDC balance</dt><dd>{usdcAmount(w.usdc_balance_units)}</dd></div>

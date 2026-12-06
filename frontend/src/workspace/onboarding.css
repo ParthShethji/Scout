@@ -174,3 +174,11 @@
 .ob-newtask-hint{flex-basis:100%;display:flex;justify-content:center}
 .ob-headchip{margin-top:-4px}
 .ob-railnote{display:flex;align-items:center;gap:6px}
+
+.ob-wallet{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--radius-md);background:var(--surface);border:1px solid #B9CCA6}
+.ob-wallet__icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#E3EEDA;color:var(--primary-ink);flex:none}
+.ob-wallet__id{display:flex;flex-direction:column;min-width:0;flex:1}
+.ob-wallet__addr{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;font-weight:600;color:var(--primary-ink)}
+.ob-wallet__sub{font-size:12px;opacity:.75}
+.ob-wallet__pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#E3EEDA;color:var(--primary-ink);flex:none}
+.ob-wallet__dot{width:7px;height:7px;border-radius:50%;background:#3E8E41;box-shadow:0 0 0 3px rgba(62,142,65,.18)}
