@@ -115,6 +115,23 @@ def model_text(text: str) -> str:
     return parser_input(out)  # final guard: raises if anything numeric slipped through
 
 
+DRINK_COUNTS = {'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6}
+NAMED_DRINKS = ('diet coke', 'coke zero', 'coca cola', 'coke', 'pepsi', 'sprite', 'thums up', 'fanta', '7 up')
+
+
+def extract_named_drinks(text: str) -> list[tuple[str, int]]:
+    """Specific drinks the request names, e.g. 'one diet coke can' -> [('diet coke can', 1)]."""
+    low, found = text.lower(), []
+    names = '|'.join(re.escape(n) for n in NAMED_DRINKS)
+    for m in re.finditer(rf'(?:\b(\d{{1,2}}|an?|one|two|three|four|five|six)\s+)?\b({names})\b(?:\s+(cans?|canes?|bottles?))?', low):
+        count = int(m[1]) if m[1] and m[1].isdigit() else DRINK_COUNTS.get(m[1] or '', 1)
+        pack = 'bottle' if m[3] and m[3].startswith('bottle') else 'can'
+        phrase = f'{m[2]} {pack}'
+        if phrase not in [f for f, _ in found] and 1 <= count <= 20:
+            found.append((phrase, count))
+    return found
+
+
 def extract_guests(text: str) -> Optional[int]:
     m = re.search(r'(\d{1,3})\s*(?:people|guests|persons|pax|kids|friends|adults|children)\b', text, re.I)
     return int(m.group(1)) if m else None
@@ -167,11 +184,12 @@ def _name(value: Optional[str]) -> Optional[str]:
 def template_draft(text: str, profile: dict) -> PartyDraft:
     """Deterministic party template (keywords only); covers the demo request exactly."""
     low = text.lower()
-    occasion = 'birthday' if 'birthday' in low else 'anniversary' if 'anniversary' in low else 'party'
+    occasion = ('birthday' if re.search(r'\b(?:birthday|b-?day)\b', low)
+                else 'anniversary' if 'anniversary' in low else 'party')
     flavour = next((f for f in sorted(CRUMBS_MENU.flavours, key=len, reverse=True) if f in low), None)
     named = [d for d in DECORATIONS if d.rstrip('s') in low]
     decorations = named or (list(DECORATIONS) if re.search(r'decor', low) else [])
-    honoree = re.search(r"\b([A-Z][a-z]+)'s\s+(?:birthday|anniversary|party)", text)
+    honoree = re.search(r"\b([A-Z][a-z]+)'s\s+(?:birthday|b-?day|anniversary|party)", text)
     return PartyDraft(occasion=occasion, honoree=honoree[1] if honoree else None, cake_flavour=flavour,
                       cake_eggless=bool(re.search(r'eggless|egg-free|without eggs?|no eggs?', low)),
                       decorations=decorations, snacks=bool(re.search(r'\b(?:snacks?|chips|namkeen)\b', low)),
@@ -252,15 +270,18 @@ def build_plan(buyer_id: str, text: str, profile: dict, now: datetime, honoree: 
     search = {'banner': banner, 'candles': 'birthday candles'}
     decorations = [d for d in draft.decorations if candles or d != 'candles']
     qty.update({search[d]: qty[d] for d in decorations if d in search})
+    named_drinks = extract_named_drinks(text)  # exact items the request names (e.g. 'one diet coke can')
+    qty.update(dict(named_drinks))
     decorations = [search.get(d, d) for d in decorations]
     extras = [('decorations', decorations, False),
               ('snacks', ['potato chips', 'namkeen'], not draft.snacks),
-              ('drinks', ['soft drinks 2.25 l'], not draft.drinks)]
+              ('drinks', [p for p, _ in named_drinks] or ['soft drinks 2.25 l'], not (draft.drinks or named_drinks))]
     for kind, phrases, optional in extras:
         if not phrases:
             continue
         items = [Item(phrase=p, quantity=qty.get(p, math.ceil(guests / (6 if kind == 'drinks' else 5))),
-                      unit='bottle' if kind == 'drinks' else 'pack') for p in phrases]
+                      unit=('can' if p.endswith(' can') else 'bottle') if kind == 'drinks' else 'pack')
+                 for p in phrases]
         lines.append(PlanLine(line_id=f'{party_id}-{kind}', kind=kind, source_tier='quick_commerce',
                               quantity=sum(i.quantity for i in items), items=items, optional=optional,
                               provider='zepto', budget_share_paise=rest * REST_SHARES[kind] // 100 // 100 * 100,

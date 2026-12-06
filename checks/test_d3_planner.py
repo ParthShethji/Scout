@@ -158,3 +158,25 @@ def test_model_client_only_when_configured(monkeypatch):
     assert configured_client() is None
     monkeypatch.setenv('OLLAMA_MODEL', 'fake-model')
     assert configured_client().model == 'fake-model'
+
+
+def test_bday_and_named_drink_from_demo_line():
+    text = ('girlfriends bday party, 5 people on Tuesday at 7pm in Bangalore. Budget 6000. '
+            'Chocolate eggless cake, and some decorations and snacks. and one diet coke can')
+    plan = build_plan('b', text, profile(), NOW)
+    assert plan.occasion == 'birthday' and plan.guests == 5
+    cake = next(l for l in plan.lines if l.kind == 'cake')
+    assert cake.constraints['message'] == 'Happy Birthday'
+    drinks = next(l for l in plan.lines if l.kind == 'drinks')
+    assert not drinks.optional
+    assert [(i.phrase, i.quantity, i.unit) for i in drinks.items] == [('diet coke can', 1, 'can')]
+
+
+def test_named_drink_counts_and_default_drinks():
+    from marketplace.party_planner import extract_named_drinks
+    assert extract_named_drinks('two pepsi bottles and 3 diet coke cans') == [('pepsi bottle', 2), ('diet coke can', 3)]
+    assert extract_named_drinks('chocolate cake and snacks') == []
+    plan = build_plan('b', "Riya's birthday party for 15 people on Saturday at 7pm. Budget 6000. Cake and drinks.",
+                      profile(), NOW)
+    drinks = next(l for l in plan.lines if l.kind == 'drinks')
+    assert [i.phrase for i in drinks.items] == ['soft drinks 2.25 l']
