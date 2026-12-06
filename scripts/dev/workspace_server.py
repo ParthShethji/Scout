@@ -14,18 +14,28 @@ Default: mock ledger, quotes asked directly, no HCS. ``--live`` (Hedera testnet,
   * live ERC-8004 identity checks and seller feedback after release;
   * a background worker mirrors public audit events to the HCS topic so the timeline gets HCS links.
 Zepto stays the in-process demo store unless SCOUT_ZEPTO_FAKE is unset; real orders are never placed here.
+
+``--demo-schema scout_demo`` keeps state between restarts in that schema (created once, never dropped; the
+application schema ``marketplace`` is refused). Use it for the real Zepto cart: with SCOUT_ZEPTO_FAKE unset and
+the settings from scripts/dev/zepto_demo_setup.py, the server also serves the Zepto sign-in and address routes
+(/api/basket/...); with --link-demo-basket the demo buyer is linked to that basket owner, so tasks fill your
+real Zepto cart.
+Zepto stays in test mode: order and payment tools are unreachable.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
+import re
 import threading
 from datetime import datetime, timezone
 
 import uvicorn
 
 from marketplace.api import create_app
-from marketplace.db import isolated_database
+from marketplace.db import Database, isolated_database
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
 from marketplace.seed import seed
 from marketplace.sellers.seed import seed_cake_shops
@@ -74,14 +84,56 @@ def start_hcs_worker(db, stop: threading.Event, every: float = 5.0) -> threading
     return thread
 
 
+@contextlib.contextmanager
+def demo_database(schema: str):
+    """A persistent scratch schema for demos: created and initialised once, never dropped."""
+    if schema == 'marketplace' or not re.fullmatch(r'scout_demo[a-z0-9_]*', schema):
+        raise SystemExit('--demo-schema must start with scout_demo (the application schema is never used)')
+    import hashlib
+    from psycopg import sql
+    # marketplace.db only accepts marketplace_test_<32 hex>: derive a stable name from the demo label.
+    schema = 'marketplace_test_' + hashlib.md5(schema.encode()).hexdigest()
+    db = Database(schema=schema)
+    with db.connect() as raw:
+        fresh = raw.execute('SELECT 1 FROM information_schema.schemata WHERE schema_name=%s', (schema,)).fetchone() is None
+        if fresh:
+            raw.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+    if fresh:
+        db.initialize()
+    yield db
+
+
+def mount_zepto_basket(app, db) -> bool:
+    """Serve the basket's Zepto sign-in / address routes from this server (real Zepto only)."""
+    if not (os.environ.get('BASKET_CONNECTION_KEY') and os.environ.get('ZEPTO_REDIRECT_URI')):
+        return False
+    from marketplace.basket_api import create_app as basket_app
+    from marketplace.basket_repository import PostgresBasketRepository
+    basket = basket_app(repository=PostgresBasketRepository(db), run_worker=False)
+    app.router.routes.extend(r for r in basket.router.routes if getattr(r, 'path', '').startswith('/api/basket'))
+    return True
+
+
+def link_demo_basket(db) -> None:
+    owners = json.loads(os.environ.get('BASKET_TOKEN_OWNERS') or '{}')
+    if len(set(owners.values())) == 1:
+        owner = next(iter(owners.values()))
+        with contextlib.suppress(Exception):
+            OnboardingService(db).link_basket(DEMO_BUYER_ID, owner)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--live', action='store_true', help='Hedera testnet settlement, x402 quotes and HCS mirroring')
+    parser.add_argument('--demo-schema', help='persistent schema (scout_demo...) instead of a fresh one per start')
+    parser.add_argument('--link-demo-basket', action='store_true',
+                        help='explicitly link the demo buyer to the single basket owner in BASKET_TOKEN_OWNERS')
     args = parser.parse_args()
     if args.live:
         os.environ.update(LIVE_ENV)
-    with isolated_database() as db:
+    real_zepto = os.environ.get('SCOUT_ZEPTO_FAKE') != '1'
+    with (demo_database(args.demo_schema) if args.demo_schema else isolated_database()) as db:
         seed(db); seed_cake_shops(db)
         seed_demo_user(OnboardingService(db))
         options = live_task_options(db) if args.live else None
@@ -89,9 +141,15 @@ def main() -> None:
         if args.live:
             start_hcs_worker(db, stop)
         mode = 'LIVE Hedera testnet' if args.live else 'mock ledger'
-        print(f'workspace API on :{args.port} · {mode} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
+        app = create_app(db=db, task_options=options)
+        zepto = 'demo store'
+        if real_zepto:
+            zepto = 'real Zepto (test mode)' if mount_zepto_basket(app, db) else 'real Zepto NOT configured'
+            if args.link_demo_basket:
+                link_demo_basket(db)
+        print(f'workspace API on :{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
         try:
-            uvicorn.run(create_app(db=db, task_options=options), host='127.0.0.1', port=args.port, log_level='warning')
+            uvicorn.run(app, host='127.0.0.1', port=args.port, log_level='warning')
         finally:
             stop.set()
 
