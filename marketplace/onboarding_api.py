@@ -1,13 +1,14 @@
 """Onboarding routes (build plan section 1-0), mounted by marketplace.api.create_app."""
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
 from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
-from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
+from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, PaymentNotConfigured, seed_demo_user
 
 
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
@@ -27,6 +28,8 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     def call(fn, *args):
         try:
             return fn(*args)
+        except PaymentNotConfigured as exc:
+            raise HTTPException(503, str(exc)) from None
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from None
         except ValidationError as exc:
@@ -74,6 +77,31 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
         if not isinstance(providers, list) or not all(isinstance(p, str) for p in providers):
             raise HTTPException(422, [{'loc': ['providers'], 'msg': 'Choose zepto and/or instamart', 'type': 'value_error'}])
         return call(service.use_saved_addresses, buyer_id, providers)
+
+    @router.post('/{buyer_id}/payment/setup', dependencies=[Depends(mine)])
+    def payment_setup(buyer_id: str, user: CurrentUser = Depends(current_user)):
+        # Returns a SetupIntent client_secret for Stripe Elements; card data never touches Scout.
+        out = call(service.payment_setup, buyer_id, user.email)
+        return {**out, 'publishable_key': os.environ.get('STRIPE_PUBLISHABLE_KEY')}
+
+    @router.post('/{buyer_id}/payment/complete', dependencies=[Depends(mine)])
+    def payment_complete(buyer_id: str): return call(service.payment_complete, buyer_id)
+
+    @router.post('/{buyer_id}/taste/suggest', dependencies=[Depends(mine)])
+    def taste_suggest(buyer_id: str, data: dict[str, Any] = Body(...)):
+        # Proposes only; {"chat": [...], "signals": [...]}. Nothing is saved until /taste/confirm.
+        chat, signals = data.get('chat'), data.get('signals') or []
+        if not isinstance(chat, list) or not all(isinstance(m, str) for m in chat) or len(chat) > 50 \
+                or not isinstance(signals, list) or len(signals) > 50:
+            raise HTTPException(422, [{'loc': ['chat'], 'msg': 'Send a list of messages', 'type': 'value_error'}])
+        return call(service.propose_taste, buyer_id, chat, signals)
+
+    @router.post('/{buyer_id}/taste/confirm', dependencies=[Depends(mine)])
+    def taste_confirm(buyer_id: str, data: dict[str, Any] = Body(...)):
+        ids = data.get('ids')
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise HTTPException(422, [{'loc': ['ids'], 'msg': 'Choose suggestions to save', 'type': 'value_error'}])
+        return call(service.confirm_taste, buyer_id, ids)
 
     @router.get('/{buyer_id}/suggestions', dependencies=[Depends(mine)])
     def suggestions(buyer_id: str, task_id: str = Query(..., min_length=1, max_length=100)):

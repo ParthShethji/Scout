@@ -25,6 +25,15 @@ from marketplace.db import dumps, event, loads
 from marketplace.models import ProfileInput, StrictModel
 
 STEPS = ('about_you', 'taste', 'delivery', 'guardrails')
+# ``payment`` is a flow step kept beside STEPS (in onboarding['payment']), written only by the server.
+# The connect-once flow the user sees: about -> taste -> stores -> guardrails -> payment.
+FLOW = ('about', 'taste', 'stores', 'guardrails', 'payment')
+FLOW_STEP = {'about': 'about_you', 'taste': 'taste', 'stores': 'delivery', 'guardrails': 'guardrails',
+             'payment': 'payment'}
+STEP_FLOW = {v: k for k, v in FLOW_STEP.items()}
+UNSKIPPABLE = ('guardrails',)
+STORE_PROVIDERS = ('zepto', 'instamart', 'shopify')
+RECONNECT_STATES = frozenset({'reconnect_required', 'authentication_required'})
 REQUIRED_BEFORE_PAYMENT = ('guardrails',)
 CITY_ALIASES = {'bangalore': 'Bengaluru', 'bengaluru': 'Bengaluru', 'bombay': 'Mumbai',
                 'mumbai': 'Mumbai', 'delhi': 'Delhi', 'new delhi': 'Delhi'}
@@ -119,11 +128,18 @@ class Guardrails(StrictModel):
     approval_mode: Literal['approve_each', 'approve_final', 'trusted_within_limits'] = 'approve_final'
     # Default payment mode only. Real mode still needs a fresh per-run approval (W4 gate).
     payment_mode: Literal['test', 'real'] = 'test'
+    # Spending caps enforced by the approval gate (A3). Integer paise; both set or neither.
+    per_order_cap_paise: Optional[int] = Field(default=None, gt=0, strict=True)
+    monthly_cap_paise: Optional[int] = Field(default=None, gt=0, strict=True)
 
     @model_validator(mode='after')
     def cap_within_budget(self):
         if self.per_item_cap_paise > self.party_budget_paise:
             raise ValueError('Per-item cap cannot exceed the party budget')
+        if (self.per_order_cap_paise is None) != (self.monthly_cap_paise is None):
+            raise ValueError('Set both the per-order and monthly caps, or neither')
+        if self.per_order_cap_paise is not None and self.per_order_cap_paise > self.monthly_cap_paise:
+            raise ValueError('The per-order cap cannot exceed the monthly cap')
         return self
 
 
@@ -131,6 +147,10 @@ class Guardrails(StrictModel):
 # (INPUT_MODELS is what a user may submit for them).
 STEP_MODELS = {'about_you': AboutYou, 'taste': Taste, 'delivery': Delivery, 'guardrails': Guardrails}
 INPUT_MODELS = {'delivery': DeliveryInput}
+
+
+def canonical_step(step):
+    return FLOW_STEP.get(step, step)
 
 
 def _onboarding(profile):
@@ -199,17 +219,44 @@ def guardrails_view(profile) -> dict:
     if data is None:
         raise GuardrailsMissing('Guardrails are not set for this buyer')
     g = Guardrails.model_validate(data)
-    return {'budget_paise': g.party_budget_paise, 'per_item_cap_paise': g.per_item_cap_paise,
-            'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode}
+    out = {'budget_paise': g.party_budget_paise, 'per_item_cap_paise': g.per_item_cap_paise,
+           'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode}
+    if g.per_order_cap_paise is not None:
+        out |= {'per_order_cap_paise': g.per_order_cap_paise, 'monthly_cap_paise': g.monthly_cap_paise}
+    return out
+
+
+def usable_connections(connections: Optional[dict]) -> dict[str, str]:
+    """provider -> connection_id for stores the user has connected and that still work."""
+    from marketplace.onboarding_delivery import CONNECTED
+    return {p: row['connection_id'] for p in STORE_PROVIDERS
+            if isinstance(row := (connections or {}).get(p), dict) and row.get('status') in CONNECTED
+            and row.get('connection_id')}
+
+
+def reconnect_list(connections: Optional[dict]) -> list[str]:
+    """Providers whose token expired. Only these resurface; onboarding is never re-run."""
+    return [p for p in STORE_PROVIDERS if isinstance(row := (connections or {}).get(p), dict)
+            and row.get('status') in RECONNECT_STATES]
 
 
 def state_view(buyer_id, profile, connections: Optional[dict] = None) -> dict:
     from marketplace.onboarding_delivery import delivery_status
     steps = _onboarding(profile)['steps']
     ready, missing = ready_for_payment(profile)
-    return {'buyer_id': buyer_id,
+    stripe = _onboarding(profile).get('payment') or {}
+    status = {**{f: (steps.get(FLOW_STEP[f]) or {}).get('status', 'pending') for f in FLOW if f != 'payment'},
+              'payment': stripe.get('status', 'pending')}
+    open_flow = [f for f in FLOW if status[f] not in ('complete', 'skipped')
+                 or (f in UNSKIPPABLE and status[f] != 'complete')]
+    return {'buyer_id': buyer_id, 'flow': list(FLOW), 'missing': open_flow,
+            'reconnect': reconnect_list(connections),
+            'payment': {'customer': bool(stripe.get('customer')), 'status': status['payment'],
+                        'method_saved': status['payment'] == 'complete', 'skippable': True,
+                        'updated_at': stripe.get('updated_at')},
             'steps': [{'step': s, 'status': (steps.get(s) or {}).get('status', 'pending'),
-                       'required_before_payment': s in REQUIRED_BEFORE_PAYMENT, 'skippable': True,
+                       'required_before_payment': s in REQUIRED_BEFORE_PAYMENT,
+                       'skippable': STEP_FLOW[s] not in UNSKIPPABLE,
                        'data': step_data(profile, s), 'updated_at': (steps.get(s) or {}).get('updated_at')}
                       for s in STEPS],
             'delivery': delivery_status(_onboarding(profile).get('basket_link'), connections,
@@ -228,6 +275,7 @@ def _derived_preferences(taste: dict) -> dict[str, str]:
 
 def apply_step(profile, step, data, now) -> dict:
     """Pure update of a taste_profile dict. ``data=None`` skips the step."""
+    step = canonical_step(step)
     if step not in STEP_MODELS:
         raise LookupError(f'Unknown onboarding step: {step}')
     profile = loads(dumps(profile))
@@ -353,17 +401,34 @@ class SuggestionAnswer(StrictModel):
     save: bool
 
 
+class PaymentNotConfigured(RuntimeError):
+    pass
+
+
+TASTE_LISTS = {'likes_flavour': 'favourite_flavours', 'likes_brand': 'preferred_brands', 'avoids_brand': 'avoid_items'}
+
+
 class OnboardingService:
     """Step 3 is recorded from backend reads, never from client claims.
 
     ``connections`` (basket provider connections by owner) is injectable.
     Connection reads happen outside the database transaction.
+    ``payment_setup`` (PaymentSetup) and ``taste_proposer`` (TasteProposer) are injected contracts;
+    neither ever receives guardrails, and no card data passes through this service.
     """
 
-    def __init__(self, db, clock=lambda: datetime.now(timezone.utc), *, connections=None):
+    def __init__(self, db, clock=lambda: datetime.now(timezone.utc), *, connections=None,
+                 payment_setup=None, taste_proposer=None, llm=None):
         from marketplace.onboarding_delivery import PostgresConnectionReader
         self.db, self.clock = db, clock
         self.connections = connections or PostgresConnectionReader(db)
+        self.payment_setup_impl, self.taste_proposer, self.llm = payment_setup, taste_proposer, llm
+
+    def connections_for(self, user_id) -> dict[str, str]:
+        """provider -> connection_id for the user's working store connections. The only place
+        providers look up a user's connection; expired ones are omitted (see ``state``['reconnect'])."""
+        link = _onboarding(self._read(user_id)).get('basket_link')
+        return usable_connections(self.connections(link['owner_id'])) if link else {}
 
     def _load(self, c, buyer_id, lock=True):
         row = c.one('SELECT taste_profile FROM buyer_agents WHERE buyer_id=?' + (' FOR UPDATE' if lock else ''),
@@ -422,6 +487,9 @@ class OnboardingService:
         return validated_refs(clean.model_dump(), self.connections(link['owner_id'])), link['owner_id']
 
     def save_step(self, buyer_id, step, data: dict) -> dict:
+        step = canonical_step(step)
+        if step == 'payment':
+            raise ValueError('This step is completed by Scout after the payment method is confirmed')
         if step not in STEP_MODELS:
             raise LookupError(f'Unknown onboarding step: {step}')
         owner = None
@@ -429,8 +497,93 @@ class OnboardingService:
             data, owner = self._verified_record(buyer_id, step, data)
         return self._write(buyer_id, step, data, 'onboarding.step_saved', owner)
 
+    def _write_payment(self, buyer_id, status, kind):
+        now = self.clock()
+        with self.db.tx() as c:
+            profile = self._load(c, buyer_id)
+            pay = profile.setdefault('onboarding', {'version': 1, 'steps': {}}).setdefault('payment', {})
+            if status == 'skipped' and pay.get('status') == 'complete':
+                raise ValueError('Step is already complete; edit it instead of skipping')
+            pay.update(status=status, updated_at=now.isoformat())
+            c.execute('UPDATE buyer_agents SET taste_profile=? WHERE buyer_id=?', (dumps(profile), buyer_id))
+            event(c, buyer_id, kind, {'step': 'payment'}, now)
+        return self._view(buyer_id, profile)
+
     def skip_step(self, buyer_id, step) -> dict:
-        return self._write(buyer_id, step, None, 'onboarding.step_skipped')
+        if canonical_step(step) == 'payment':
+            return self._write_payment(buyer_id, 'skipped', 'onboarding.step_skipped')
+        return self._write(buyer_id, canonical_step(step), None, 'onboarding.step_skipped')
+
+    def payment_setup(self, buyer_id, email: str) -> dict:
+        """Gets or creates the Stripe customer (stored once) and returns a SetupIntent client secret
+        for the frontend's Stripe Elements. Card details never reach this server."""
+        if self.payment_setup_impl is None:
+            raise PaymentNotConfigured('Payments are not configured')
+        with self.db.tx() as c:
+            row = c.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+        if row is None:
+            raise LookupError('Buyer not found')
+        customer = row['stripe_customer_id'] or self.payment_setup_impl.ensure_customer(buyer_id, email)
+        with self.db.tx() as c:
+            c.execute('UPDATE buyer_agents SET stripe_customer_id=? WHERE buyer_id=? AND stripe_customer_id IS NULL',
+                      (customer, buyer_id))
+            profile = self._load(c, buyer_id)
+            profile.setdefault('onboarding', {'version': 1, 'steps': {}}).setdefault('payment', {})['customer'] = True
+            c.execute('UPDATE buyer_agents SET taste_profile=? WHERE buyer_id=?', (dumps(profile), buyer_id))
+            stored = c.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+        return {'client_secret': self.payment_setup_impl.create_setup_intent(stored['stripe_customer_id'])}
+
+    def payment_complete(self, buyer_id) -> dict:
+        """The client confirmed the SetupIntent: record the step (idempotent). Needs a customer first."""
+        with self.db.tx() as c:
+            row = c.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+        if row is None:
+            raise LookupError('Buyer not found')
+        if not row['stripe_customer_id']:
+            raise ValueError('Start the payment setup first')
+        return self._write_payment(buyer_id, 'complete', 'onboarding.step_saved')
+
+    def propose_taste(self, buyer_id, chat: list[str], signals: Optional[list[dict]] = None) -> dict:
+        """Asks the injected proposer for taste suggestions. Nothing is saved until confirm_taste."""
+        if self.taste_proposer is None:
+            return {'suggestions': []}
+        self._read(buyer_id)
+        found = self.taste_proposer(chat=list(chat), signals=list(signals or []), llm=self.llm)
+        proposed = [{'id': f'{i}:{s.kind}:{s.value.lower()}', **s.model_dump()} for i, s in enumerate(found)]
+        with self.db.tx() as c:
+            profile = self._load(c, buyer_id)
+            profile.setdefault('onboarding', {'version': 1, 'steps': {}})['pending_taste'] = proposed
+            c.execute('UPDATE buyer_agents SET taste_profile=? WHERE buyer_id=?', (dumps(profile), buyer_id))
+        return {'suggestions': proposed}
+
+    def confirm_taste(self, buyer_id, ids: list[str]) -> dict:
+        """Saves only the suggestions the user confirmed, from the proposal stored for this buyer."""
+        now = self.clock()
+        with self.db.tx() as c:
+            profile = self._load(c, buyer_id)
+            onboarding = profile.setdefault('onboarding', {'version': 1, 'steps': {}})
+            pending = {p['id']: p for p in onboarding.get('pending_taste') or []}
+            if not ids or any(i not in pending for i in ids):
+                raise ValueError('Those suggestions are no longer available; ask for new ones')
+            taste = dict(step_data(profile, 'taste') or Taste().model_dump())
+            for i in dict.fromkeys(ids):
+                p = pending[i]
+                if p['kind'] in TASTE_LISTS:
+                    key = TASTE_LISTS[p['kind']]
+                    value = ' '.join(p['value'].split()).lower()
+                    taste[key] = [value] + [v for v in taste[key] if v != value] if p['kind'] == 'likes_flavour' \
+                        else [*taste[key], value]
+                elif p['kind'] == 'price_sensitivity' and p['value'].lower() in SENSITIVITY_WEIGHTS:
+                    taste['price_sensitivity'] = p['value'].lower()
+                elif p['kind'] == 'dietary' and p['value'].lower() in DIETARY_RULES:
+                    onboarding.setdefault('confirmed_suggestions', []).append(
+                        {'attribute': 'dietary', 'value': p['value'].lower(), 'evidence': [], 'confirmed_at': now.isoformat()})
+            profile = apply_step(profile, 'taste', taste, now)
+            profile['onboarding'].pop('pending_taste', None)
+            c.execute('UPDATE buyer_agents SET name=?, taste_profile=? WHERE buyer_id=?',
+                      (profile['name'], dumps(profile), buyer_id))
+            event(c, buyer_id, 'onboarding.suggestions_confirmed', {'count': len(ids)}, now)
+        return self._view(buyer_id, profile)
 
     def link_basket(self, buyer_id, owner: str) -> dict:
         """Explicit opt-in link to an authenticated basket owner. Never inferred."""
