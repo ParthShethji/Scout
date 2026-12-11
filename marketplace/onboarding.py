@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal, Optional
@@ -104,7 +105,9 @@ class Taste(StrictModel):
 
 def clean_taste_text(text, limit=40) -> str:
     """Lower-cased, letters/digits/space/&'- only (Unicode letters kept), whitespace collapsed, length-bounded."""
-    kept = ''.join(ch for ch in str(text or '').lower() if ch.isalpha() or ch.isdigit() or ch in " &'-")
+    kept = ''.join(' ' if ch.isspace() else ch for ch in str(text or '').lower()
+                   if ch.isspace() or ch.isalpha() or ch.isdigit() or ch in "&'-"
+                   or unicodedata.category(ch) in ('Mn', 'Mc'))  # combining marks keep Indic scripts intact
     return ' '.join(kept.split())[:limit].strip()
 
 

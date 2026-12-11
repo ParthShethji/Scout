@@ -222,3 +222,14 @@ def test_onboarding_values_are_cleaned_and_unicode_kept(world):
     with svc.db.tx() as c:
         vals = {e.value for e in load_taste(c, buyer).entries}
     assert 'nestlé' in vals and 'chocscript' in vals
+
+
+def test_hindi_text_preserved():
+    from marketplace.onboarding import clean_taste_text as clean
+    assert clean('हिंदी') == 'हिंदी'
+    assert clean('a​b') == 'ab' and clean('a\x00b') == 'ab'
+
+
+def test_newline_becomes_space():
+    from marketplace.onboarding import clean_taste_text as clean
+    assert clean('a\nb\tc') == 'a b c'
