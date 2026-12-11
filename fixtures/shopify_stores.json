@@ -1,0 +1,101 @@
+[
+  {
+    "domain": "www.bombayshavingcompany.com",
+    "mcp_url": "https://bombay-shaving.myshopify.com/api/ucp/mcp",
+    "capabilities": [
+      "dev.shopify.catalog",
+      "dev.shopify.shopping.declared_fields",
+      "dev.ucp.common.ask",
+      "dev.ucp.common.identity_linking",
+      "dev.ucp.shopping.buyer_consent",
+      "dev.ucp.shopping.cart",
+      "dev.ucp.shopping.catalog.lookup",
+      "dev.ucp.shopping.catalog.search",
+      "dev.ucp.shopping.checkout",
+      "dev.ucp.shopping.discount",
+      "dev.ucp.shopping.fulfillment",
+      "dev.ucp.shopping.order",
+      "dev.ucp.shopping.permalink"
+    ]
+  },
+  {
+    "domain": "mamaearth.in",
+    "mcp_url": "https://mamaearthprod.myshopify.com/api/ucp/mcp",
+    "capabilities": [
+      "dev.shopify.catalog",
+      "dev.shopify.shopping.declared_fields",
+      "dev.ucp.common.ask",
+      "dev.ucp.common.identity_linking",
+      "dev.ucp.common.location.lookup",
+      "dev.ucp.common.location.search",
+      "dev.ucp.shopping.buyer_consent",
+      "dev.ucp.shopping.cart",
+      "dev.ucp.shopping.catalog.lookup",
+      "dev.ucp.shopping.catalog.search",
+      "dev.ucp.shopping.checkout",
+      "dev.ucp.shopping.discount",
+      "dev.ucp.shopping.fulfillment",
+      "dev.ucp.shopping.order",
+      "dev.ucp.shopping.permalink"
+    ]
+  },
+  {
+    "domain": "boat-lifestyle.com",
+    "mcp_url": "https://boatlifestylein.myshopify.com/api/ucp/mcp",
+    "capabilities": [
+      "dev.shopify.catalog",
+      "dev.shopify.shopping.declared_fields",
+      "dev.ucp.common.ask",
+      "dev.ucp.common.identity_linking",
+      "dev.ucp.shopping.buyer_consent",
+      "dev.ucp.shopping.cart",
+      "dev.ucp.shopping.catalog.lookup",
+      "dev.ucp.shopping.catalog.search",
+      "dev.ucp.shopping.checkout",
+      "dev.ucp.shopping.discount",
+      "dev.ucp.shopping.fulfillment",
+      "dev.ucp.shopping.order",
+      "dev.ucp.shopping.permalink"
+    ]
+  },
+  {
+    "domain": "sleepycat.in",
+    "mcp_url": "https://sleepycat-india.myshopify.com/api/ucp/mcp",
+    "capabilities": [
+      "dev.shopify.catalog",
+      "dev.shopify.shopping.declared_fields",
+      "dev.ucp.common.ask",
+      "dev.ucp.common.identity_linking",
+      "dev.ucp.shopping.buyer_consent",
+      "dev.ucp.shopping.cart",
+      "dev.ucp.shopping.catalog.lookup",
+      "dev.ucp.shopping.catalog.search",
+      "dev.ucp.shopping.checkout",
+      "dev.ucp.shopping.discount",
+      "dev.ucp.shopping.fulfillment",
+      "dev.ucp.shopping.order",
+      "dev.ucp.shopping.permalink"
+    ]
+  },
+  {
+    "domain": "www.allbirds.com",
+    "mcp_url": "https://weareallbirds.myshopify.com/api/ucp/mcp",
+    "capabilities": [
+      "dev.shopify.catalog",
+      "dev.shopify.shopping.declared_fields",
+      "dev.ucp.common.ask",
+      "dev.ucp.common.identity_linking",
+      "dev.ucp.common.location.lookup",
+      "dev.ucp.common.location.search",
+      "dev.ucp.shopping.buyer_consent",
+      "dev.ucp.shopping.cart",
+      "dev.ucp.shopping.catalog.lookup",
+      "dev.ucp.shopping.catalog.search",
+      "dev.ucp.shopping.checkout",
+      "dev.ucp.shopping.discount",
+      "dev.ucp.shopping.fulfillment",
+      "dev.ucp.shopping.order",
+      "dev.ucp.shopping.permalink"
+    ]
+  }
+]
