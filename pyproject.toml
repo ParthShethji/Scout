@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "agent-negotiation-marketplace"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115,<1", "pydantic==2.13.5", "pydantic-ai-slim[openai]==2.55.0", "rank-bm25==0.2.2", "numpy>=1.26.4,<3", "uvicorn>=0.30,<1", "psycopg[binary]>=3.2,<4", "python-dotenv>=1,<2", "httpx>=0.27,<1", "neo4j==5.28.2"]
+dependencies = ["fastapi>=0.115,<1", "pydantic==2.13.5", "pydantic-ai-slim[openai]==2.55.0", "rank-bm25==0.2.2", "numpy>=1.26.4,<3", "uvicorn>=0.30,<1", "psycopg[binary]>=3.2,<4", "python-dotenv>=1,<2", "httpx>=0.27,<1", "neo4j==5.28.2", "stripe>=17,<18", "PyJWT>=2.9,<3"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<9", "httpx>=0.27,<1"]
