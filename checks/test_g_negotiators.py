@@ -123,14 +123,19 @@ def test_neither_side_sees_counterparty_private_values():
             assert '195000' not in repr(data) and '210000' not in repr(data)
 
 
-def test_policy_floor_pins_the_full_concession_price():
+def test_policy_floor_pins_literal_values():
+    # Defaults: floor_bps 8125, round 5000 paise, final margin 10000 paise. Hand-computed:
+    #   ask 240000: 240000*.8125 = 195000      -> floor 195000, final counter 205000
+    #   ask 100000: 100000*.8125 =  81250      -> rounds up to 85000, final counter 95000
+    #   ask 333300: 333300*.8125 = 270806.25   -> rounds up to 275000, final counter 285000
+    #   ask 999950: 999950*.8125 = 812459.375  -> rounds up to 815000, final counter 825000
     p = ConcessionPolicy()
-    for ask in (100000, 240000, 333300, 999950):
+    for ask, floor, final in ((240000, 195000, 205000), (100000, 85000, 95000),
+                              (333300, 275000, 285000), (999950, 815000, 825000)):
         hist = thread(*([ask, 1000] * 12 + [ask]))
-        floor = p.floor(hist, offer(ask))
-        r = p.respond(hist, offer(ask), offer(1000))
-        assert r.offer.price == min(ask, floor + p.final_margin_paise)
-        assert floor == p.floor([], offer(ask)) and floor <= ask
+        assert p.floor(hist, offer(ask)) == floor
+        assert p.floor([], offer(ask)) == floor
+        assert p.respond(hist, offer(ask), offer(1000)).offer.price == final
 
 
 def test_clamped_seller_price_uses_rules_text_and_warns():
@@ -138,7 +143,8 @@ def test_clamped_seller_price_uses_rules_text_and_warns():
     s = GrokSellerAgent(FakeLLM(SellerDraft(price=1000, message='fire sale Rs 10')), policy, 'p')
     r = s.respond(thread(240000), offer(240000), offer(150000))
     assert r.offer.price == 195000 and '1,950' in r.text and 'fire sale' not in r.text
-    assert s.negotiator == 'grok' and any('clamp' in w for w in s.warnings)
+    assert s.negotiator == 'grok' and s.warnings == ['model price clamped']
+    assert not any(c.isdigit() for w in s.warnings for c in w)
 
 
 def test_unclamped_seller_keeps_model_text_without_warning():
@@ -151,7 +157,8 @@ def test_clamped_buyer_price_uses_code_text_and_warns():
     b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='Rs 2,300?')), max_rounds=4, max_price=200000)
     p = b.propose(thread(240000), offer(240000))
     assert p.offer.price == 200000 and '2,300' not in p.text and '2,000' in p.text
-    assert any('clamp' in w for w in b.warnings)
+    assert b.warnings == ['model price clamped']
+    assert not any(c.isdigit() for w in b.warnings for c in w)
 
 
 def test_max_round_text_states_the_real_capped_price():

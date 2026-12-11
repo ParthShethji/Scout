@@ -108,7 +108,7 @@ class GrokBuyerNegotiator:
         price = max(1, min(self._cap(price), offer.price))
         self.negotiator, self.warnings = 'grok', []
         if price != draft.price:  # clamped: the model's words may name another price
-            self.warnings = [f'model price clamped from {draft.price} to {price}; used code text']
+            self.warnings = ['model price clamped']
             text = f'Could you do {rupees(price)}?'
         else:
             text = _text(draft.message, f'Could you do {rupees(price)}?')
@@ -146,7 +146,7 @@ class GrokSellerAgent:
         floor = min(self.policy.floor(history, current), current.price)
         price = min(max(draft.price, floor), current.price)
         if price != draft.price:  # clamped: the model's words may name another price
-            self.warnings = [f'model price clamped from {draft.price} to {price}; used rules text']
+            self.warnings = ['model price clamped']
             text = base.text if price == base.offer.price else f'We can do {rupees(price)} for this.'
         if price <= bid.price:  # the buyer already offers at least this much: take it
             if price != draft.price:
