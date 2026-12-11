@@ -7,7 +7,6 @@ normalised and length-bounded, only ever stored as a value, never as a key or pa
 """
 from __future__ import annotations
 
-import re
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -17,19 +16,18 @@ from pydantic import BaseModel, ConfigDict
 from marketplace.auth import CurrentUser, buyer_guard, current_user
 from marketplace.core.contracts import CartItem, PlanLine, TasteSuggestion
 from marketplace.db import dumps, event, loads
-from marketplace.onboarding import DIETARY_RULES, InvalidSuggestion, TasteEntry, TasteProfile
+from marketplace.onboarding import DIETARY_RULES, InvalidSuggestion, TasteEntry, TasteProfile, clean_taste_text
 
 MAX_SIGNAL_COUNT = 20   # per-kind counter cap, so old behaviour cannot dominate forever
 MAX_RECENT = 5          # last N signals kept per key
 MAX_RECORDS = 200       # signal keys kept per buyer; the stalest are evicted
 MAX_CONFIRMED = 200
-LIKE_AT, AVOID_AT = 2.0, -2.0  # net score: accepted +1, swapped -0.5, rejected -2
+LIKE_AT, AVOID_AT = 2.0, -4.0  # net score: accepted +1, swapped -0.5, rejected -2; avoid needs two rejections
 _WEIGHTS = {'accepted': 1.0, 'swapped': -0.5, 'rejected': -2.0}
 
 
-def _clean(text, limit=40) -> str:
-    text = re.sub(r"[^a-z0-9 &'-]", '', ' '.join(str(text or '').lower().split()))
-    return ' '.join(text.split())[:limit].strip()
+_clean = clean_taste_text
+STOPWORDS = frozenset('the a an organic fresh pure premium natural new best original classic pack combo of and'.split())
 
 
 def _cat(category) -> str:
@@ -38,7 +36,11 @@ def _cat(category) -> str:
 
 
 def _brand(item: CartItem) -> str:
-    return _clean((_clean(item.title, 80).split() or [''])[0])
+    """An explicit brand wins; otherwise the first title word that is not a generic stopword."""
+    explicit = _clean(getattr(item, 'brand', None) or (getattr(item, 'attributes', None) or {}).get('brand'))
+    if explicit:
+        return explicit
+    return next((w for w in _clean(item.title, 120).split() if w not in STOPWORDS and len(w) > 1), '')
 
 
 def _entries_from_signals(records: list[dict]) -> list[TasteEntry]:
@@ -47,7 +49,7 @@ def _entries_from_signals(records: list[dict]) -> list[TasteEntry]:
         counts = r.get('counts') or {}
         net = sum(_WEIGHTS[k] * min(int(counts.get(k, 0)), MAX_SIGNAL_COUNT) for k in _WEIGHTS)
         last = (r.get('recent') or [{}])[-1].get('kind')
-        if net <= AVOID_AT or (last == 'rejected' and net <= 0):  # latest word from the user wins
+        if net <= AVOID_AT:
             out.append(TasteEntry(category=r['category'], kind='avoids_brand', value=r['value'],
                                   confidence=min(1.0, 0.5 + 0.1 * max(-net, 0)), source='rejection'))
         elif net >= LIKE_AT and last != 'rejected':
@@ -69,7 +71,10 @@ def build_profile(profile: dict) -> TasteProfile:
         if key not in seen:
             seen.add(key)
             merged.append(e)
-    return TasteProfile(entries=merged[:400], allergens=base.allergens)
+    # Cap each section so learned avoids are never pushed out by earlier entries.
+    cap = 400 // 2
+    kept = merged[:cap] + [e for e in merged[cap:] if e.source == 'rejection'][:cap]
+    return TasteProfile(entries=kept, allergens=base.allergens)
 
 
 def apply_confirmed(profile: TasteProfile, suggestions: list[TasteSuggestion]) -> TasteProfile:

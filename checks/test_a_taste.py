@@ -73,7 +73,7 @@ def test_rejected_brand_stops_being_preferred(db, world):
     with db.tx() as c:
         entries = load_taste(c, buyer).entries
     assert not [e for e in entries if e.kind == 'likes_brand' and e.value == 'acme']
-    assert [e.source for e in entries if e.kind == 'avoids_brand' and e.value == 'acme'] == ['rejection']
+    assert not [e for e in entries if e.kind == 'avoids_brand']  # one rejection is not an avoid
 
 
 def test_signal_needs_confirmation_before_saved(world):
@@ -188,3 +188,37 @@ def test_taste_routes_owner_only(db):
     got = client.get(f'/api/taste/{me.id}')
     assert got.status_code == 200 and got.json()['entries'] == []
     assert client.get(f'/api/taste/{me.id}/line', params={'category': 'cake'}).status_code == 200
+
+
+def test_single_reject_does_not_avoid(db, world):
+    _, buyer = world
+    signal(db, buyer, 'rejected', 'Fresh Milk 1L')
+    with db.tx() as c:
+        assert not [e for e in load_taste(c, buyer).entries if e.kind == 'avoids_brand']
+
+
+def test_two_rejects_avoid(db, world):
+    _, buyer = world
+    signal(db, buyer, 'rejected', 'Acme Milk'); signal(db, buyer, 'rejected', 'Acme Curd')
+    with db.tx() as c:
+        av = [e for e in load_taste(c, buyer).entries if e.kind == 'avoids_brand']
+    assert [(e.value, e.source) for e in av] == [('acme', 'rejection')]
+
+
+def test_stopword_first_word_skipped(db, world):
+    _, buyer = world
+    signal(db, buyer, 'rejected', 'The Organic Amul Butter'); signal(db, buyer, 'rejected', 'Fresh Amul Milk')
+    signal(db, buyer, 'accepted', 'Pack of'); signal(db, buyer, 'rejected', 'Pack of')
+    with db.tx() as c:
+        raw = loads(c.one('SELECT taste_profile FROM buyer_agents WHERE buyer_id=?', (buyer,))['taste_profile'])
+        av = [e.value for e in load_taste(c, buyer).entries if e.kind == 'avoids_brand']
+    assert {r['value'] for r in raw['taste_signals']} == {'amul'}  # no stopword brands, empty titles skipped
+    assert av == ['amul']
+
+
+def test_onboarding_values_are_cleaned_and_unicode_kept(world):
+    svc, buyer = world
+    svc.save_step(buyer, 'taste', {'preferred_brands': ['Nestlé'], 'favourite_flavours': ['choc<script>']})
+    with svc.db.tx() as c:
+        vals = {e.value for e in load_taste(c, buyer).entries}
+    assert 'nestlé' in vals and 'chocscript' in vals

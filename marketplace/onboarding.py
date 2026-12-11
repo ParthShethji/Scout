@@ -102,6 +102,12 @@ class Taste(StrictModel):
         return _terms(value)
 
 
+def clean_taste_text(text, limit=40) -> str:
+    """Lower-cased, letters/digits/space/&'- only (Unicode letters kept), whitespace collapsed, length-bounded."""
+    kept = ''.join(ch for ch in str(text or '').lower() if ch.isalpha() or ch.isdigit() or ch in " &'-")
+    return ' '.join(kept.split())[:limit].strip()
+
+
 class TasteEntry(StrictModel):
     """One learned preference. ``category`` '*' means every category."""
     category: str = Field(min_length=1, max_length=40)
@@ -125,14 +131,16 @@ class TasteProfile(StrictModel):
         out: list[TasteEntry] = []
 
         def add(category, kind, value):
-            out.append(TasteEntry(category=category, kind=kind, value=str(value)[:40], confidence=1.0, source='onboarding'))
+            if not clean_taste_text(value):
+                return
+            out.append(TasteEntry(category=category, kind=kind, value=clean_taste_text(value), confidence=1.0, source='onboarding'))
         for v in taste.get('favourite_flavours') or []: add('cakes', 'likes_flavour', v)
         for v in taste.get('preferred_brands') or []: add('*', 'likes_brand', v)
         for v in taste.get('avoid_items') or []: add('*', 'avoids_brand', v)
         if taste: add('*', 'price_sensitivity', taste.get('price_sensitivity') or 'balanced')
         hard = hard_constraints(profile)
         for rule in hard['dietary']: add('*', 'dietary', rule)
-        return cls(entries=out, allergens=[str(a)[:40] for a in hard['allergens']][:50])
+        return cls(entries=out, allergens=[a for a in (clean_taste_text(x) for x in hard['allergens']) if a][:50])
 
 
 ADDRESS_REF = r'^[A-Za-z0-9_.:-]{1,200}$'  # opaque provider IDs only; spaces/commas (address text) fail
