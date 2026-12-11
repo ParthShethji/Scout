@@ -293,8 +293,12 @@ class Simulation:
         self.store = FakeZeptoStore()
         self.service = TaskService(db, clock=self.clock, env=dict(ENV), market=self.market, approvals=self.approvals,
                                    planner_client=None, sleep=self._sleep, fake_store=self.store)
+        from marketplace.auth import CurrentUser, current_user
         app = FastAPI()
         app.include_router(tasks_router(db, service=self.service))
+        # The run's buyer is the signed-in user; set per run in run().
+        self.user = CurrentUser(id='', email='sim@scout.test')
+        app.dependency_overrides[current_user] = lambda: self.user
         self.client = TestClient(app)
         self.previous: Optional[dict] = None  # last executed cake approval (cross-task replay)
 
@@ -329,12 +333,14 @@ class Simulation:
 
     # ----- one run ---------------------------------------------------------------------------------
     def run(self, sc: dict) -> dict:
+        from marketplace.auth import CurrentUser
         from marketplace.sellers import SELLERS
         from marketplace.zepto_fake import CATALOG
         out = {'index': sc['index'], 'scenario': {k: v for k, v in sc.items() if k not in ('rng',)},
                'attacks': [], 'steps': [], 'errors': [], 'task_id': None, 'outcome': None}
         self.now[0] = max(self.now[0], START + sc['index'] * RUN_SPACING)
         buyer = sc['buyer']
+        self.user = CurrentUser(id=buyer, email=f'{buyer}@scout.test')
         double = self.store.double(buyer)
         double.cart, double.catalog, double.expired = {}, dict(CATALOG), False
         double.__dict__.pop('tool', None)
