@@ -17,13 +17,17 @@ class _Resource:
         if key and key in cache:
             return cache[key]
         if self._name == 'payment_intents' and (params or {}).get('payment_method') == 'pm_card_chargeDeclined':
-            err = stripe.CardError('Your card was declined.', 'payment_method', 'card_declined')
-            err.decline_code = 'generic_decline'
-            raise err
+            raise stripe.CardError(
+                'Your card was declined.', 'payment_method', 'card_declined',
+                json_body={'error': {'type': 'card_error', 'code': 'card_declined', 'decline_code': 'generic_decline',
+                                     'payment_intent': {'id': 'pi_fake_declined'}}})
+        if self._name == 'payment_intents' and self._fake.conflicts > 0:
+            self._fake.conflicts -= 1
+            raise stripe.IdempotencyError('Keys for idempotent requests can only be used once in flight.')
         self._n += 1
         obj = {'id': f'{_PREFIX.get(self._name, self._name[:3])}_fake{self._n}', **(params or {})}
         if self._name == 'payment_intents':
-            obj['status'] = 'succeeded'
+            obj['status'] = self._fake.intent_status
         if key:
             cache[key] = obj
         return obj
@@ -48,6 +52,7 @@ class FakeStripe:
     def __init__(self):
         self.calls, self.idem = [], {}
         self.payment_methods = {}  # customer_id -> default payment method (default pm_card_visa)
+        self.intent_status, self.conflicts = 'succeeded', 0
         self.v1 = _V1(self)
 
     def calls_for(self, name, op='create'):

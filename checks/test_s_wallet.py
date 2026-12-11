@@ -109,6 +109,92 @@ def test_missing_payment_method_raises(env):
     assert not fake.calls_for('payment_intents')
 
 
+def test_decline_code_read_from_error_object(env):
+    db, fake, w = env
+    fake.payment_methods['cus_1'] = 'pm_card_chargeDeclined'
+    p = _pay(w)
+    assert p.decline_reason == 'generic_decline' and p.payment_intent_id == 'pi_fake_declined'
+
+
+@pytest.mark.parametrize('status', ['requires_action', 'processing'])
+def test_non_succeeded_intent_recorded_as_declined(env, status):
+    db, fake, w = env
+    fake.intent_status = status
+    p = _pay(w, acct='acct_s1')
+    assert p.status == 'declined' and p.decline_reason == status and p.fee_cents == 0
+    with db.tx() as conn:
+        assert conn.one('SELECT status FROM agent_payments WHERE approval_id=?', ('ap1',))['status'] == 'declined'
+    assert _pay(w) == p
+
+
+def test_concurrent_in_flight_waits_for_stored_row(env, monkeypatch):
+    import marketplace.payments.wallet as wmod
+    db, fake, w = env
+    fake.conflicts = 1
+    other = []
+
+    def fake_sleep(_):
+        # the racing caller finishes and stores its row while we wait
+        fake.conflicts = 0
+        other.append(_pay(w))
+    monkeypatch.setattr(wmod, '_sleep', fake_sleep)
+    p = _pay(w)
+    assert p.status == 'succeeded' and p == other[0]
+
+
+def test_concurrent_in_flight_gives_up(env, monkeypatch):
+    import marketplace.payments.wallet as wmod
+    db, fake, w = env
+    fake.conflicts = 99
+    sleeps = []
+    monkeypatch.setattr(wmod, '_sleep', sleeps.append)
+    with pytest.raises(ValueError, match='payment in progress'):
+        _pay(w)
+    assert sleeps == [0.5, 0.5, 0.5]
+
+
+def test_refund_requires_stored_succeeded_payment(env):
+    db, fake, w = env
+    ghost = AgentPayment(payment_intent_id='pi_x', approval_id='nope', merchant='m', merchant_account_id=None,
+                         amount_cents=1, amount_paise=1, fee_cents=0, status='succeeded')
+    with pytest.raises(ValueError):
+        w.refund(ghost)
+    fake.payment_methods['cus_1'] = 'pm_card_chargeDeclined'
+    declined = _pay(w, approval='ap2')
+    with pytest.raises(ValueError):
+        w.refund(declined)
+    assert not fake.calls_for('refunds')
+
+
+def test_refund_params_come_from_stored_row(env):
+    db, fake, w = env
+    p = _pay(w, acct='acct_s1')
+    forged = p.model_copy(update={'payment_intent_id': 'pi_other', 'merchant_account_id': None})
+    w.refund(forged)
+    params = fake.calls_for('refunds')[0][2]
+    assert params['payment_intent'] == p.payment_intent_id and params['reverse_transfer'] is True
+
+
+@pytest.mark.parametrize('kw', [{'paise': 0}, {'paise': -5}, {'fee_bps': -1}, {'fee_bps': 10001}])
+def test_invalid_amount_or_fee_rejected(env, kw):
+    db, fake, w = env
+    with pytest.raises(ValueError):
+        _pay(w, **kw)
+    assert not fake.calls
+
+
+def test_replay_with_different_payment_rejected(env):
+    db, fake, w = env
+    _pay(w)
+    with pytest.raises(ValueError, match='approval already used for a different payment'):
+        _pay(w, paise=999900)
+    with pytest.raises(ValueError, match='approval already used for a different payment'):
+        _pay(w, merchant='Other')
+    with pytest.raises(ValueError, match='approval already used for a different payment'):
+        w.pay(buyer_id='b2', approval_id='ap1', amount_paise=184000, merchant='Cake Co',
+              merchant_account_id=None, fee_bps=500)
+
+
 @pytest.mark.skipif(not (os.environ.get('SCOUT_LIVE_STRIPE') == '1' and os.environ.get('STRIPE_SECRET_KEY')),
                     reason='opt-in: SCOUT_LIVE_STRIPE=1 and STRIPE_SECRET_KEY')
 def test_live_sandbox_pay_and_refund():

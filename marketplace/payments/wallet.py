@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from decimal import Decimal
 
 import stripe
@@ -18,7 +19,13 @@ def _get(obj, *path):
     return obj
 
 
+_sleep = time.sleep
+
+
 class StripeAgentWallet:
+    """One direct charge per approval. A declined approval (including requires_action/processing)
+    is final: retrying needs a new approval."""
+
     def __init__(self, db, client, *, inr_per_usd: Decimal):
         self.db, self.client, self.inr_per_usd = db, client, Decimal(inr_per_usd)
 
@@ -39,11 +46,23 @@ class StripeAgentWallet:
 
     def pay(self, *, buyer_id: str, approval_id: str, amount_paise: int, merchant: str,
             merchant_account_id: str | None, fee_bps: int, task_id: str | None = None) -> AgentPayment:
+        if amount_paise <= 0:
+            raise ValueError('amount_paise must be positive')
+        if not 0 <= fee_bps <= 10000:
+            raise ValueError('fee_bps must be between 0 and 10000')
+
+        def check_same(stored: AgentPayment) -> AgentPayment:
+            with self.db.tx() as conn:
+                row = conn.one('SELECT buyer_id FROM agent_payments WHERE approval_id=?', (approval_id,))
+            if stored.amount_paise != amount_paise or stored.merchant != merchant or row['buyer_id'] != buyer_id:
+                raise ValueError('approval already used for a different payment')
+            return stored
+
         with self.db.tx() as conn:
             existing = self._stored(conn, approval_id)
             buyer = conn.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
         if existing is not None:
-            return existing
+            return check_same(existing)
         customer_id = buyer['stripe_customer_id'] if buyer else None
         if not customer_id:
             raise ValueError(f'Buyer {buyer_id} has no Stripe customer')
@@ -64,13 +83,29 @@ class StripeAgentWallet:
             params['transfer_data'] = {'destination': merchant_account_id}
             params['application_fee_amount'] = fee_cents
         reason = None
+        # Window: if Stripe succeeds but the insert below fails, the charge exists with no row. A retry with the
+        # same approval reuses idempotency key pay:{approval_id} (Stripe replays the result for 24h) and re-stores it.
         try:
             intent = self.client.v1.payment_intents.create(params=params, options={'idempotency_key': f'pay:{approval_id}'})
-            pi_id, status = _get(intent, 'id'), 'succeeded'
+            pi_id = _get(intent, 'id')
+            intent_status = _get(intent, 'status')
+            if intent_status == 'succeeded':
+                status = 'succeeded'
+            else:
+                status, reason, fee_cents = 'declined', intent_status or 'unknown', 0
         except stripe.CardError as e:
-            reason = getattr(e, 'decline_code', None) or getattr(e, 'code', None) or 'card_declined'
-            pi_id = _get(getattr(e, 'error', None), 'payment_intent', 'id') or f'declined_{approval_id}'
+            reason = _get(e.error, 'decline_code') or e.code or 'card_declined'
+            pi_id = _get(e.error, 'payment_intent', 'id') or f'declined_{approval_id}'
             status, fee_cents = 'declined', 0
+        except stripe.IdempotencyError:
+            # Another caller holds this key in flight: wait for its stored row.
+            for _ in range(3):
+                _sleep(0.5)
+                with self.db.tx() as conn:
+                    existing = self._stored(conn, approval_id)
+                if existing is not None:
+                    return check_same(existing)
+            raise ValueError('payment in progress')
 
         with self.db.tx() as conn:
             conn.execute(
@@ -85,20 +120,22 @@ class StripeAgentWallet:
 
     def refund(self, payment: AgentPayment) -> AgentPayment:
         with self.db.tx() as conn:
-            current = self._stored(conn, payment.approval_id)
-        if current is not None and current.status == 'refunded':
-            return current
-        if payment.status != 'succeeded':
+            stored = self._stored(conn, payment.approval_id)
+        if stored is None:
+            raise ValueError('No stored payment for this approval')
+        if stored.status == 'refunded':
+            return stored
+        if stored.status != 'succeeded':
             raise ValueError('Only a succeeded payment can be refunded')
         params = {
-            'payment_intent': payment.payment_intent_id,
-            'metadata': {'approval_id': payment.approval_id, 'scout_env': SCOUT_ENV},
+            'payment_intent': stored.payment_intent_id,
+            'metadata': {'approval_id': stored.approval_id, 'scout_env': SCOUT_ENV},
         }
-        if payment.merchant_account_id:
+        if stored.merchant_account_id:
             params['reverse_transfer'] = True
             params['refund_application_fee'] = True
-        self.client.v1.refunds.create(params=params, options={'idempotency_key': f'refund:{payment.approval_id}'})
+        self.client.v1.refunds.create(params=params, options={'idempotency_key': f'refund:{stored.approval_id}'})
         with self.db.tx() as conn:
             conn.execute("UPDATE agent_payments SET status='refunded', refunded_at=now() WHERE approval_id=?",
-                         (payment.approval_id,))
-            return self._stored(conn, payment.approval_id)
+                         (stored.approval_id,))
+            return self._stored(conn, stored.approval_id)
