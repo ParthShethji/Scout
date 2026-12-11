@@ -117,3 +117,32 @@ def test_over_limit_quantity_goes_to_missing():
     candles = run(provider.search('user-1', 'candles'))[0]
     result = run(provider.set_items('user-1', [candles.model_copy(update={'quantity': 21})]))
     assert result.missing == ['Candles'] and result.items == [] and double.cart == {}
+
+
+def test_user_line_same_sku_not_adopted():
+    conn, double, cart, provider = setup()
+    run(cart.add('alice', 'pv-candles', 'sp-candles', 3))  # the user's own line, same sku as a wanted one
+    candles = run(provider.search('user-1', 'candles'))[0].model_copy(update={'quantity': 1})
+    result = run(provider.set_items('user-1', [candles]))
+    assert result.items == [] and result.missing == ['Candles (already in your cart)']
+    assert double.cart == {('pv-candles', 'sp-candles'): 3}
+    run(provider.set_items('user-1', []))
+    assert double.cart == {('pv-candles', 'sp-candles'): 3}
+
+
+def test_post_write_read_failure_keeps_managed():
+    from commerce.discovery.providers import ProviderError as DiscoveryError
+    conn, double, cart, provider = setup()
+    candles = run(provider.search('user-1', 'candles'))[0]
+    real = provider.cart.update
+
+    async def failing(cid, changes):
+        await real(cid, changes)
+        raise DiscoveryError('transport_unavailable')
+    provider.cart.update = failing
+    with pytest.raises(ProviderError):
+        run(provider.set_items('user-1', [candles]))
+    assert double.cart == {('pv-candles', 'sp-candles'): 1}
+    provider.cart.update = real
+    run(provider.set_items('user-1', []))
+    assert double.cart == {}

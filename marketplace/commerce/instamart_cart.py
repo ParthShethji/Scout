@@ -13,6 +13,10 @@ changed. ``view`` / ``content_hash`` cover Scout-managed lines only. The ``manag
 is in-memory by default; Lane I persists it. Quantities outside 1..20 and lines without a spin/sku go to
 ``Cart.missing``. Auth failures (401/403, expired or revoked token) become ``ProviderError('reconnect_required')``.
 
+Race: get_cart and update_cart are not atomic; in the sub-second window between them a user's own edit
+could be overwritten by the replace. Accepted for the hackathon (no re-read). A wanted sku the user already
+has in their cart is reported in ``Cart.missing`` ("... (already in your cart)") and never adopted or changed.
+
 Only get_cart / update_cart / clear_cart (plus search/addresses via InstamartProvider) are reachable; no order or
 payment tool is ever called. The cart tool schemas are pinned in instamart_cart_tools.json (see the sibling README:
 they were written from Swiggy's public docs, not yet pinned live). Pin with a login:
@@ -90,7 +94,12 @@ def parse_cart(content):
         spin, sku, quantity = row.get('spinId'), row.get('skuId'), row.get('quantity')
         if not isinstance(spin, str) or not isinstance(sku, str) or not spin or not sku:
             raise DiscoveryError('schema_incompatible')
-        if isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or quantity != int(quantity) or quantity < 0:
+        try:
+            bad_quantity = (isinstance(quantity, bool) or not isinstance(quantity, (int, float))
+                            or quantity != int(quantity) or quantity < 0)
+        except (ValueError, OverflowError):
+            bad_quantity = True
+        if bad_quantity:
             raise DiscoveryError('schema_incompatible')
         try:
             price = money(row.get('discountedFinalPrice'), 'INR')
@@ -173,6 +182,12 @@ class InstamartCartProvider:
 
         async def steps(call):
             have = parse_cart(await call('get_cart', {}))
+            for sku in [k for k in wanted if k in have and k not in mine]:
+                # The user already has this sku: never adopt or change it.
+                missing.append(titles[sku] + ' (already in your cart)')
+                del wanted[sku]
+            # Record the intended managed set before the write, so a failed post-read can't orphan our lines.
+            self.managed[owner] = mine | set(wanted)
             desired = {sku: (line['spin'], line['quantity']) for sku, line in have.items() if sku not in mine}
             desired.update(wanted)
             if desired != {sku: (line['spin'], line['quantity']) for sku, line in have.items()}:
@@ -229,6 +244,7 @@ async def pin(token, transport=None, path=TOOLS_FILE):
         raise SystemExit('live tools/list lacks: ' + ', '.join(absent))
     tools = [pinned(live[name]) for name in ('get_cart', 'update_cart', 'clear_cart')]
     Path(path).write_text(json.dumps(tools, indent=2) + '\n')
+    Path(path).with_suffix('.README').unlink(missing_ok=True)  # the not-pinned notice no longer applies
     return tools
 
 

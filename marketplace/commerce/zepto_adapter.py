@@ -89,9 +89,15 @@ class ZeptoCartProvider:
         try:
             current = await self.cart.view(cid)
             have = {(i['product_variant_id'], i['store_product_id']): i['quantity'] for i in current['items']}
+            mine = self.managed.get(owner, set())
+            for key in [k for k in wanted if k in have and k[0] not in mine]:
+                # The user already has this line: never adopt or change it.
+                missing.append(titles[key] + ' (already in your cart)')
+                del wanted[key]
+            # Record the intended managed set before the write, so a failed post-read can't orphan our lines.
+            self.managed[owner] = mine | {pv for pv, _ in wanted}
             changes = [dict(product_variant_id=pv, store_product_id=sp, quantity=q) for (pv, sp), q in wanted.items()
                        if have.get((pv, sp)) != q]
-            mine = self.managed.get(owner, set())
             changes += [dict(product_variant_id=pv, store_product_id=sp, quantity=0)
                         for (pv, sp) in have if pv in mine and (pv, sp) not in wanted]
             raw = await self.cart.update(cid, changes) if changes else current

@@ -205,3 +205,43 @@ def test_pin_writes_only_cart_tools(tmp_path):
     out = tmp_path / 'tools.json'
     run(instamart_cart.pin('token', httpx.MockTransport(double.handler), out))
     assert [t['name'] for t in json.loads(out.read_text())] == ['get_cart', 'update_cart', 'clear_cart']
+
+
+def test_user_line_same_sku_not_adopted():
+    repo, conn, double, provider = setup()
+    item = run(provider.search('user-1', 'milk'))[0]
+    double.cart = {'sku': 3}  # the user's own line, same sku as a wanted one
+    result = run(provider.set_items('user-1', [item]))
+    assert result.items == [] and result.missing == [item.title + ' (already in your cart)']
+    assert double.cart == {'sku': 3} and 'update_cart' not in double.names()
+    run(provider.set_items('user-1', []))
+    assert double.cart == {'sku': 3}
+
+
+def test_post_write_read_failure_keeps_managed():
+    repo, conn, double, provider = setup()
+    item = run(provider.search('user-1', 'milk'))[0]
+    original, state = provider.transport.handler, {'wrote': False}
+
+    def flaky(request):
+        body = json.loads(request.content)
+        name = body.get('params', {}).get('name')
+        if name == 'get_cart' and state['wrote']:
+            return httpx.Response(500)
+        if name == 'update_cart':
+            state['wrote'] = True
+        return original(request)
+    provider.transport = httpx.MockTransport(flaky)
+    with pytest.raises(ProviderError):
+        run(provider.set_items('user-1', [item]))
+    assert double.cart == {'sku': 1}
+    state['wrote'] = False
+    run(provider.set_items('user-1', []))
+    assert double.cart == {}
+
+
+def test_parse_cart_rejects_unconvertible_quantity():
+    for bad in (float('inf'), float('nan')):
+        with pytest.raises(Exception) as caught:
+            instamart_cart.parse_cart({'items': [dict(spinId='a', skuId='b', quantity=bad)]})
+        assert caught.value.code == 'schema_incompatible'
