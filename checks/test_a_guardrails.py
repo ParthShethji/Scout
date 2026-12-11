@@ -272,3 +272,24 @@ def test_trusted_mode_escalates_when_monthly_cap_would_be_exceeded(db):
             'summary': {'title': 'Cake', 'items': []}}
     req = ApprovalService(db, env={}).request(b, None, [comp], NOW)
     assert req['escalated'] and req['status'] == 'pending' and req['escalation_reason'] == 'over_monthly_cap'
+
+
+def test_trusted_mode_with_defaults_escalates(db):
+    b = buyer(db, approval_mode='trusted_within_limits')  # auto_approve 0, ask_new_merchants True
+    comp = {'scope': 'cake_deal', 'content_hash': 'a' * 64, 'total_paise': 1000,
+            'summary': {'title': 'Cake', 'items': []}}
+    req = ApprovalService(db, env={}).request(b, None, [comp], NOW)
+    assert req['escalated'] and req['status'] == 'pending' and req['escalation_reason'] == 'above_auto_approve'
+    b2 = buyer(db, approval_mode='trusted_within_limits', auto_approve_under_paise=100000)
+    req = ApprovalService(db, env={}).request(b2, None, [comp], NOW)
+    assert req['status'] == 'pending' and req['escalation_reason'] == 'new_merchant'
+
+
+def test_trusted_policy_approval_pays_when_merchant_known(db):
+    b = buyer(db, approval_mode='trusted_within_limits', auto_approve_under_paise=100000, ask_new_merchants=False)
+    pay(db, b, 'shop', 100, NOW - timedelta(days=1))
+    comp = {'scope': 'cake_deal', 'content_hash': 'a' * 64, 'total_paise': 50000,
+            'summary': {'title': 'Cake', 'items': []}}
+    req = ApprovalService(db, env={}).request(b, None, [comp], NOW)
+    assert req['status'] == 'approved' and not req['escalated']
+    ensure_payable(db, b, amount_paise=50000, merchant='shop', now=NOW, human_approved=False)

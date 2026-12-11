@@ -293,7 +293,14 @@ class ApprovalService:
         except GuardrailsMissing:
             return 'no_guardrails'
         reasons = cap_reasons(g, spend_snapshot(c, party_buyer(c, party_id), now), amount_paise=total)
-        return reasons[0] if reasons else None
+        if reasons:
+            return reasons[0]
+        # A policy approval must be payable by the pay-time gate, which refuses these without a human.
+        if total > g.auto_approve_under_paise:
+            return 'above_auto_approve'
+        if g.ask_new_merchants:  # merchants are not known at request time
+            return 'new_merchant'
+        return None
 
     def _issue(self, c, req: dict, approved_by: str, now: datetime) -> list[Approval]:
         issued = []

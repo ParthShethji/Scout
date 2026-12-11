@@ -15,7 +15,7 @@ T0 = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 BUDGET, CAP = 600000, 300000
 LIMITS = {'party_budget_paise': BUDGET, 'per_item_cap_paise': CAP, 'approval_mode': 'approve_final',
           'payment_mode': 'test', 'per_order_cap_paise': CAP,
-          'monthly_cap_paise': 2 * BUDGET}
+          'monthly_cap_paise': 2 * BUDGET, 'auto_approve_under_paise': CAP, 'ask_new_merchants': False}
 REAL_ENV = {REAL_MODE_FLAG: REAL_MODE_CONFIRMATION}
 
 

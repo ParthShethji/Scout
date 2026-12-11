@@ -344,6 +344,7 @@ export function GuardrailsStep(props: StepProps) {
   const [capItem, setCapItem] = useState(rupees(saved?.per_item_cap_paise));
   const [orderCap, setOrderCap] = useState(rupees(saved?.per_order_cap_paise));
   const [monthCap, setMonthCap] = useState(rupees(saved?.monthly_cap_paise));
+  const [merchantCap, setMerchantCap] = useState(saved?.per_merchant_cap_paise ? rupees(saved.per_merchant_cap_paise) : '');
   const [autoUnder, setAutoUnder] = useState(rupees(saved?.auto_approve_under_paise ?? 0));
   const [askNew, setAskNew] = useState(saved?.ask_new_merchants ?? true);
   const [blocked, setBlocked] = useState((saved?.blocked_categories ?? []).join(', '));
@@ -361,6 +362,9 @@ export function GuardrailsStep(props: StepProps) {
     if (Number.isNaN(o)) local.per_order_cap_paise = 'Enter an amount in rupees.';
     if (Number.isNaN(m)) local.monthly_cap_paise = 'Enter an amount in rupees.';
     if (!Number.isNaN(o) && !Number.isNaN(m) && o > m) local.per_order_cap_paise = "The per-order cap can't exceed the monthly cap.";
+    const pm = merchantCap.trim() ? toPaise(merchantCap) : undefined;
+    if (pm !== undefined && Number.isNaN(pm)) local.per_merchant_cap_paise = 'Enter an amount in rupees.';
+    else if (pm !== undefined && !Number.isNaN(m) && pm > m) local.per_merchant_cap_paise = "Can't exceed the monthly cap.";
     const a = autoUnder.trim() ? toPaise(autoUnder) : 0;
     if (Number.isNaN(a)) local.auto_approve_under_paise = 'Enter an amount in rupees.';
     else if (!Number.isNaN(o) && a > o) local.auto_approve_under_paise = "Can't exceed the per-order cap.";
@@ -369,6 +373,7 @@ export function GuardrailsStep(props: StepProps) {
     run('save', () => onboardingApi.save(props.buyer, 'guardrails',
       {party_budget_paise: b, per_item_cap_paise: c, approval_mode: mode, payment_mode: pay,
         per_order_cap_paise: o, monthly_cap_paise: m, auto_approve_under_paise: a,
+        ...(pm !== undefined ? {per_merchant_cap_paise: pm} : {}),
         ask_new_merchants: askNew, blocked_categories: blockedCategories}), true);
   };
   return (
@@ -398,6 +403,11 @@ export function GuardrailsStep(props: StepProps) {
             </span>
           </Field>
         </div>
+        <Field id={id + 'pm'} label="Most per merchant each month (optional)" hint="Leave blank to use only the monthly cap." error={fields.per_merchant_cap_paise}>
+          <span className="ob-money"><span aria-hidden="true">₹</span>
+            <input id={id + 'pm'} className="ob-input" inputMode="numeric" value={merchantCap} onChange={e => setMerchantCap(e.target.value)} placeholder="5000" {...describe(id + 'pm', true, fields.per_merchant_cap_paise)}/>
+          </span>
+        </Field>
         <div className="ob-grid">
           <Field id={id + 'au'} label="Pay without asking under" hint="Anything above this needs your OK. Leave blank to be asked every time." error={fields.auto_approve_under_paise}>
             <span className="ob-money"><span aria-hidden="true">₹</span>
