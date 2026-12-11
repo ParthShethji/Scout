@@ -64,7 +64,7 @@ def from_limits(limits: dict) -> Guardrails:
     try:
         monthly = limits['monthly_cap_paise']
         return Guardrails(monthly_cap_paise=monthly, per_order_cap_paise=limits['per_order_cap_paise'],
-                          per_merchant_cap_paise=limits.get('per_merchant_cap_paise', monthly),
+                          per_merchant_cap_paise=limits.get('per_merchant_cap_paise') or monthly,
                           **{k: limits[k] for k in ('auto_approve_under_paise', 'ask_new_merchants',
                                                     'max_negotiation_rounds', 'max_business_reach_per_day',
                                                     'blocked_categories') if k in limits})
@@ -86,6 +86,8 @@ def load(conn, buyer_id: str) -> Guardrails:
 
 def month_bounds(now: datetime) -> tuple[datetime, datetime]:
     """Start (inclusive) and end (exclusive) of the IST calendar month containing ``now``, in UTC."""
+    if now.tzinfo is None:
+        raise ValueError('now must be timezone-aware')
     local = now.astimezone(IST)
     start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     end = (start.replace(year=start.year + 1, month=1) if start.month == 12
@@ -120,7 +122,7 @@ def evaluate(g: Guardrails, s: SpendSnapshot, *, amount_paise: int, merchant: st
              category: str | None) -> Decision:
     """Pure. Hard reasons refuse; new_merchant / above_auto_approve only need a human."""
     reasons = cap_reasons(g, s, amount_paise=amount_paise, merchant=merchant)
-    if category is not None and category in g.blocked_categories:
+    if category is not None and category.strip().lower() in {c.lower() for c in g.blocked_categories}:
         reasons.append(BLOCKED_CATEGORY)
     if g.ask_new_merchants and merchant not in s.known_merchants:
         reasons.append(NEW_MERCHANT)
@@ -143,12 +145,30 @@ def check(conn, buyer_id: str, *, amount_paise: int, merchant: str, category: st
 
 
 def ensure_payable(db, buyer_id: str, *, amount_paise: int, merchant: str, category: str | None = None,
-                   now: datetime | None = None) -> None:
+                   now: datetime, human_approved: bool, conn=None) -> None:
     """I1 calls this immediately before ``wallet.pay``. Re-reads guardrails and spend; raises
-    GuardrailsRefused (codes only) on a hard reason. An approval was already given by the
-    human, so new_merchant / above_auto_approve do not block here."""
-    now = now or datetime.now(timezone.utc)
-    with db.tx() as c:
-        decision = check(c, buyer_id, amount_paise=amount_paise, merchant=merchant, category=category, now=now)
-    if not decision.allowed:
-        raise GuardrailsRefused(decision.reasons)
+    GuardrailsRefused (codes only) on a hard reason.
+
+    ``human_approved`` is ``approval.approved_by != POLICY_APPROVER``. When False (trusted-mode policy
+    approval), new_merchant and above_auto_approve also block. I1 must first assert that the approval's
+    total and content hash cover this exact amount and merchant: this check trusts that tie.
+
+    Race safety: call it inside the SAME ``db.tx()`` as the settlement hold (pass ``conn=`` or a bound
+    db whose ``tx()`` yields that connection). That transaction holds the schema-wide advisory lock, so
+    two concurrent payments serialise and the second sees the first's succeeded row. Given ``conn`` it
+    never opens a transaction of its own (that would deadlock behind the caller's lock).
+    """
+    if now.tzinfo is None:
+        raise ValueError('now must be timezone-aware')
+
+    def run(c):
+        return check(c, buyer_id, amount_paise=amount_paise, merchant=merchant, category=category, now=now)
+
+    if conn is not None:
+        decision = run(conn)
+    else:
+        with db.tx() as c:
+            decision = run(c)
+    blocking = [r for r in decision.reasons if r in HARD or (not human_approved and r in (NEW_MERCHANT, ABOVE_AUTO))]
+    if blocking:
+        raise GuardrailsRefused(blocking)

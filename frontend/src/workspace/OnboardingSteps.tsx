@@ -344,6 +344,9 @@ export function GuardrailsStep(props: StepProps) {
   const [capItem, setCapItem] = useState(rupees(saved?.per_item_cap_paise));
   const [orderCap, setOrderCap] = useState(rupees(saved?.per_order_cap_paise));
   const [monthCap, setMonthCap] = useState(rupees(saved?.monthly_cap_paise));
+  const [autoUnder, setAutoUnder] = useState(rupees(saved?.auto_approve_under_paise ?? 0));
+  const [askNew, setAskNew] = useState(saved?.ask_new_merchants ?? true);
+  const [blocked, setBlocked] = useState((saved?.blocked_categories ?? []).join(', '));
   const [mode, setMode] = useState<ApprovalMode>(saved?.approval_mode ?? 'approve_final');
   const [pay, setPay] = useState<PaymentMode>(saved?.payment_mode ?? 'test');
   const {busy, err, setErr, run, skip, fields} = useSave(props, 'guardrails');
@@ -358,10 +361,15 @@ export function GuardrailsStep(props: StepProps) {
     if (Number.isNaN(o)) local.per_order_cap_paise = 'Enter an amount in rupees.';
     if (Number.isNaN(m)) local.monthly_cap_paise = 'Enter an amount in rupees.';
     if (!Number.isNaN(o) && !Number.isNaN(m) && o > m) local.per_order_cap_paise = "The per-order cap can't exceed the monthly cap.";
+    const a = autoUnder.trim() ? toPaise(autoUnder) : 0;
+    if (Number.isNaN(a)) local.auto_approve_under_paise = 'Enter an amount in rupees.';
+    else if (!Number.isNaN(o) && a > o) local.auto_approve_under_paise = "Can't exceed the per-order cap.";
     if (Object.keys(local).length) { setErr(new OnboardingError('Some answers need another look.', 422, local)); return; }
+    const blockedCategories = blocked.split(',').map(x => x.trim()).filter(Boolean);
     run('save', () => onboardingApi.save(props.buyer, 'guardrails',
       {party_budget_paise: b, per_item_cap_paise: c, approval_mode: mode, payment_mode: pay,
-        per_order_cap_paise: o, monthly_cap_paise: m}), true);
+        per_order_cap_paise: o, monthly_cap_paise: m, auto_approve_under_paise: a,
+        ask_new_merchants: askNew, blocked_categories: blockedCategories}), true);
   };
   return (
     <form onSubmit={submit} noValidate>
@@ -390,6 +398,20 @@ export function GuardrailsStep(props: StepProps) {
             </span>
           </Field>
         </div>
+        <div className="ob-grid">
+          <Field id={id + 'au'} label="Pay without asking under" hint="Anything above this needs your OK. Leave blank to be asked every time." error={fields.auto_approve_under_paise}>
+            <span className="ob-money"><span aria-hidden="true">₹</span>
+              <input id={id + 'au'} className="ob-input" inputMode="numeric" value={autoUnder} onChange={e => setAutoUnder(e.target.value)} placeholder="500" {...describe(id + 'au', true, fields.auto_approve_under_paise)}/>
+            </span>
+          </Field>
+          <Field id={id + 'bc'} label="Never buy from these categories" hint="Separate with commas, for example alcohol, tobacco." error={fields.blocked_categories}>
+            <input id={id + 'bc'} className="ob-input" value={blocked} onChange={e => setBlocked(e.target.value)} placeholder="alcohol, tobacco" {...describe(id + 'bc', true, fields.blocked_categories)}/>
+          </Field>
+        </div>
+        <label className="ob-option">
+          <input type="checkbox" checked={askNew} onChange={e => setAskNew(e.target.checked)}/>
+          <span><strong>Ask me before a new merchant</strong><small>Scout checks with you the first time it pays someone.</small></span>
+        </label>
         <fieldset className="ob-fieldset">
           <legend className="ob-label">How Scout asks you</legend>
           <span className="ob-hint">You can change this on any task.</span>

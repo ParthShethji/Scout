@@ -132,9 +132,30 @@ class Guardrails(StrictModel):
     # Spending caps enforced by the approval gate (A3). Integer paise; both set or neither.
     per_order_cap_paise: int = Field(gt=0, strict=True)
     monthly_cap_paise: int = Field(gt=0, strict=True)
+    # Optional guardrails (A3). Absent means: no separate per-merchant cap, ask on every purchase,
+    # ask on new merchants, block no categories.
+    per_merchant_cap_paise: Optional[int] = Field(default=None, gt=0, strict=True)
+    auto_approve_under_paise: int = Field(default=0, ge=0, strict=True)
+    ask_new_merchants: bool = Field(default=True, strict=True)
+    blocked_categories: list[str] = Field(default_factory=list, max_length=50)
+
+    @field_validator('blocked_categories')
+    @classmethod
+    def _clean_categories(cls, value):
+        out = []
+        for item in value:
+            if not isinstance(item, str) or not 0 < len(item.strip()) <= 64:
+                raise ValueError('Blocked categories must be short non-empty names')
+            if item.strip().lower() not in out:
+                out.append(item.strip().lower())
+        return out
 
     @model_validator(mode='after')
     def cap_within_budget(self):
+        if self.auto_approve_under_paise > self.per_order_cap_paise:
+            raise ValueError('Auto-approve cannot exceed the per-order cap')
+        if self.per_merchant_cap_paise is not None and self.per_merchant_cap_paise > self.monthly_cap_paise:
+            raise ValueError('The per-merchant cap cannot exceed the monthly cap')
         if self.per_item_cap_paise > self.party_budget_paise:
             raise ValueError('Per-item cap cannot exceed the party budget')
         if self.per_order_cap_paise > self.monthly_cap_paise:
@@ -220,7 +241,10 @@ def guardrails_view(profile) -> dict:
     g = Guardrails.model_validate(data)
     return {'budget_paise': g.party_budget_paise, 'per_item_cap_paise': g.per_item_cap_paise,
             'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode,
-            'per_order_cap_paise': g.per_order_cap_paise, 'monthly_cap_paise': g.monthly_cap_paise}
+            'per_order_cap_paise': g.per_order_cap_paise, 'monthly_cap_paise': g.monthly_cap_paise,
+            'per_merchant_cap_paise': g.per_merchant_cap_paise or g.monthly_cap_paise,
+            'auto_approve_under_paise': g.auto_approve_under_paise, 'ask_new_merchants': g.ask_new_merchants,
+            'blocked_categories': list(g.blocked_categories)}
 
 
 def usable_connections(connections: Optional[dict]) -> dict[str, str]:

@@ -24,6 +24,9 @@ export interface Guardrails {
   party_budget_paise: number; per_item_cap_paise: number; approval_mode: ApprovalMode; payment_mode: PaymentMode;
   /** Spending caps in integer paise (both required); the per-order cap never exceeds the monthly cap. */
   per_order_cap_paise: number; monthly_cap_paise: number;
+  /** Optional: Scout asks you before any purchase above auto_approve_under_paise, and before new merchants. */
+  auto_approve_under_paise?: number; ask_new_merchants?: boolean; blocked_categories?: string[];
+  per_merchant_cap_paise?: number;
 }
 /** Stripe saves the card; Scout keeps only that one was saved. */
 export interface PaymentData {method_saved: true}

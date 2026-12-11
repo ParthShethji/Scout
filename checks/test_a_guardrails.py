@@ -7,7 +7,7 @@ import pytest
 from marketplace.approvals import ApprovalService
 from marketplace.db import isolated_database
 from marketplace.guardrails import (
-    Decision, Guardrails, GuardrailsRefused, SpendSnapshot, check, ensure_payable, evaluate, load, spend_snapshot)
+    Decision, Guardrails, GuardrailsRefused, SpendSnapshot, check, month_bounds, ensure_payable, evaluate, load, spend_snapshot)
 from marketplace.onboarding import GuardrailsMissing, OnboardingService
 
 NOW = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
@@ -169,17 +169,17 @@ def test_no_guardrails_fails_closed(db):
         d = check(c, b, amount_paise=1, merchant='shop', category=None, now=NOW)
     assert d == Decision(allowed=False, needs_human=False, reasons=['guardrails_missing'])
     with pytest.raises(GuardrailsRefused) as refused:
-        ensure_payable(db, b, amount_paise=1, merchant='shop', now=NOW)
+        ensure_payable(db, b, amount_paise=1, merchant='shop', human_approved=True, now=NOW)
     assert refused.value.reasons == ['guardrails_missing']
 
 
 def test_pay_rechecks_current_guardrails(db):
     b = buyer(db)
     pay(db, b, 'shop', 100, NOW - timedelta(days=1))
-    ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW)  # at approval time: fine
+    ensure_payable(db, b, amount_paise=250000, merchant='shop', human_approved=True, now=NOW)  # at approval time: fine
     OnboardingService(db).save_step(b, 'guardrails', {**STEP, 'per_order_cap_paise': 200000})  # user lowers cap
     with pytest.raises(GuardrailsRefused) as refused:
-        ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW)
+        ensure_payable(db, b, amount_paise=250000, merchant='shop', human_approved=True, now=NOW)
     assert refused.value.reasons[0] == 'over_order_cap'
     with db.tx() as c:
         assert not check(c, b, amount_paise=250000, merchant='shop', category=None, now=NOW).allowed
@@ -187,16 +187,70 @@ def test_pay_rechecks_current_guardrails(db):
 
 def test_pay_recheck_counts_spend_made_since_approval(db):
     b = buyer(db)
-    ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW)
+    ensure_payable(db, b, amount_paise=250000, merchant='shop', human_approved=True, now=NOW)
     pay(db, b, 'shop', 900000, NOW - timedelta(minutes=1))
     with pytest.raises(GuardrailsRefused) as refused:
-        ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW)
+        ensure_payable(db, b, amount_paise=250000, merchant='shop', human_approved=True, now=NOW)
     assert 'over_monthly_cap' in refused.value.reasons
 
 
 def test_human_approved_new_merchant_still_payable(db):
     b = buyer(db)
-    ensure_payable(db, b, amount_paise=250000, merchant='brand-new', now=NOW)  # only needs_human reasons
+    ensure_payable(db, b, amount_paise=250000, merchant='brand-new', human_approved=True, now=NOW)  # only needs_human reasons
+
+
+def test_policy_approval_cannot_pay_new_merchant_or_above_auto_approve(db):
+    b = buyer(db, auto_approve_under_paise=100000)
+    with pytest.raises(GuardrailsRefused) as new:
+        ensure_payable(db, b, amount_paise=50000, merchant='brand-new', now=NOW, human_approved=False)
+    assert new.value.reasons == ['new_merchant']
+    pay(db, b, 'shop', 100, NOW - timedelta(days=1))
+    with pytest.raises(GuardrailsRefused) as big:
+        ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW, human_approved=False)
+    assert big.value.reasons == ['above_auto_approve']
+    ensure_payable(db, b, amount_paise=50000, merchant='shop', now=NOW, human_approved=False)
+
+
+def test_ensure_payable_uses_callers_transaction_and_sees_its_uncommitted_spend(db):
+    b = buyer(db)
+    with db.tx() as c:  # one tx, like the settlement hold: no second transaction is opened (it would deadlock)
+        ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW, human_approved=True, conn=c)
+        c.execute('INSERT INTO agent_payments (payment_intent_id,buyer_id,approval_id,merchant,amount_paise,'
+                  "amount_cents,status,created_at) VALUES ('pi_x',?,'apv_x','shop',900000,1,'succeeded',?)", (b, NOW))
+        with pytest.raises(GuardrailsRefused) as refused:
+            ensure_payable(db, b, amount_paise=250000, merchant='shop', now=NOW, human_approved=True, conn=c)
+    assert 'over_monthly_cap' in refused.value.reasons
+
+
+def test_naive_now_is_rejected(db):
+    with pytest.raises(ValueError):
+        month_bounds(datetime(2026, 12, 11, 10, 0))
+    with pytest.raises(ValueError):
+        ensure_payable(db, 'x', amount_paise=1, merchant='shop', now=datetime(2026, 12, 11), human_approved=True)
+
+
+def test_blocked_category_fires_from_saved_onboarding_data(db):
+    b = buyer(db, blocked_categories=['alcohol'], ask_new_merchants=False, auto_approve_under_paise=100000,
+              per_merchant_cap_paise=400000)
+    with db.tx() as c:
+        got = load(c, b)
+        d = check(c, b, amount_paise=50000, merchant='shop', category='alcohol', now=NOW)
+        ok = check(c, b, amount_paise=50000, merchant='shop', category='cake', now=NOW)
+    assert got.blocked_categories == ['alcohol'] and got.per_merchant_cap_paise == 400000
+    assert got.ask_new_merchants is False and got.auto_approve_under_paise == 100000
+    assert d.reasons == ['blocked_category'] and not d.allowed
+    assert ok == Decision(allowed=True, needs_human=False, reasons=[])
+
+
+def test_onboarding_rejects_bad_new_fields(db):
+    b = 'buyer-' + uuid4().hex[:12]
+    svc = OnboardingService(db)
+    svc.create(b)
+    for bad in ({'auto_approve_under_paise': 300001}, {'auto_approve_under_paise': -1},
+                {'per_merchant_cap_paise': 0}, {'per_merchant_cap_paise': 1000001},
+                {'blocked_categories': 'alcohol'}, {'ask_new_merchants': 'no'}):
+        with pytest.raises(ValueError):
+            svc.save_step(b, 'guardrails', {**STEP, **bad})
 
 
 def test_guardrails_never_in_public_events(db):
@@ -204,7 +258,7 @@ def test_guardrails_never_in_public_events(db):
     with db.tx() as c:
         check(c, b, amount_paise=999999, merchant='shop', category=None, now=NOW)
     with pytest.raises(GuardrailsRefused):
-        ensure_payable(db, b, amount_paise=999999, merchant='shop', now=NOW)
+        ensure_payable(db, b, amount_paise=999999, merchant='shop', human_approved=True, now=NOW)
     with db.tx() as c:
         blob = ' '.join(str(r['payload']) for r in c.all('SELECT payload FROM events WHERE aggregate_id=?', (b,)))
     assert '271828' not in blob and '3141592' not in blob and 'cap_paise' not in blob
