@@ -74,7 +74,10 @@ async def _check_host(host: str, resolver) -> None:
         if not ips:
             raise OSError('no address')
         for ip in ips:
-            if not ipaddress.ip_address(ip.split('%')[0]).is_global:
+            addr = ipaddress.ip_address(ip.split('%')[0])
+            if getattr(addr, 'ipv4_mapped', None) is not None:
+                addr = addr.ipv4_mapped
+            if not addr.is_global:
                 raise _unavailable(f'refusing non-public host {host}')
     except ProviderError:
         raise
@@ -104,7 +107,7 @@ async def _http(client: httpx.AsyncClient, method: str, url: str, **kw) -> tuple
                 if len(body) > MAX_RESPONSE_BYTES:
                     raise _unavailable('response too large')
             return response.status_code, body
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise _unavailable(f'{type(error).__name__}') from None
 
 
@@ -156,7 +159,14 @@ class ShopifyUcpProvider:
         self.stores = [_clean_domain(s) for s in stores]
         self.transport, self.agent_profile_url = transport, agent_profile_url
         self.carts = {} if carts is None else carts  # (owner, domain) -> cart id; Lane I persists this
-        self.inr_per_usd = Decimal(str(inr_per_usd if inr_per_usd is not None else os.environ.get('SCOUT_INR_PER_USD', '85')))
+        raw = inr_per_usd if inr_per_usd is not None else os.environ.get('SCOUT_INR_PER_USD', '85')
+        try:
+            rate = Decimal(str(raw))
+        except ArithmeticError:
+            raise ValueError(f'SCOUT_INR_PER_USD must be a positive number, got {raw!r}') from None
+        if not rate.is_finite() or rate <= 0:
+            raise ValueError(f'SCOUT_INR_PER_USD must be a positive number, got {raw!r}')
+        self.inr_per_usd = rate
         self.resolver = resolver
         self._profiles: dict[str, UcpProfile] = {}
 
@@ -175,6 +185,10 @@ class ShopifyUcpProvider:
             raise _unavailable(f'tool {name} is not allowed')
         payload = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
             'name': name, 'arguments': {'meta': {'ucp-agent': {'profile': self.agent_profile_url}}, **arguments}}}
+        try:
+            await _check_host(httpx.URL(profile.mcp_url).host, self.resolver or _default_resolver)  # DNS may have changed
+        except httpx.InvalidURL:
+            raise _unavailable('invalid MCP endpoint') from None
         async with _client(self.transport) as client:
             status, body = await _http(client, 'POST', profile.mcp_url, json=payload)
         if status != 200:
@@ -228,9 +242,13 @@ class ShopifyUcpProvider:
         async def one(domain):
             profile = await self._profile(domain)
             content = await self._tool(profile, 'search_catalog', {'catalog': {'query': phrase}})
+            products = content.get('products') or []
+            if not isinstance(products, list):
+                raise ProviderError('schema_incompatible', 'malformed products')
             out = []
-            for product in content.get('products') or []:
-                for variant in (product.get('variants') or []) if isinstance(product, dict) else []:
+            for product in products:
+                variants = product.get('variants') if isinstance(product, dict) else None
+                for variant in variants if isinstance(variants, list) else []:
                     try:
                         price = _paise(variant['price']['amount'], variant['price']['currency'], self.inr_per_usd)
                         if price is None or not variant['id'] or not product['id']:
@@ -240,14 +258,18 @@ class ShopifyUcpProvider:
                         out.append(CartItem(provider=self.name, product_id=product['id'], variant_id=variant['id'],
                                             title=str(variant.get('title') or product.get('title') or variant['id']),
                                             unit_price_paise=price, quantity=1, merchant=domain))
-                    except (KeyError, TypeError):
+                    except (KeyError, TypeError, ValueError, AttributeError):  # incl. pydantic ValidationError
                         continue
             return out
-        results = await asyncio.gather(*(one(d) for d in self.stores), return_exceptions=True)
+        async def safe(domain):
+            try:
+                return await one(domain)
+            except ProviderError:
+                raise
+            except Exception:  # malformed store data must not break the other stores
+                raise ProviderError('schema_incompatible', f'{domain}: malformed catalog response') from None
+        results = await asyncio.gather(*(safe(d) for d in self.stores), return_exceptions=True)
         errors = [r for r in results if isinstance(r, BaseException)]
-        for error in errors:
-            if not isinstance(error, ProviderError):
-                raise error
         if errors and len(errors) == len(results):
             raise errors[0]
         return [i for r in results if not isinstance(r, BaseException) for i in r][:limit]

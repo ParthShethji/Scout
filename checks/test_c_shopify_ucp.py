@@ -251,3 +251,86 @@ def test_live_discover_search_create_cart_only():
     found = run(p.search('live-test', os.environ.get('SCOUT_UCP_QUERY', 'a'), limit=1))
     assert found
     assert run(p.set_items('live-test', found[:1])).items  # create_cart only; never any checkout tool
+
+
+# --- fix round 1 -------------------------------------------------------------------------------
+def _search_store(domain, products):
+    def handler(request):
+        if request.url.path == '/.well-known/ucp':
+            return Store(domain).handler(request)
+        body = json.loads(request.content)
+        return httpx.Response(200, json={'jsonrpc': '2.0', 'id': 1, 'result': {'structuredContent': {'products': products}}})
+    return handler
+
+
+@pytest.mark.parametrize('products', [5, [{'id': 'p', 'variants': [{'id': 7, 'title': 't', 'price': {'amount': 1, 'currency': 'INR'}}]}],
+                                      [{'id': 'p', 'variants': 3}], ['x'], [{'id': ['p'], 'variants': [{'id': 'v', 'price': {'amount': 1, 'currency': 'INR'}}]}]])
+def test_search_survives_one_store_with_malformed_data(products):
+    good = Store()
+    handlers = {'shop.example': good.handler, 'odd.example': _search_store('odd.example', products)}
+    p = ShopifyUcpProvider(list(handlers), transport=httpx.MockTransport(lambda r: handlers[r.url.host](r)),
+                           agent_profile_url=PROFILE_URL, resolver=PUBLIC)
+    assert [i.merchant for i in run(p.search('u1', 'ghee'))] == ['shop.example']
+
+
+def test_search_non_integer_price_is_skipped_and_cart_price_is_schema_incompatible():
+    for price in (12.5, '89900', True, None):
+        handlers = {'shop.example': _search_store('shop.example', [{'id': 'p', 'variants': [
+            {'id': 'v', 'title': 't', 'price': {'amount': price, 'currency': 'INR'}}]}])}
+        p = ShopifyUcpProvider(['shop.example'], transport=httpx.MockTransport(lambda r: handlers['shop.example'](r)),
+                               agent_profile_url=PROFILE_URL, resolver=PUBLIC)
+        assert run(p.search('u1', 'x')) == []
+    store = Store()
+    store.handler_orig = store.handler
+
+    def bad_price(request):
+        if request.url.path == '/api/ucp/mcp':
+            return httpx.Response(200, json={'jsonrpc': '2.0', 'id': 1, 'result': {'structuredContent': {'cart': {
+                'id': 'c', 'currency': 'INR', 'line_items': [{'quantity': 1, 'item': {'id': 'v', 'price': 12.5}}]}}}})
+        return store.handler_orig(request)
+    p = ShopifyUcpProvider(['shop.example'], transport=httpx.MockTransport(bad_price), agent_profile_url=PROFILE_URL, resolver=PUBLIC)
+    with pytest.raises(ProviderError) as e:
+        run(p.set_items('u1', [item()]))
+    assert e.value.code == 'schema_incompatible'
+
+
+def test_host_is_rechecked_before_every_tool_call():
+    store, ips = Store(), ['93.184.216.34']
+    p = ShopifyUcpProvider(['shop.example'], transport=httpx.MockTransport(store.handler),
+                           agent_profile_url=PROFILE_URL, resolver=lambda h: ips)
+    assert run(p.search('u1', 'ghee'))
+    ips[:] = ['127.0.0.1']  # DNS flips after discovery
+    calls = len(store.calls)
+    with pytest.raises(ProviderError) as e:
+        run(p.search('u1', 'ghee'))
+    assert e.value.code == 'unavailable'
+    with pytest.raises(ProviderError) as e:
+        run(p.set_items('u1', [item()]))
+    assert e.value.code == 'unavailable' and len(store.calls) == calls
+
+
+def test_ipv4_mapped_ipv6_private_addresses_are_refused():
+    def boom(request):
+        raise AssertionError('no request may be made')
+    for ip in ('::ffff:127.0.0.1', '::ffff:10.0.0.1', '::ffff:169.254.169.254'):
+        with pytest.raises(ProviderError) as e:
+            run(discover('shop.example', transport=httpx.MockTransport(boom), resolver=lambda h, ip=ip: [ip]))
+        assert e.value.code == 'unavailable'
+
+
+@pytest.mark.parametrize('rate', ['0', '-1', 'abc', 'nan', 'inf', ''])
+def test_invalid_inr_per_usd_is_rejected(rate, monkeypatch):
+    with pytest.raises(ValueError):
+        ShopifyUcpProvider(['shop.example'], agent_profile_url=PROFILE_URL, inr_per_usd=rate)
+    monkeypatch.setenv('SCOUT_INR_PER_USD', rate)
+    with pytest.raises(ValueError):
+        ShopifyUcpProvider(['shop.example'], agent_profile_url=PROFILE_URL)
+
+
+def test_invalid_url_is_unavailable():
+    async def go():
+        async with shopify_ucp._client(None) as client:
+            await shopify_ucp._http(client, 'GET', 'https://bad host/')
+    with pytest.raises(ProviderError) as e:
+        run(go())
+    assert e.value.code == 'unavailable'
