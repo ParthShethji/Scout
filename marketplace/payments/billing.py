@@ -1,9 +1,19 @@
-"""Usage metering, payment setup, credits and subscription (Stripe sandbox only)."""
+"""Usage metering, payment setup, credits and subscription (Stripe sandbox only).
+
+Plus scope: the $9/month Plus plan includes 1,000 consumer_search events per month, then they are metered by Stripe
+(the overage price is tied to the consumer_search meter only). Searches by a Plus customer spend no credits; every
+other action (negotiation, alert, business_reach) spends credits as usual, and deal_closed is fee only.
+
+Overdraft policy: record() never blocks. It writes the credit debit first (durable, idempotent by key) and only then
+sends the meter event; a Stripe failure keeps the debit and logs `meter_send_failed key=...` for a resend. Callers
+that gate paid actions (I1) check has_credits() first.
+"""
 from __future__ import annotations
 
 import json
 import logging
 import os
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -55,19 +65,29 @@ class StripeUsageMeter:
             with self.db.tx() as conn:
                 if conn.one('SELECT 1 AS x FROM stripe_objects WHERE key=?', (f'meter:{idempotency_key}',)):
                     return
+                plus = _plan(conn, stripe_customer_id) == 'plus'
+            credits = EVENT_CREDITS[event] * quantity
+            if event == 'consumer_search' and plus:
+                credits = 0  # Plus includes 1,000 searches; Stripe meters the overage
+            if credits:
+                # Debit first, durably and idempotently, so a Stripe failure or a rollback never loses it.
+                with self.db.durable_tx() as conn:
+                    _insert_object(conn, 'credit_usage', f'usage:{idempotency_key}', idempotency_key,
+                                   {'customer_id': stripe_customer_id, 'credits': credits, 'event': event})
+        except Exception:
+            log.exception('meter debit failed for %s (key %s); user action not blocked', event, idempotency_key)
+            return
+        try:
             self.client.v1.billing.meter_events.create(params={
                 'event_name': event,
                 'payload': {'stripe_customer_id': stripe_customer_id, 'value': str(quantity)},
                 'identifier': idempotency_key,
             })
-            credits = EVENT_CREDITS[event] * quantity
             with self.db.durable_tx() as conn:
-                if _insert_object(conn, 'meter_event', f'meter:{idempotency_key}', idempotency_key,
-                                  {'customer_id': stripe_customer_id, 'event': event, 'quantity': quantity}) and credits:
-                    _insert_object(conn, 'credit_usage', f'usage:{idempotency_key}', idempotency_key,
-                                   {'customer_id': stripe_customer_id, 'credits': credits, 'event': event})
+                _insert_object(conn, 'meter_event', f'meter:{idempotency_key}', idempotency_key,
+                               {'customer_id': stripe_customer_id, 'event': event, 'quantity': quantity})
         except Exception:
-            log.exception('meter event %s failed (key %s); user action not blocked', event, idempotency_key)
+            log.exception('meter_send_failed key=%s event=%s; debit kept, resend with the same key', idempotency_key, event)
 
 
 class StripePaymentSetup:
@@ -145,7 +165,7 @@ def buy_credits(customer_id: str, pack: Literal['starter', 'pro'], *, client) ->
 
 
 def subscribe(customer_id: str, plan: Literal['plus'], *, client) -> str:
-    """$9/month including 1,000 agent actions, then metered (overage price from bootstrap_billing, if present)."""
+    """$9/month including 1,000 agent actions, then metered (overage price from bootstrap_billing, required)."""
     if plan != 'plus':
         raise ValueError(f'Unknown plan: {plan!r}')
     ok, cancel = _urls()
@@ -153,8 +173,9 @@ def subscribe(customer_id: str, plan: Literal['plus'], *, client) -> str:
         'currency': 'usd', 'unit_amount': PLUS_CENTS, 'recurring': {'interval': 'month'},
         'product_data': {'name': 'Scout Plus'}}}]
     overage = _get(client.v1.prices.list(params={'lookup_keys': [PLUS_OVERAGE_LOOKUP]}), 'data') or []
-    if overage:
-        items.append({'price': _get(overage[0], 'id')})
+    if not overage:
+        raise ValueError('billing not bootstrapped')
+    items.append({'price': _get(overage[0], 'id')})
     session = client.v1.checkout.sessions.create(params={
         'mode': 'subscription', 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
         'line_items': items, 'metadata': _meta(plan=plan, customer_id=customer_id),
@@ -183,10 +204,40 @@ def credit_balance(customer_id: str, *, db) -> int:
         return row['bal']
 
 
-def grant_credits(conn, *, event_id: str, customer_id: str, pack: str) -> bool:
-    """Idempotent per Stripe event id. Returns True only when a new grant was written."""
-    return _insert_object(conn, 'credit_grant', f'grant:{event_id}', event_id,
+def has_credits(buyer_id: str, cost: int = 1, *, db) -> bool:
+    """Overdraft gate for paid actions. record() itself never blocks."""
+    return credit_balance(buyer_id, db=db) >= cost
+
+
+def grant_credits(conn, *, session_id: str, customer_id: str, pack: str) -> bool:
+    """Idempotent per Checkout Session id. Returns True only when a new grant was written."""
+    return _insert_object(conn, 'credit_grant', f'grant:{session_id}', session_id,
                           {'customer_id': customer_id, 'credits': CREDIT_PACKS[pack]['credits'], 'pack': pack})
+
+
+def set_plan(conn, customer_id: str, status: str, current_period_end: int | None = None) -> None:
+    conn.execute(
+        'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) '
+        'ON CONFLICT(key) DO UPDATE SET payload=EXCLUDED.payload',
+        ('plan', f'plan:{customer_id}', customer_id,
+         json.dumps({'customer_id': customer_id, 'plan': 'plus', 'status': status, 'current_period_end': current_period_end})))
+
+
+def _plan(conn, customer_id: str) -> str:
+    row = conn.one('SELECT payload FROM stripe_objects WHERE key=?', (f'plan:{customer_id}',))
+    if not row:
+        return 'free'
+    p = row['payload'] if isinstance(row['payload'], dict) else json.loads(row['payload'])
+    end = p.get('current_period_end')
+    if p.get('status') in ('active', 'trialing') and (end is None or end > time.time()):
+        return 'plus'
+    return 'free'
+
+
+def plan_for(buyer_id: str, *, db) -> Literal['plus', 'free']:
+    with db.tx() as conn:
+        cid = _resolve_customer(conn, buyer_id)
+        return _plan(conn, cid) if cid else 'free'
 
 
 class _CheckoutBody(BaseModel):
