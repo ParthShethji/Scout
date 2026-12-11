@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from marketplace.core.contracts import LLM
 from marketplace.models import MessageProposal, Offer
+from marketplace.sellers.cake_menu import rupees
 from marketplace.sellers.negotiation import AnchoredBuyerNegotiator, ConcessionPolicy, SellerReply
 
 MAX_TEXT = 300
@@ -64,13 +65,6 @@ def _valid_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def _floor(policy: ConcessionPolicy, history: list[dict], current: Offer) -> int:
-    """The policy's floor, derived with the same formula as ConcessionPolicy.respond (code side only)."""
-    ask = max([p for m in history if m.get('role') == 'seller' and (p := _price(m))] + [current.price])
-    r = policy.round_paise
-    return -(-ask * policy.floor_bps // (10000 * r)) * r
-
-
 class GrokBuyerNegotiator:
     """Negotiator protocol. ``max_price`` is an optional private ceiling that is never sent to the model."""
 
@@ -94,7 +88,9 @@ class GrokBuyerNegotiator:
         if len(bids) >= self.max_rounds:
             self.negotiator, self.warnings = 'rules', ['max rounds reached; closing at the current ask']
             price = max(1, self._cap(offer.price))
-            return MessageProposal(text='Final answer: I will take it at your current price.',
+            text = ('Final answer: I will take it at your current price.' if price == offer.price
+                    else f'Final answer: {rupees(price)} is the most I can do.')
+            return MessageProposal(text=text,
                                    offer=offer.model_copy(update={'price': price}))
         if self.llm is None:
             return self._rules_reply(history, offer, 'no model')
@@ -111,7 +107,12 @@ class GrokBuyerNegotiator:
         price = max(draft.price, max(bids) if bids else 1)
         price = max(1, min(self._cap(price), offer.price))
         self.negotiator, self.warnings = 'grok', []
-        return MessageProposal(text=_text(draft.message, f'Could you do {price / 100:,.0f} rupees?'),
+        if price != draft.price:  # clamped: the model's words may name another price
+            self.warnings = [f'model price clamped from {draft.price} to {price}; used code text']
+            text = f'Could you do {rupees(price)}?'
+        else:
+            text = _text(draft.message, f'Could you do {rupees(price)}?')
+        return MessageProposal(text=text,
                                offer=offer.model_copy(update={'price': price}))
 
 
@@ -142,8 +143,13 @@ class GrokSellerAgent:
         text = _text(draft.message, base.text)
         if base.action == 'accept':  # the policy decides acceptance; the model only words it
             return SellerReply('accept', base.offer, text)
-        floor = min(_floor(self.policy, history, current), current.price)
+        floor = min(self.policy.floor(history, current), current.price)
         price = min(max(draft.price, floor), current.price)
+        if price != draft.price:  # clamped: the model's words may name another price
+            self.warnings = [f'model price clamped from {draft.price} to {price}; used rules text']
+            text = base.text if price == base.offer.price else f'We can do {rupees(price)} for this.'
         if price <= bid.price:  # the buyer already offers at least this much: take it
+            if price != draft.price:
+                text = f'Deal at {rupees(bid.price)}.'
             return SellerReply('accept', current.model_copy(update={'price': bid.price}), text)
         return SellerReply('counter', current.model_copy(update={'price': price}), text)

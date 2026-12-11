@@ -123,8 +123,38 @@ def test_neither_side_sees_counterparty_private_values():
             assert '195000' not in repr(data) and '210000' not in repr(data)
 
 
-def test_helper_floor_matches_policy_final_counter():
-    from marketplace.agents.negotiators import _floor
+def test_policy_floor_pins_the_full_concession_price():
     p = ConcessionPolicy()
-    r = p.respond(thread(240000, 100000, 240000, 100000, 240000, 100000, 240000, 100000), offer(240000), offer(100000))
-    assert _floor(p, thread(240000), offer(240000)) <= r.offer.price
+    for ask in (100000, 240000, 333300, 999950):
+        hist = thread(*([ask, 1000] * 12 + [ask]))
+        floor = p.floor(hist, offer(ask))
+        r = p.respond(hist, offer(ask), offer(1000))
+        assert r.offer.price == min(ask, floor + p.final_margin_paise)
+        assert floor == p.floor([], offer(ask)) and floor <= ask
+
+
+def test_clamped_seller_price_uses_rules_text_and_warns():
+    policy = ConcessionPolicy()
+    s = GrokSellerAgent(FakeLLM(SellerDraft(price=1000, message='fire sale Rs 10')), policy, 'p')
+    r = s.respond(thread(240000), offer(240000), offer(150000))
+    assert r.offer.price == 195000 and '1,950' in r.text and 'fire sale' not in r.text
+    assert s.negotiator == 'grok' and any('clamp' in w for w in s.warnings)
+
+
+def test_unclamped_seller_keeps_model_text_without_warning():
+    s = GrokSellerAgent(FakeLLM(SellerDraft(price=220000, message='my words')), ConcessionPolicy(), 'p')
+    r = s.respond(thread(240000), offer(240000), offer(150000))
+    assert r.text == 'my words' and s.warnings == []
+
+
+def test_clamped_buyer_price_uses_code_text_and_warns():
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='Rs 2,300?')), max_rounds=4, max_price=200000)
+    p = b.propose(thread(240000), offer(240000))
+    assert p.offer.price == 200000 and '2,300' not in p.text and '2,000' in p.text
+    assert any('clamp' in w for w in b.warnings)
+
+
+def test_max_round_text_states_the_real_capped_price():
+    b = GrokBuyerNegotiator(FakeLLM(), max_rounds=1, max_price=200000)
+    p = b.propose(thread(240000, 150000, 240000), offer(240000))
+    assert p.offer.price == 200000 and '2,000' in p.text and 'current price' not in p.text

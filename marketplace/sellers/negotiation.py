@@ -39,13 +39,20 @@ class ConcessionPolicy:
     def __repr__(self) -> str:  # keep the ratio out of accidental log lines
         return 'ConcessionPolicy(<private>)'
 
-    def respond(self, history: list[dict], current: Offer, bid: Offer) -> SellerReply:
-        """Answer one buyer counter. ``history`` is the thread before this counter."""
+    def _ask(self, history: list[dict], current: Offer) -> int:
         # Order-independent on purpose: the seller never raises, so its opening quote is its highest price.
         seller_prices = [p for m in history if m.get('role') == 'seller' and (p := _price(m))]
-        ask = max(seller_prices + [current.price])
+        return max(seller_prices + [current.price])
+
+    def floor(self, history: list[dict], current: Offer) -> int:
+        """The shop's private floor. For code-side clamps only; never send, store or log it."""
         round_to = self.round_paise
-        floor = -(-ask * self.floor_bps // (10000 * round_to)) * round_to
+        return -(-self._ask(history, current) * self.floor_bps // (10000 * round_to)) * round_to
+
+    def respond(self, history: list[dict], current: Offer, bid: Offer) -> SellerReply:
+        """Answer one buyer counter. ``history`` is the thread before this counter."""
+        ask = self._ask(history, current)
+        floor = self.floor(history, current)
         final = min(ask, floor + self.final_margin_paise)
         counters = sum(1 for m in history if m.get('role') == 'buyer' and _price(m)) + 1
         target = min(current.price, max(final, ask - counters * self.step_paise))
