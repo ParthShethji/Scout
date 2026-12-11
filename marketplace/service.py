@@ -21,23 +21,13 @@ def deal_content_hash(d):
     import hashlib, json
     body={'deal_id':d['deal_id'],'listing_id':d['listing_id'],'amount':int(d['amount']),'currency':d['currency'],'rail':d['rail']}
     return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-def reputation_from_env(env=None):
-    """Rate sellers on the ERC-8004 Reputation registry only when settlement is live on Hedera testnet."""
-    import os
-    env=os.environ if env is None else env
-    if env.get('SCOUT_SETTLEMENT')!='hedera' or env.get('SCOUT_LIVE_HEDERA')!='1': return None
-    from marketplace.onchain.reputation import give_feedback
-    return lambda deal,agent,db,now: give_feedback(deal,DELIVERED_SCORE,seller_agent_id=agent,db=db,now=now)
-DELIVERED_SCORE=95  # delivered as agreed and confirmed by the buyer
 def require(row):
     if row is None: raise ValueError('Record not found')
     return row
 
 class Marketplace:
-    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, quote_fetcher=None, approvals=None, reputation=None):
+    def __init__(self, db, clock=utcnow, parser=None, negotiator=None, settlement=None, user_graph=None, seller_verifier=None, approvals=None):
         self.db=db; self.clock=clock
-        # ERC-8004 feedback after release: callable(deal, seller_agent_id, db, now). Default: on only for live Hedera settlement.
-        self.reputation=reputation if reputation is not None else reputation_from_env()
         # Optional approval gate (marketplace.approvals): when set, every hold needs a live approval for the exact deal.
         self.approvals=approvals
         self.parser=parser or MockNeedParser(); self.negotiator=negotiator or MockNegotiator(); self.settlement=settlement or settlement_from_env()
@@ -45,8 +35,8 @@ class Marketplace:
         # deterministic anchored buyer policy; an explicitly configured negotiator is used everywhere.
         self.simulated_seller_negotiator=negotiator or AnchoredBuyerNegotiator()
         self.user_graph = user_graph
-        # Simulated seller agents (W3): identity screening, menu quotes, seller-side counters.
-        self.sellers = SellerDesk(seller_verifier, quote_fetcher)
+        # Simulated seller agents: registry verification, menu quotes, seller-side counters.
+        self.sellers = SellerDesk(seller_verifier)
 
     def graph_engine(self):
         if self.user_graph is None:
@@ -156,7 +146,7 @@ class Marketplace:
         with self.db.tx() as c:
             need,parsed,limits,profile=self._need(c,need_id)
             result=discover(c,need,parsed,profile)
-            result['rfq_candidates'],result['rejected_sellers']=self.sellers.screen(result['rfq_candidates'],profile)
+            result['rfq_candidates'],result['rejected_sellers']=self.sellers.screen(result['rfq_candidates'],profile,c)
             quotes=c.all("SELECT q.listing_id,q.payload FROM quotes q JOIN rfqs r ON r.rfq_id=q.rfq_id WHERE r.need_id=? AND r.status IN ('OPEN','CLOSED')",(need_id,))
             eligible_prices={}
             for quote in quotes:
@@ -191,7 +181,7 @@ class Marketplace:
                     candidates.append(row)
             else:
                 if discovery_id: raise ValueError('Discovery ID requires an integrated need')
-                candidates,_=self.sellers.screen(discover(c,need,parsed,profile)['rfq_candidates'],profile)
+                candidates,_=self.sellers.screen(discover(c,need,parsed,profile)['rfq_candidates'],profile,c)
             if not candidates: raise ValueError('No qualified sellers')
             deadline=min(self.clock()+timedelta(seconds=deadline_seconds),limits.expires_at)
             rfq_id=uid()
@@ -262,13 +252,11 @@ class Marketplace:
             rail=next(r for r in loads(row['accepted_rails']) if r in limits.allowed_rails)
             offer=Offer(price=max(row['min_acceptable_price'],row['price']*92//100,need.get('_graph_policy',{}).get('minimum_amount',0)),rail=rail,valid_until=dt(rfq['deadline'])+timedelta(minutes=30))
             if (seller:=self.sellers.record(row['agent_id'])) is not None:
-                offer,reasons=self.sellers.offer_for(seller,need,profile,row,rail,dt(rfq['deadline'])+timedelta(minutes=30),self.clock())
+                with self.db.tx() as c: offer,reasons=self.sellers.offer_for(seller,need,profile,row,rail,dt(rfq['deadline'])+timedelta(minutes=30),self.clock(),c=c)
                 if offer is None:
                     with self.db.tx() as c: event(c,rfq_id,'seller.quote_rejected',{'listing_id':row['listing_id'],'reasons':reasons},self.clock())
                     continue
             self.submit_quote(rfq_id,row['listing_id'],offer)
-            if (payment:=self.sellers.payments.pop(row['listing_id'],None)) is not None:
-                with self.db.tx() as c: event(c,rfq_id,'quote.paid',{'listing_id':row['listing_id'],**payment},self.clock())
         return self.rfq(rfq_id)
     def rfq(self,rfq_id):
         with self.db.tx() as c:
@@ -374,7 +362,7 @@ class Marketplace:
             need,_,limits,profile=self._need(c,rfq['need_id'])
             if c.one('SELECT deal_id FROM deals WHERE need_id=?',(rfq['need_id'],)): raise ValueError('A winner already exists')
             offer=Offer.model_validate(loads(t['current_offer']))
-            # Hard rules (dietary, seller identity) refuse the offer outright; they are never a ranking signal.
+            # Hard rules (dietary, seller verification) refuse the offer outright; they are never a ranking signal.
             refused=self._deal_screen(c,t['listing_id'],profile,offer.terms)
             if refused:
                 self._refuse_offer(c,t,rfq,refused)
@@ -393,16 +381,16 @@ class Marketplace:
         return {'deal_id':deal_id}
     def _deal_screen(self,c,listing_id,profile,terms=''):
         """Reasons to refuse committing to (accept) or paying (hold) this seller now: the buyer's hard
-        dietary rules against the current listing and agreed terms, and the seller's ERC-8004 identity
-        re-verified (live mode also matches its payout address against the registration)."""
+        dietary rules against the current listing and agreed terms, and the seller re-verified
+        against the agent registry."""
         from marketplace.sellers.registry import offer_violations
         row=require(c.one('SELECT * FROM listings WHERE listing_id=?',(listing_id,)))
         reasons=offer_violations(profile,row,terms)
         record=self.sellers.record(row['agent_id'])
         if record is not None:
-            check=self.sellers.verify(record)
+            check=self.sellers.verify(record,c)
             if not check.verified:
-                reasons+=['seller failed ERC-8004 verification: '+r for r in check.reasons] or ['seller failed ERC-8004 verification']
+                reasons+=['seller failed verification: '+r for r in check.reasons] or ['seller failed verification']
         return reasons
     def _refuse_offer(self,c,t,rfq,reasons):
         self._message(c,t['thread_id'],'system',('Offer refused: '+'; '.join(reasons)+'. Nothing was agreed or paid.')[:1000])
@@ -418,7 +406,7 @@ class Marketplace:
             row['human_approval_required']=row['amount']>limits.approval_threshold and not row['approved']
             row['events']=c.all('SELECT kind,payload,created_at FROM events WHERE aggregate_id=? ORDER BY created_at,event_id',(deal_id,))
             for e in row['events']: e['payload']=loads(e['payload'])
-            # Mocked unless a settlement event says it ran on chain (Hedera testnet USDC).
+            # Test mode unless a settlement event says the funds were real.
             row['test_mode']=not any(e['kind'].startswith('settlement.') and e['payload'].get('test_mode') is False for e in row['events'])
             return row
     def hold(self,deal_id,human_approved=False,party_id=None):
@@ -427,8 +415,8 @@ class Marketplace:
             d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
             if self.settlement.status(c,deal_id)=='HELD': return {'status':'HELD'}
             if d['state']=='AGREED':
-                # Re-checked before any approval is used or money moves: a seller whose identity, payout
-                # address or listing (e.g. no longer eggless) changed since agreement is refused and the
+                # Re-checked before any approval is used or money moves: a seller whose registry status
+                # or listing (e.g. no longer eggless) changed since agreement is refused and the
                 # deal is cancelled, so the line can be sourced again.
                 thread=require(c.one('SELECT current_offer FROM threads WHERE thread_id=?',(d['thread_id'],)))
                 _,_,_,profile=self._need(c,d['need_id'],active=False)
@@ -462,7 +450,7 @@ class Marketplace:
                 c.execute("UPDATE deals SET state='HELD',approved=? WHERE deal_id=?",(int(human_approved),deal_id))
         except Exception:
             # Nothing was held (the hold transaction rolled back), so the used approval is void:
-            # the buyer must approve again before a retry. An on-chain retry reuses the deal's salt.
+            # the buyer must approve again before a retry.
             if approval is not None: self.approvals.void(approval.approval_id,now=self.clock(),reason='payment_failed')
             raise
         return result
@@ -478,20 +466,7 @@ class Marketplace:
             c.execute("UPDATE deals SET state='RELEASED' WHERE deal_id=?",(deal_id,))
             from marketplace.user_memory import enqueue_purchase
             enqueue_purchase(c, d, self.clock())
-        self._rate(deal_id)
         return result
-    def _rate(self,deal_id):
-        """Best effort, after the release is committed: a failed rating never undoes a payment."""
-        if self.reputation is None: return None
-        try:
-            deal=self.deal(deal_id)
-            if deal['test_mode']: return None  # only deals settled on chain
-            from marketplace.onchain.reputation import seller_agent_id_for_listing
-            with self.db.tx() as c: agent=seller_agent_id_for_listing(c,deal['listing_id'])
-            return None if agent is None else self.reputation(deal,agent,self.db,self.clock())
-        except Exception as error:
-            import logging; logging.getLogger(__name__).warning('reputation feedback failed for %s: %s',deal_id,type(error).__name__)
-            return None
     def dispute(self,deal_id):
         with self.db.tx() as c:
             d=require(c.one('SELECT * FROM deals WHERE deal_id=?',(deal_id,)))
@@ -512,7 +487,6 @@ class Marketplace:
             else: raise ValueError('Unsupported resolution')
             c.execute('UPDATE deals SET state=? WHERE deal_id=?',(state,deal_id))
             event(c,deal_id,'dispute.resolved',{'action':action},self.clock())
-        if action=='release': self._rate(deal_id)
         return result
     def expire(self):
         count=0

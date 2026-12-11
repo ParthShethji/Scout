@@ -49,30 +49,21 @@ def test_steps_one_and_two_round_trip(client, db):
 
 def test_skip_validation_and_errors(client):
     buyer = client.post('/api/onboarding').json()['buyer_id']
-    for step in ('about_you', 'taste', 'delivery', 'wallet', 'guardrails', 'identity'):
+    for step in ('about_you', 'taste', 'delivery', 'guardrails'):
         assert client.post(f'/api/onboarding/{buyer}/steps/{step}/skip').status_code == 200
     state = client.get(f'/api/onboarding/{buyer}').json()
-    assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['wallet', 'guardrails']
-    secret = '302e020100300506032b657004220420deadbeef'
-    bad = client.put(f'/api/onboarding/{buyer}/steps/wallet', json={'hedera_account_id': secret, 'usdc_allowance_units': 1})
-    assert bad.status_code == 422 and secret not in bad.text
+    assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['guardrails']
     assert client.put(f'/api/onboarding/{buyer}/steps/nope', json={}).status_code == 404
     assert client.get('/api/onboarding/missing-buyer').status_code == 404
-    ok = client.put(f'/api/onboarding/{buyer}/steps/identity', json={'erc8004_agent_id': '42'})
-    assert ok.status_code == 200  # stored as unverified: live ERC-8004 reads are opt-in
-    assert client.post(f'/api/onboarding/{buyer}/steps/identity/skip').status_code == 409
+    assert client.put(f'/api/onboarding/{buyer}/steps/wallet', json={}).status_code == 404  # removed step
 
 
-def test_wallet_and_guardrails_gate_payment(client):
+def test_guardrails_gate_payment(client):
     buyer = client.post('/api/onboarding').json()['buyer_id']
+    assert client.get(f'/api/onboarding/{buyer}').json()['ready_for_payment'] is False
     state = client.put(f'/api/onboarding/{buyer}/steps/guardrails',
                        json={'party_budget_paise': 600000, 'per_item_cap_paise': 250000}).json()
-    assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['wallet']
-    # A self-reported allowance is refused before any chain read; on-chain flows are in test_d3_onboarding_steps.
-    claimed = client.put(f'/api/onboarding/{buyer}/steps/wallet',
-                         json={'hedera_account_id': '0.0.5005', 'usdc_allowance_units': 75_000_000})
-    assert claimed.status_code == 422
-    assert client.get(f'/api/onboarding/{buyer}').json()['ready_for_payment'] is False
+    assert state['ready_for_payment'] is True and state['missing_for_payment'] == []
 
 
 def test_demo_user_seed_is_idempotent(client):
@@ -85,8 +76,7 @@ def test_demo_user_seed_is_idempotent(client):
     assert second['preferences'] == {'flavour': 'chocolate'}
     assert steps['taste']['data']['price_sensitivity'] == 'balanced'
     assert steps['guardrails']['data']['party_budget_paise'] == 600000
-    # No real wallet is invented for the demo: payment stays blocked until W1 supplies one.
-    assert second['ready_for_payment'] is False and second['missing_for_payment'] == ['wallet']
+    assert second['ready_for_payment'] is True and second['missing_for_payment'] == []
 
 
 def test_suggestions_saved_only_on_confirmation(db):

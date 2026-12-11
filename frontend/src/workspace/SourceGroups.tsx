@@ -1,5 +1,5 @@
 import {ArrowRight, LoaderCircle, ShieldCheck, Store} from 'lucide-react';
-import {inr, usdc} from './api';
+import {inr} from './api';
 import {paths} from './router';
 import type {EcommerceGroup, LocalGroup, LocalLine, QuickGroup, TaskView} from './types';
 import {LOCAL_STATUS, cap, missLabel} from './workspaceUtil';
@@ -41,7 +41,6 @@ function LocalCard({taskId, line, busy, actions, canConfirm, canDispute}: {
         {price != null
           ? <strong aria-label={line.agreed_paise != null ? `Agreed ${inr(price)}` : `Quote ${inr(price)}`}>{inr(price)}</strong>
           : <span className="ws-small ws-muted">Up to <strong className="ws-plain">{inr(line.budget_share_paise)}</strong></span>}
-        {line.usdc_units != null && <span className="ws-tiny ws-muted">{usdc(line.usdc_units)}</span>}
       </div>
       <span className={'ws-badge ws-badge--' + st.tone}>{st.label}</span>
       <div className="ws-line__actions">

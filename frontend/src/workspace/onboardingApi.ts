@@ -16,8 +16,6 @@ export class OnboardingError extends ApiError {
 interface FieldIssue {loc?: (string | number)[]; msg?: string; type?: string}
 
 const FIELD_HINTS: Record<string, string> = {
-  hedera_account_id: 'Enter a Hedera account ID such as 0.0.12345.',
-  erc8004_agent_id: 'Enter your agent number, such as 205.',
   zepto_address_ref: "That isn't a saved address reference.",
   instamart_address_ref: "That isn't a saved address reference.",
 };
@@ -82,13 +80,13 @@ function mockStep<S extends StepId>(step: S): StepState {
   return mockState.steps.find(s => s.step === step)!;
 }
 function derive() {
-  const about = mockStep('about_you'), taste = mockStep('taste'), wallet = mockStep('wallet'), guard = mockStep('guardrails');
+  const about = mockStep('about_you'), taste = mockStep('taste'), guard = mockStep('guardrails');
   const diet = about.status === 'complete' ? (about.data as {dietary: {eggless: boolean; vegetarian: boolean; allergies: string[]}}).dietary : null;
   const t = taste.status === 'complete' ? taste.data as {favourite_flavours: string[]; avoid_items: string[]} : null;
   mockState.hard_constraints = {scope: 'food', source: 'onboarding', allergens: diet?.allergies ?? [], avoid: t?.avoid_items ?? [],
     dietary: (['eggless', 'vegetarian'] as const).filter(k => diet?.[k])};
   mockState.preferences = t?.favourite_flavours[0] ? {flavour: t.favourite_flavours[0]} : {};
-  const missing = [wallet, guard].filter(s => s.status !== 'complete').map(s => s.step as string);
+  const missing = [guard].filter(s => s.status !== 'complete').map(s => s.step as string);
   mockState.missing_for_payment = missing;
   mockState.ready_for_payment = missing.length === 0;
 }
@@ -101,19 +99,6 @@ function mockSave(step: StepId, data: Record<string, unknown>): OnboardingState 
     if (!(g.party_budget_paise > 0)) throw new OnboardingError('Some answers need another look.', 422, {party_budget_paise: 'Enter an amount above zero.'});
     if (!(g.per_item_cap_paise > 0)) throw new OnboardingError('Some answers need another look.', 422, {per_item_cap_paise: 'Enter an amount above zero.'});
     if (g.per_item_cap_paise > g.party_budget_paise) throw new OnboardingError('Per-item cap cannot exceed the party budget', 422, {}, 'Per-item cap cannot exceed the party budget');
-  }
-  if (step === 'wallet') {
-    const id = String(data.hedera_account_id ?? '');
-    if (Object.keys(data).length !== 1 || !/^\d{1,5}\.\d{1,5}\.\d{1,12}$/.test(id))
-      throw new OnboardingError('Some answers need another look.', 422, {hedera_account_id: FIELD_HINTS.hedera_account_id});
-    data = {...(fx.onboardingState.steps[3].data as object), hedera_account_id: id, observed_at: now};
-    mockState.links = {...mockState.links!, wallet_account: `https://hashscan.io/testnet/account/${id}`};
-  }
-  if (step === 'identity') {
-    const id = String(data.erc8004_agent_id ?? '');
-    if (!/^[0-9]{1,78}$/.test(id)) throw new OnboardingError('Some answers need another look.', 422, {erc8004_agent_id: FIELD_HINTS.erc8004_agent_id});
-    data = {erc8004_agent_id: id, status: 'verified', verified: true, verified_at: now, observed_at: now,
-      agent_registry: 'eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e', reasons: [], warnings: []};
   }
   Object.assign(s, {status: 'complete', data, updated_at: now});
   derive();
@@ -135,11 +120,6 @@ export const onboardingApi = {
     derive();
     return mockState;
   }) : call<OnboardingState>(`/${enc(buyerId)}/steps/${step}/skip`, 'POST'),
-  refreshWallet: (buyerId: string) => MOCK ? later(() => {
-    const w = mockStep('wallet');
-    if (w.data) (w.data as {observed_at: string}).observed_at = new Date().toISOString();
-    return mockState;
-  }) : call<OnboardingState>(`/${enc(buyerId)}/wallet/refresh`, 'POST'),
   /** Links the basket account named by its access code. The code is sent once as a bearer header and never stored. */
   linkBasket: (buyerId: string, accessCode: string) => MOCK ? later(() => {
     if (!accessCode.trim()) throw new OnboardingError('A bearer credential is required', 401, {}, 'A bearer credential is required');
@@ -177,6 +157,4 @@ export const onboardingApi = {
 
 // ----- formatting -----------------------------------------------------------------------------------
 export const rupees = (paise: number | null | undefined) => paise == null ? '' : String(Math.round(paise / 100));
-export const usdcAmount = (units: number | null | undefined) => units == null ? '—'
-  : (units / 1e6).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' USDC';
 export const splitList = (text: string) => text.split(/[,\n]/).map(s => s.trim()).filter(Boolean);

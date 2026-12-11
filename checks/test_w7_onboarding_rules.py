@@ -12,13 +12,6 @@ from marketplace.onboarding import (DEMO_ANSWERS, SENSITIVITY_WEIGHTS, apply_ste
 NOW = datetime(2026, 12, 3, tzinfo=timezone.utc)
 
 
-def wallet(allowance=50_000_000, **extra):
-    record = {'hedera_account_id': '0.0.5005', 'status': 'verified', 'token_id': '0.0.429274',
-              'spender_id': '0.0.11711193', 'observed_at': NOW.isoformat(), 'usdc_associated': True,
-              'usdc_balance_units': 1_000_000, 'usdc_allowance_units': allowance}
-    return record | extra
-
-
 def fresh():
     return ProfileInput().model_dump()
 
@@ -81,12 +74,6 @@ def test_city_alias_and_validation():
 
 
 def test_private_step_fields_reject_secrets_and_raw_addresses():
-    with pytest.raises(ValidationError):  # private key instead of account ID
-        apply_step(fresh(), 'wallet', wallet(hedera_account_id='302e020100300506032b6570'), NOW)
-    with pytest.raises(ValidationError):
-        apply_step(fresh(), 'wallet', wallet(private_key='x'), NOW)
-    with pytest.raises(ValidationError):  # an unverified read can never carry an allowance
-        apply_step(fresh(), 'wallet', wallet(status='unverified'), NOW)
     with pytest.raises(ValidationError):  # raw address text is not a saved-address reference
         apply_step(fresh(), 'delivery', {'zepto_address_ref': '12 MG Road, Bengaluru', 'zepto_connection_id': 'c1'}, NOW)
     with pytest.raises(ValidationError):  # self-reported connection flags are gone
@@ -95,27 +82,19 @@ def test_private_step_fields_reject_secrets_and_raw_addresses():
         apply_step(fresh(), 'delivery', {'zepto_address_ref': 'addr_1'}, NOW)
     with pytest.raises(ValidationError):
         apply_step(fresh(), 'guardrails', {'party_budget_paise': 100, 'per_item_cap_paise': 200}, NOW)
-    with pytest.raises(ValidationError):
-        apply_step(fresh(), 'identity', {'erc8004_agent_id': 'abc'}, NOW)
+    for removed in ('wallet', 'identity'):  # on-chain steps no longer exist
+        with pytest.raises(LookupError):
+            apply_step(fresh(), removed, {}, NOW)
 
 
 def test_guardrail_defaults_and_payment_readiness():
     profile = onboarded(guardrails={'party_budget_paise': 600000, 'per_item_cap_paise': 300000})
     data = profile['onboarding']['steps']['guardrails']['data']
     assert (data['approval_mode'], data['payment_mode']) == ('approve_final', 'test')
-    assert ready_for_payment(fresh()) == (False, ['wallet', 'guardrails'])
-    assert ready_for_payment(profile) == (False, ['wallet'])
-    zero = apply_step(profile, 'wallet', wallet(0), NOW)
-    assert ready_for_payment(zero) == (False, ['wallet.usdc_allowance_units'])
-    unverified = apply_step(profile, 'wallet', wallet(None, status='unverified', usdc_associated=None,
-                                                      usdc_balance_units=None, reason='mirror_ConnectError'), NOW)
-    assert ready_for_payment(unverified) == (False, ['wallet.unverified'])
-    other_spender = apply_step(profile, 'wallet', wallet(spender_id='0.0.1'), NOW)
-    assert ready_for_payment(other_spender) == (False, ['wallet.spender_id'])
-    ready = apply_step(profile, 'wallet', wallet(), NOW)
-    assert ready_for_payment(ready) == (True, [])
+    assert ready_for_payment(fresh()) == (False, ['guardrails'])
+    assert ready_for_payment(profile) == (True, [])
     # Skipping is allowed but never satisfies the payment requirement.
-    assert ready_for_payment(apply_step(fresh(), 'wallet', None, NOW))[1] == ['wallet', 'guardrails']
+    assert ready_for_payment(apply_step(fresh(), 'guardrails', None, NOW))[1] == ['guardrails']
 
 
 def test_skip_rules_and_state_view():
@@ -123,8 +102,8 @@ def test_skip_rules_and_state_view():
     view = state_view('b1', profile)
     statuses = {s['step']: s['status'] for s in view['steps']}
     assert statuses == {'about_you': 'pending', 'taste': 'pending', 'delivery': 'skipped',
-                        'wallet': 'pending', 'guardrails': 'pending', 'identity': 'pending'}
-    assert [s['step'] for s in view['steps'] if s['required_before_payment']] == ['wallet', 'guardrails']
+                        'guardrails': 'pending'}
+    assert [s['step'] for s in view['steps'] if s['required_before_payment']] == ['guardrails']
     assert view['delivery']['state'] == 'not_linked'
     profile = apply_step(profile, 'delivery', {'zepto_address_ref': 'addr_1', 'zepto_connection_id': 'c1'}, NOW)
     with pytest.raises(ValueError, match='already complete'):
@@ -132,10 +111,9 @@ def test_skip_rules_and_state_view():
 
 
 def test_ranking_profile_excludes_private_onboarding():
-    profile = onboarded(about_you=DEMO_ANSWERS['about_you'], guardrails=DEMO_ANSWERS['guardrails'],
-                        wallet=wallet(1))
+    profile = onboarded(about_you=DEMO_ANSWERS['about_you'], guardrails=DEMO_ANSWERS['guardrails'])
     view = str(ranking_profile(profile))
-    assert '600000' not in view and '0.0.5005' not in view and 'eggless' not in view
+    assert '600000' not in view and 'eggless' not in view
 
 
 def test_suggestions_are_proposals_only():

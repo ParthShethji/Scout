@@ -27,12 +27,6 @@ export function describeError(e: unknown): {code: string; message: string} {
   return {code: 'error', message: 'Something went wrong'};
 }
 
-/** USDC with trailing zeros trimmed: 10000 units -> "0.01 USDC". */
-export function usdcShort(units: number | null | undefined): string {
-  if (units == null) return '—';
-  return (units / 1e6).toFixed(4).replace(/\.?0+$/, '') + ' USDC';
-}
-
 export function clock(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'});

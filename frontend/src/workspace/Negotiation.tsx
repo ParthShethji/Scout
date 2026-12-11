@@ -1,9 +1,9 @@
 // Screen 2 · Negotiation with a local seller (#/tasks/:id/lines/:line/negotiation). Workstream C.
 import React, {useEffect, useState} from 'react';
 import {Ban, Check, LoaderCircle, ShieldCheck} from 'lucide-react';
-import {inr, tasksApi, usdc} from './api';
+import {inr, tasksApi} from './api';
 import type {LocalLine, LocalStatus, Message, NegotiationView, OfferStep, SellerChecked, TaskView} from './types';
-import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Skeleton, clock, describeError, usdcShort, useLoad} from './detail-ui';
+import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Skeleton, clock, describeError, useLoad} from './detail-ui';
 import './negotiation.css';
 
 const STATUS_LABEL: Record<LocalStatus, string> = {
@@ -67,7 +67,6 @@ export default function Negotiation({taskId, lineId, navigate}: DetailProps) {
             <section className="dt-card dt-card-strong">
               <h2 className="ng-h-lg">Deal terms</h2>
               <div className="dt-row"><span>Price</span><span>{inr(view.agreed_paise ?? lastOffer(view.offers)?.price_paise)}</span></div>
-              <div className="dt-row"><span>Paid as</span><span>{view.usdc_units == null ? '—' : `${usdc(view.usdc_units).replace(' USDC', '')} ${task?.settings.payment_mode === 'real' ? '' : 'testnet '}USDC`}</span></div>
               <div className="dt-row"><span>How</span><span>Held in escrow until delivery</span></div>
               <div className="dt-row"><span>If it goes wrong</span><span>Dispute keeps money held</span></div>
               {(view.can_negotiate || view.can_accept) && (
@@ -111,9 +110,6 @@ function SellersPanel({view, line}: {view: NegotiationView; line: LocalLine | nu
       <h2>Sellers checked</h2>
       {view.sellers.length === 0 && <p className="dt-small dt-muted">No sellers checked yet.</p>}
       {view.sellers.map(s => <SellerCard key={(s.agent_id ?? '') + s.name} s={s} status={view.status} line={line} />)}
-      <p className="ng-fee-note">
-        Each quote costs a small fee ({view.quote_fee_usdc_units != null ? usdcShort(view.quote_fee_usdc_units) : '0.01 USDC'}), paid by your agent only when a quote is actually issued.
-      </p>
     </aside>
   );
 }
@@ -134,7 +130,7 @@ function SellerCard({s, status, line}: {s: SellerChecked; status: LocalStatus; l
       </div>
       {verified && (
         <div className="ng-verified"><ShieldCheck size={15} aria-hidden="true" />
-          {verifiedCheck ?? (s.agent_id ? `Verified agent #${s.agent_id} on Hedera` : 'Verified agent on Hedera')}
+          {verifiedCheck ?? 'Verified seller agent'}
         </div>
       )}
       {otherChecks.length > 0 && (
@@ -146,11 +142,6 @@ function SellerCard({s, status, line}: {s: SellerChecked; status: LocalStatus; l
         <p className="ng-reason">{s.reason ?? 'Did not pass checks'} — Scout won't pay or share details with it.</p>
       )}
       {s.status === 'considered' && s.reason && <p className="ng-reason">{s.reason}</p>}
-      {seller?.registration_url && (
-        <a className="dt-ext" href={seller.registration_url} target="_blank" rel="noopener noreferrer">
-          Registration ↗<span className="dt-sr"> (opens in a new tab)</span>
-        </a>
-      )}
     </article>
   );
 }
@@ -212,7 +203,7 @@ function Conversation({messages, sellerName}: {messages: Message[]; sellerName: 
             <li key={i} className={'ng-system' + (m.blocked ? ' is-blocked' : '')}>
               {m.blocked && <Ban size={14} aria-hidden="true" />}
               <span>{m.text}</span>
-              {m.link && <> · <a href={m.link} target="_blank" rel="noopener noreferrer">HashScan ↗<span className="dt-sr"> (opens in a new tab)</span></a></>}
+             
             </li>
           ) : (
             <li key={i} className={`ng-msg ng-msg-${m.role}`}>

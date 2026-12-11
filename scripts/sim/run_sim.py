@@ -1,8 +1,8 @@
 """Day 5 safety simulation (offline): python scripts/sim/run_sim.py [--runs 200] [--seed 5] [--workers 8]
 
 Runs from the repository root with PYTHONPATH=.:agentic_commerce. Each worker process uses its own
-temporary Supabase schema (isolated_database) and is dropped afterwards; no chain, no LLM, no live
-Zepto. Writes the summary JSON (default deployments/day5-simulation.json) and prints the judges'
+temporary Supabase schema (isolated_database) and is dropped afterwards; no LLM, no live
+Zepto. Writes the summary JSON (default reports/day5-simulation.json) and prints the judges'
 sentence. Exit code 1 if any invariant is violated or a run errored.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ def main(argv=None) -> int:
     parser.add_argument('--workers', type=int, default=8,
                         help='parallel worker processes, one temporary schema and DB connection each '
                              '(the Supabase session pooler allows 15 clients in total)')
-    parser.add_argument('--out', default=str(ROOT / 'deployments' / 'day5-simulation.json'))
+    parser.add_argument('--out', default=str(ROOT / 'reports' / 'day5-simulation.json'))
     parser.add_argument('--runs-out', default=None, help='optional JSON lines file with every run')
     args = parser.parse_args(argv)
     from marketplace.simulation import simulate

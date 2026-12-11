@@ -1,10 +1,10 @@
-// The six onboarding step cards (build plan section 1-0). Each saves through onboardingApi and shows the
+// The onboarding step cards (build plan section 1-0). Each saves through onboardingApi and shows the
 // backend's own validation messages next to the field they belong to.
 import {useId, useState} from 'react';
-import {Check, CircleAlert, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldCheck, Wallet} from 'lucide-react';
+import {Check, CircleAlert, LoaderCircle, Lock} from 'lucide-react';
 import {inr} from './api';
-import {OnboardingError, onboardingApi, rupees, splitList, usdcAmount} from './onboardingApi';
-import {stepData, stepStatus, type OnboardingState, type PriceSensitivity, type StepId} from './onboardingTypes';
+import {OnboardingError, onboardingApi, rupees, splitList} from './onboardingApi';
+import {STEP_IDS, stepData, stepStatus, type OnboardingState, type PriceSensitivity, type StepId} from './onboardingTypes';
 import type {ApprovalMode, PaymentMode} from './types';
 import {MODE_HINT, MODE_LABEL, cap, relativeTime} from './workspaceUtil';
 
@@ -15,12 +15,8 @@ export const STEP_META: Record<StepId, {title: string; short: string; lede: stri
     lede: 'Favourites help Scout rank options. Anything on your avoid list is left out completely.'},
   delivery: {title: 'Delivery', short: 'Delivery',
     lede: 'Connect the quick-commerce accounts Scout may fill a cart on, and the saved address to deliver to.'},
-  wallet: {title: 'Agent wallet', short: 'Wallet',
-    lede: "Scout pays local sellers in USDC (a digital dollar) on Hedera's test network. Your money stays in your own wallet until you approve an order."},
   guardrails: {title: 'Guardrails', short: 'Guardrails',
     lede: 'Your private spending limits and how often Scout should check with you. Sellers never see these numbers.'},
-  identity: {title: 'Agent identity', short: 'Identity',
-    lede: "Your buyer agent's public ID on the agent registry (ERC-8004), so sellers can check who they're dealing with."},
 };
 
 export interface StepProps {
@@ -64,7 +60,7 @@ function useSave(props: StepProps, step: StepId) {
 
 function Badges({step, state}: {step: StepId; state: OnboardingState}) {
   const status = stepStatus(state, step);
-  const required = step === 'wallet' || step === 'guardrails';
+  const required = step === 'guardrails';
   return (
     <div className="ob-badges">
       {required && <span className="ws-badge ws-badge--held"><Lock size={12} aria-hidden="true"/> Required before paying</span>}
@@ -82,7 +78,7 @@ function StepFrame({step, props, err, children, footer}: {
   return (
     <section className="ob-card" aria-labelledby="ob-step-h">
       <div className="ob-card__head">
-        <div className="ws-eyebrow">STEP {props.index + 1} OF 6</div>
+        <div className="ws-eyebrow">STEP {props.index + 1} OF {STEP_IDS.length}</div>
         <h1 id="ob-step-h" tabIndex={-1} className="ob-card__title">{meta.title}</h1>
         <p className="ob-lede">{meta.lede}</p>
         <Badges step={step} state={props.state}/>
@@ -97,10 +93,10 @@ function StepFrame({step, props, err, children, footer}: {
 }
 
 /** Back · Skip for now · Save & continue. A saved step offers "Continue" instead of "Skip". Steps whose saving
- * happens inline (delivery, wallet, identity) pass ``inline``: their footer only moves between steps. */
+ * happens inline (delivery) passes ``inline``: their footer only moves between steps. */
 function Footer({props, step, busy, skip, inline}: {props: StepProps; step: StepId; busy: string | null; skip: () => void; inline?: boolean}) {
   const done = stepStatus(props.state, step) === 'complete';
-  const required = step === 'wallet' || step === 'guardrails';
+  const required = step === 'guardrails';
   return (
     <>
       {props.onBack ? <button type="button" className="ws-btn" onClick={props.onBack} disabled={!!busy}>Back</button> : <span/>}
@@ -323,100 +319,7 @@ export function DeliveryStep(props: StepProps) {
   );
 }
 
-// ----- 4 · Wallet ------------------------------------------------------------------------------------
-
-const PAY_MISSING: Record<string, string> = {
-  wallet: 'Add your Hedera testnet account below.',
-  'wallet.not_found': "We couldn't find that account on Hedera's test network. Check the ID.",
-  'wallet.unverified': "We couldn't reach Hedera just now. Press Refresh in a moment.",
-  'wallet.spender_id': 'The allowance must be for Scout’s payment contract.',
-  'wallet.usdc_association': 'Turn on USDC for this account in your wallet app (it’s called “associating” the token).',
-  'wallet.usdc_allowance_units': 'Give Scout’s payment contract an allowance in your wallet app, then press Refresh.',
-  guardrails: 'Set your guardrails in the next step.',
-};
-
-function WalletStatus({state, busy, onRefresh}: {state: OnboardingState; busy: string | null; onRefresh: () => void}) {
-  const w = stepData(state, 'wallet');
-  if (!w) return null;
-  const tone = w.status === 'verified' ? 'ok' : w.status === 'not_found' ? 'refused' : 'held';
-  const title = {verified: 'Agent wallet connected', not_found: 'Account not found', unverified: "Couldn't check right now"}[w.status];
-  const short = (a: string) => a.slice(0, 6) + '…' + a.slice(-4);
-  const missing = state.missing_for_payment.filter(m => m.startsWith('wallet'));
-  return (
-    <div className={'ob-observed ob-observed--' + tone} aria-live="polite">
-      <div className="ws-spread ws-center">
-        <strong className="ob-observed__title">{w.status === 'verified' ? <ShieldCheck size={16} aria-hidden="true"/> : <CircleAlert size={16} aria-hidden="true"/>}{title}</strong>
-        <button type="button" className="ws-btn ob-btn--sm" onClick={onRefresh} disabled={!!busy} aria-busy={busy === 'refresh'}>
-          <RefreshCw size={14} aria-hidden="true" className={busy === 'refresh' ? 'ws-spin' : undefined}/>Refresh
-        </button>
-      </div>
-      {w.status === 'verified' && (
-        <div className="ob-wallet">
-          <span className="ob-wallet__icon" aria-hidden="true"><Wallet size={18}/></span>
-          <div className="ob-wallet__id">
-            <span className="ob-wallet__addr" title={w.evm_address ?? undefined}>{w.evm_address ? short(w.evm_address) : w.hedera_account_id}</span>
-            <span className="ob-wallet__sub">{w.hedera_account_id} · Hedera testnet</span>
-          </div>
-          <span className="ob-wallet__pill"><span className="ob-wallet__dot" aria-hidden="true"/>Connected</span>
-        </div>
-      )}
-      <dl className="ob-facts">
-        {w.status !== 'verified' && <div><dt>Account</dt><dd>{w.hedera_account_id}</dd></div>}
-        {w.status === 'verified' && <>
-          <div><dt>Accepts USDC</dt><dd>{w.usdc_associated ? 'Yes' : 'Not yet'}</dd></div>
-          <div><dt>USDC balance</dt><dd>{usdcAmount(w.usdc_balance_units)}</dd></div>
-          <div><dt>Allowance for Scout</dt><dd className={w.usdc_allowance_units ? 'ob-strong' : ''}>{usdcAmount(w.usdc_allowance_units)}</dd></div>
-        </>}
-        <div><dt>Checked</dt><dd><time dateTime={w.observed_at}>{ago(w.observed_at)}</time> · read from the public Hedera record</dd></div>
-      </dl>
-      {missing.length > 0 && <ul className="ob-todo">{missing.map(m => <li key={m}>{PAY_MISSING[m] ?? m}</li>)}</ul>}
-      {state.links?.wallet_account && (
-        <a className="ws-link" href={state.links.wallet_account} target="_blank" rel="noreferrer">
-          View on HashScan <ExternalLink size={13} aria-hidden="true"/><span className="ws-sr"> (opens in a new tab)</span>
-        </a>
-      )}
-    </div>
-  );
-}
-
-export function WalletStep(props: StepProps) {
-  const saved = stepData(props.state, 'wallet');
-  const [account, setAccount] = useState(saved?.hedera_account_id ?? '');
-  const [changing, setChanging] = useState(false);
-  const connected = saved?.status === 'verified' && !changing;
-  const {busy, err, run, skip, fields} = useSave(props, 'wallet');
-  const id = useId();
-  const check = (e: React.FormEvent) => {
-    e.preventDefault();
-    run('check', () => onboardingApi.save(props.buyer, 'wallet', {hedera_account_id: account.trim()}))
-      .then(() => setChanging(false));
-  };
-  return (
-    <StepFrame step="wallet" props={props} err={err}
-      footer={<Footer props={props} step="wallet" busy={busy} skip={skip} inline/>}>
-      {!connected && <><form className="ob-inline" onSubmit={check} noValidate>
-        <Field id={id + 'w'} label="Hedera testnet account ID" hint="Looks like 0.0.12345. You'll find it in your wallet app (e.g. HashPack)." error={fields.hedera_account_id}>
-          <input id={id + 'w'} className="ob-input" value={account} onChange={e => setAccount(e.target.value)} placeholder="0.0.12345"
-            inputMode="decimal" autoComplete="off" spellCheck={false} {...describe(id + 'w', true, fields.hedera_account_id)}/>
-        </Field>
-        <button type="submit" className="ws-btn ws-btn--primary" disabled={!!busy || !account.trim()} aria-busy={busy === 'check'}>
-          {busy === 'check' && <LoaderCircle size={16} className="ws-spin" aria-hidden="true"/>}{busy === 'check' ? 'Checking…' : saved ? 'Save & check again' : 'Save & check'}
-        </button>
-      </form>
-      <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Scout only needs your account ID. It will never ask for your private key or recovery phrase, so never paste them anywhere in Scout.</p></>}
-      <WalletStatus state={props.state} busy={busy} onRefresh={() => run('refresh', () => onboardingApi.refreshWallet(props.buyer))}/>
-      {connected && <button type="button" className="ws-link ob-wallet__change" onClick={() => setChanging(true)}>Change wallet</button>}
-      <details className="ob-explain">
-        <summary>What's an allowance?</summary>
-        <p>An allowance is a spending limit you set from your own wallet. Scout's payment contract{props.state.links?.payment_collector
-          ? <> (<a href={props.state.links.payment_collector} target="_blank" rel="noreferrer">0.0.11711193<span className="ws-sr"> (opens in a new tab)</span></a>)</> : ''} can collect
-          up to that amount, and only for an order you've approved. Payments are held in escrow until you confirm delivery. Lower or remove it any time in your wallet.</p>
-      </details>
-    </StepFrame>
-  );
-}
-
-// ----- 5 · Guardrails --------------------------------------------------------------------------------
+// ----- 4 · Guardrails --------------------------------------------------------------------------------
 
 const MODES: ApprovalMode[] = ['approve_each', 'approve_final', 'trusted_within_limits'];
 const toPaise = (v: string) => { const n = Number(v.replace(/[,\s₹]/g, '')); return Number.isFinite(n) && v.trim() ? Math.round(n * 100) : NaN; };
@@ -485,61 +388,6 @@ export function GuardrailsStep(props: StepProps) {
   );
 }
 
-// ----- 6 · Identity ----------------------------------------------------------------------------------
-
-const ID_REASONS: Record<string, string> = {
-  live_hedera_disabled: "Live checks are switched off on this server, so Scout saved your ID but couldn't confirm it yet.",
-  verifier_failed: "Couldn't reach the agent registry. Press Refresh in a moment.",
-};
-
-export function IdentityStep(props: StepProps) {
-  const saved = stepData(props.state, 'identity');
-  const [agent, setAgent] = useState(saved?.erc8004_agent_id ?? '');
-  const {busy, err, run, skip, fields} = useSave(props, 'identity');
-  const id = useId();
-  const check = (key: string, value: string) => run(key, () => onboardingApi.save(props.buyer, 'identity', {erc8004_agent_id: value}));
-  const tone = saved?.status === 'verified' ? 'ok' : saved?.status === 'rejected' ? 'refused' : 'held';
-  return (
-    <StepFrame step="identity" props={props} err={err}
-      footer={<Footer props={props} step="identity" busy={busy} skip={skip} inline/>}>
-      <form className="ob-inline" onSubmit={e => { e.preventDefault(); check('check', agent.trim()); }} noValidate>
-        <Field id={id + 'i'} label="Buyer agent ID" hint="The number your agent got when it was registered, e.g. 205." error={fields.erc8004_agent_id}>
-          <input id={id + 'i'} className="ob-input ob-input--short" inputMode="numeric" value={agent} onChange={e => setAgent(e.target.value)} placeholder="205"
-            autoComplete="off" {...describe(id + 'i', true, fields.erc8004_agent_id)}/>
-        </Field>
-        <button type="submit" className="ws-btn ws-btn--primary" disabled={!!busy || !agent.trim()} aria-busy={busy === 'check'}>
-          {busy === 'check' && <LoaderCircle size={16} className="ws-spin" aria-hidden="true"/>}{busy === 'check' ? 'Checking…' : 'Save & verify'}
-        </button>
-      </form>
-      {saved && (
-        <div className={'ob-observed ob-observed--' + tone} aria-live="polite">
-          <div className="ws-spread ws-center">
-            <strong className="ob-observed__title">
-              {saved.verified ? <ShieldCheck size={16} aria-hidden="true"/> : <CircleAlert size={16} aria-hidden="true"/>}
-              {saved.verified ? 'Verified on the agent registry' : saved.status === 'rejected' ? "This ID didn't pass the check" : 'Saved, not verified yet'}
-            </strong>
-            <button type="button" className="ws-btn ob-btn--sm" disabled={!!busy} aria-busy={busy === 'refresh'} onClick={() => check('refresh', saved.erc8004_agent_id)}>
-              <RefreshCw size={14} aria-hidden="true" className={busy === 'refresh' ? 'ws-spin' : undefined}/>Refresh
-            </button>
-          </div>
-          <dl className="ob-facts">
-            <div><dt>Agent</dt><dd>#{saved.erc8004_agent_id}</dd></div>
-            <div><dt>Checked</dt><dd><time dateTime={saved.observed_at}>{ago(saved.observed_at)}</time></dd></div>
-          </dl>
-          {(saved.reasons.length > 0 || saved.warnings.length > 0) && (
-            <ul className="ob-todo">{[...saved.reasons, ...saved.warnings].map(r => <li key={r}>{ID_REASONS[r] ?? r}</li>)}</ul>
-          )}
-          {props.state.links?.identity_registry && (
-            <a className="ws-link" href={props.state.links.identity_registry} target="_blank" rel="noreferrer">
-              View the registry on HashScan <ExternalLink size={13} aria-hidden="true"/><span className="ws-sr"> (opens in a new tab)</span>
-            </a>
-          )}
-        </div>
-      )}
-    </StepFrame>
-  );
-}
-
 export const STEP_COMPONENTS: Record<StepId, (p: StepProps) => React.ReactElement> = {
-  about_you: AboutYouStep, taste: TasteStep, delivery: DeliveryStep, wallet: WalletStep, guardrails: GuardrailsStep, identity: IdentityStep,
+  about_you: AboutYouStep, taste: TasteStep, delivery: DeliveryStep, guardrails: GuardrailsStep,
 };

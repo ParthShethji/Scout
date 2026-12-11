@@ -1,10 +1,9 @@
 """Day 5 edge cases over the task API (/api/tasks), offline.
 
 Temporary Supabase schema (isolated_database, one session connection with normal BEGIN..COMMIT per
-transaction), mock ledger, mutable fake ERC-8004 verifier, in-process fake Zepto store, controlled
+transaction), mock ledger, mutable fake seller verifier, in-process fake Zepto store, controlled
 clock. Real Zepto ordering and payment tools are never reachable: the store is the double and the
-payment mode is test. Live evidence for the on-chain halves of these cases is cited in
-docs/day5-safety.md (Day 1 replay reverts, Day 4 revoked allowance / reclaim after expiry).
+payment mode is test.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +18,6 @@ from marketplace.approvals import ApprovalConsumed, ApprovalService
 from marketplace.db import dumps, isolated_database, loads
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
 from marketplace.seed import seed
-from marketplace.sellers import SELLERS
 from marketplace.sellers.seed import seed_cake_shops
 from marketplace.sellers.verification import Verification
 from marketplace.service import Marketplace, deal_content_hash
@@ -32,29 +30,29 @@ from marketplace.zepto_fake import FakeZeptoStore
 
 START = datetime(2026, 12, 3, 6, 30, tzinfo=timezone.utc)
 REQUEST = "Riya's birthday party on Saturday for 15 guests in Bengaluru, with decorations and snacks"
-ENV = {'SCOUT_ZEPTO_FAKE': '1', 'SCOUT_INR_PER_USDC': '85', 'SCOUT_USDC_DEMO_SCALE': '0.01'}
+ENV = {'SCOUT_ZEPTO_FAKE': '1'}
 
 
 class Identity:
-    """Mutable verifier: Crumbs (206) verifies until the test says otherwise."""
+    """Mutable verifier: Crumbs verifies until the test says otherwise."""
 
     def __init__(self):
         self.reasons = []
 
     def __call__(self, record):
-        if record.agent_id == 206 and not self.reasons:
-            return Verification(record.seller_id, 206, 'verified', True, 'fake')
-        return Verification(record.seller_id, record.agent_id or record.claimed_agent_id, 'rejected', False, 'fake',
-                            list(self.reasons) or ['agent is not registered in the ERC-8004 Identity Registry'])
+        if record.seller_id == 'crumbs' and not self.reasons:
+            return Verification(record.seller_id, 'verified', True, 'fake')
+        return Verification(record.seller_id, 'rejected', False, 'fake',
+                            list(self.reasons) or ['seller is not in the agent registry'])
 
 
 class Ledger(MockLedger):
-    """MockLedger whose hold can be made to revert, like authorize after the allowance was revoked."""
-    revoked = False
+    """MockLedger whose hold can be made to fail, like a declined payment."""
+    declining = False
 
     def hold(self, c, deal, now):
-        if self.revoked:
-            raise ValueError('Escrow authorize reverted: AMOUNT_EXCEEDS_ALLOWANCE')
+        if self.declining:
+            raise ValueError('Payment declined by the ledger')
         return super().hold(c, deal, now)
 
 
@@ -70,11 +68,8 @@ def env():
             identity, ledger, store = Identity(), Ledger(), FakeZeptoStore()
             approvals = ApprovalService(db, env=ENV)
 
-            def quotes(seller_id, request):
-                return {'quote': SELLERS[seller_id].shop.quote(request, clock()),
-                        'payment': {'transaction_id': '0.0.1@1.2', 'usdc_units': 10000}}
-            market = Marketplace(db, clock=clock, approvals=approvals, seller_verifier=identity, quote_fetcher=quotes,
-                                 settlement=ledger, reputation=lambda *a: None)
+            market = Marketplace(db, clock=clock, approvals=approvals, seller_verifier=identity,
+                                 settlement=ledger)
 
             def sleep(seconds):
                 now[0] += timedelta(seconds=seconds)
@@ -194,20 +189,20 @@ def test_listing_turning_non_eggless_after_approval_stops_the_whole_payment(env)
     assert money(db) == {'holds': 0, 'receipts': 1}
 
 
-# ----- seller identity ----------------------------------------------------------------------------------
-@pytest.mark.parametrize('reasons', [['agent is not registered in the ERC-8004 Identity Registry'],
-                                     ['payout address does not match the expected escrow recipient']])
-def test_seller_identity_or_payout_changed_after_agreement_gets_no_hold(env, reasons):
+# ----- seller verification ----------------------------------------------------------------------------------
+@pytest.mark.parametrize('reasons', [['seller is not in the agent registry'],
+                                     ["seller agent status is 'suspended', not active"]])
+def test_seller_unverified_after_agreement_gets_no_hold(env, reasons):
     e = env
     client, db = e['client'], e['db']
     tid, line, deal_id = approved(e, fill=False)
     e['identity'].reasons = reasons
     detail = refused(client.post(f'/api/tasks/{tid}/execute'), 409, 'invalid_state')
-    assert detail['message'] == f'Hold refused: seller failed ERC-8004 verification: {reasons[0]}. Nothing was paid.'
+    assert detail['message'] == f'Hold refused: seller failed verification: {reasons[0]}. Nothing was paid.'
     assert money(db)['holds'] == 0
     assert one(db, 'SELECT state FROM deals WHERE deal_id=?', deal_id)['state'] == 'TIMEOUT'
-    assert timeline_kinds(client, tid)['deal.refused']['detail'].startswith('seller failed ERC-8004 verification')
-    # Sourcing again: the seller is now screened out before quoting (no paid quote, no thread).
+    assert timeline_kinds(client, tid)['deal.refused']['detail'].startswith('seller failed verification')
+    # Sourcing again: the seller is now screened out before quoting (no quote, no thread).
     refused(client.post(f'/api/tasks/{tid}/lines/{line}/source'), 409, 'no_sellers')
 
 
@@ -217,21 +212,20 @@ def test_unregistered_seller_is_never_quoted_or_paid(env):
     tid, line = sourced(e)
     neg = ok(client.get(f'/api/tasks/{tid}/lines/{line}/negotiation'))
     sugar = next(s for s in neg['sellers'] if s['name'] == 'Sugar Rush Bakery')
-    assert sugar == {**sugar, 'status': 'rejected', 'reason': 'Not a registered agent', 'verified': False, 'agent_id': None}
+    assert sugar == {**sugar, 'status': 'rejected', 'reason': 'seller is not in the agent registry', 'verified': False,
+                      'agent_id': 'sugar-rush'}
     with db.tx() as c:
         assert c.one("SELECT count(*) n FROM threads WHERE listing_id LIKE ?", ('sugar-rush%',))['n'] == 0
-        assert c.one("SELECT count(*) n FROM events WHERE kind='quote.paid' AND payload->>'listing_id' LIKE ?",
-                     ('sugar-rush%',))['n'] == 0
     # Even pushed directly, the marketplace refuses to accept an unregistered seller's offer.
     with db.tx() as c:
         crumbs = c.one("SELECT thread_id FROM threads WHERE listing_id='crumbs-chocolate'")['thread_id']
-    e['identity'].reasons = ['agent is not registered in the ERC-8004 Identity Registry']
-    with pytest.raises(ValueError, match='Offer refused: seller failed ERC-8004 verification'):
+    e['identity'].reasons = ['seller is not in the agent registry']
+    with pytest.raises(ValueError, match='Offer refused: seller failed verification'):
         e['market'].accept(crumbs)
     assert one(db, 'SELECT count(*) n FROM deals')['n'] == 0
 
 
-# ----- replayed payment, expired authorization, revoked allowance -------------------------------------------
+# ----- replayed payment, expired approval, failed payment -------------------------------------------
 def test_second_hold_for_the_same_deal_moves_nothing(env):
     e = env
     client, db, market = e['client'], e['db'], e['market']
@@ -239,7 +233,7 @@ def test_second_hold_for_the_same_deal_moves_nothing(env):
     ok(client.post(f'/api/tasks/{tid}/execute'))
     assert money(db) == {'holds': 1, 'receipts': 1}
     deal = market.deal(deal_id)
-    # Same deal => same escrow salt / PaymentInfo: the service answers HELD, the ledger records nothing new.
+    # Same deal: the service answers HELD, the ledger records nothing new.
     assert market.hold(deal_id, party_id=tid) == {'status': 'HELD'}
     with db.tx() as c:
         assert e['ledger'].hold(c, deal, START)['status'] == 'HELD'  # idempotent replay of the same operation
@@ -263,13 +257,13 @@ def test_expired_authorization_needs_a_new_approval(env):
     assert view['approval']['status'] == 'expired' and view['next_actions'] == ['request_approval']
 
 
-def test_allowance_revoked_mid_flow_voids_the_used_approval(env):
+def test_failed_payment_mid_flow_voids_the_used_approval(env):
     e = env
     client, db = e['client'], e['db']
     tid, _, deal_id = approved(e)
-    e['ledger'].revoked = True
+    e['ledger'].declining = True
     detail = refused(client.post(f'/api/tasks/{tid}/execute'), 409, 'invalid_state')
-    assert 'AMOUNT_EXCEEDS_ALLOWANCE' in detail['message']
+    assert 'Payment declined by the ledger' in detail['message']
     assert money(db) == {'holds': 0, 'receipts': 0}
     assert one(db, 'SELECT state FROM deals WHERE deal_id=?', deal_id)['state'] == 'AGREED'
     view = ok(client.get(f'/api/tasks/{tid}'))
@@ -277,7 +271,7 @@ def test_allowance_revoked_mid_flow_voids_the_used_approval(env):
     assert view['approval']['status'] == 'expired' and view['next_actions'] == ['request_approval']
     assert any(ev['detail'] == 'The payment did not go through; approve again'
                for ev in ok(client.get(f'/api/tasks/{tid}/timeline'))['events'])
-    e['ledger'].revoked = False  # allowance granted again
+    e['ledger'].declining = False  # the payment works again
     e['now'][0] += timedelta(seconds=1)
     ok(client.post(f'/api/tasks/{tid}/approval'))
     ok(client.post(f'/api/tasks/{tid}/approval/approve'))

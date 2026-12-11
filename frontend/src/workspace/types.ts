@@ -1,5 +1,5 @@
 // Day 4 task workspace contract. Source of truth for field names (see docs/day4-task-api.md).
-// Money: integer paise. USDC: integer units (6 decimals).
+// Money: integer paise.
 
 export type Source = 'local' | 'quick_commerce' | 'ecommerce';
 export type Stage = 'plan' | 'source' | 'approve' | 'pay' | 'deliver' | 'done';
@@ -22,11 +22,11 @@ export interface Settings {
   real_available: boolean; real_unavailable_reason: string | null;
 }
 
-export interface Seller { name: string; agent_id: string | null; verified: boolean; registration_url: string | null }
+export interface Seller { name: string; agent_id: string | null; verified: boolean }
 
 export interface LocalLine {
   line_id: string; title: string; detail: string; status: LocalStatus; budget_share_paise: number;
-  seller: Seller | null; quote_paise: number | null; agreed_paise: number | null; usdc_units: number | null;
+  seller: Seller | null; quote_paise: number | null; agreed_paise: number | null;
   deal_id: string | null; thread_id: string | null;
 }
 
@@ -56,7 +56,7 @@ export interface QuickGroup { source: 'quick_commerce'; provider: 'zepto'; lines
 export interface EcommerceGroup { source: 'ecommerce'; lines: []; available: false }
 export type Group = LocalGroup | QuickGroup | EcommerceGroup;
 
-export interface ApprovalComponent { scope: 'cake_deal' | 'zepto_cart' | string; title: string; detail: string; total_paise: number; usdc_units: number | null }
+export interface ApprovalComponent { scope: 'cake_deal' | 'zepto_cart' | string; title: string; detail: string; total_paise: number }
 export interface Approval {
   request_id: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'used';
   mode: ApprovalMode; payment_mode: PaymentMode; components: ApprovalComponent[];
@@ -74,24 +74,23 @@ export interface TaskView {
 
 export interface SellerChecked {
   name: string; agent_id: string | null; status: 'chosen' | 'rejected' | 'considered'; reason: string | null; checks: string[];
-  verified?: boolean; registration_url?: string | null;
+  verified?: boolean;
 }
 export interface OfferStep { by: 'seller' | 'buyer'; price_paise: number; at: string; agreed: boolean }
 export interface Message { role: 'seller' | 'buyer' | 'system'; text: string; offer_paise: number | null; at: string; blocked: boolean; link: string | null }
 export interface NegotiationView {
   task_id: string; line_id: string; title: string; detail: string; status: LocalStatus;
-  sellers: SellerChecked[]; quote_fee_usdc_units: number | null;
-  first_quote_paise: number | null; agreed_paise: number | null; saved_paise: number | null; usdc_units: number | null;
+  sellers: SellerChecked[];
+  first_quote_paise: number | null; agreed_paise: number | null; saved_paise: number | null;
   offers: OfferStep[]; messages: Message[]; can_negotiate: boolean; can_accept: boolean; deal_id: string | null;
 }
 
-export interface TimelineLink { label: 'HCS' | 'HashScan' | 'Registration'; url: string }
+export interface TimelineLink { label: string; url: string }
 export interface TimelineEvent {
   event_id: string; at: string; kind: string; title: string; detail: string;
   tone: 'ok' | 'refused' | 'held' | 'pending'; category: 'money' | 'check' | 'step'; links: TimelineLink[];
 }
 export interface TimelineView {
   task_id: string; events: TimelineEvent[];
-  money: { line_id?: string | null; in_escrow_paise: number; paid_out_paise: number; refunded_paise: number; quote_fees_usdc_units: number };
-  topic: { id: string; url: string } | null;
+  money: { line_id?: string | null; in_escrow_paise: number; paid_out_paise: number; refunded_paise: number };
 }

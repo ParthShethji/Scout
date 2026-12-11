@@ -11,7 +11,7 @@ from marketplace.user_graph import GraphNeedInput
 log=logging.getLogger(__name__)
 
 def create_app(db=None, service=None, task_options=None):
-    """``task_options`` go to the task workspace router (e.g. a live x402 ``quote_fetcher`` for the dev server)."""
+    """``task_options`` go to the task workspace router (e.g. an injected seller verifier)."""
     database=db or Database()
     from marketplace.llm import configured_agents
     parser,negotiator=configured_agents()
@@ -38,7 +38,6 @@ def create_app(db=None, service=None, task_options=None):
     from marketplace.approvals_api import approvals_router; app.include_router(approvals_router(database))
     from marketplace.party_api import party_router; app.include_router(party_router(database))
     from marketplace.tasks_api import tasks_router; app.include_router(tasks_router(database, **(task_options or {})))
-    from marketplace.x402 import create_x402_router; from marketplace.sellers import paid_quote_provider; app.include_router(create_x402_router(paid_quote_provider))
     @app.get('/api/health')
     def health(): return {'status':'ok','database':'postgresql','payments':'mock','agents':type(market.negotiator).__name__}
     @app.get('/api/network')

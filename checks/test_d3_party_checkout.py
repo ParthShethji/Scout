@@ -1,6 +1,6 @@
 """Day 3 'done when': planner -> cake deal + Zepto cart -> ONE approval -> escrow hold + dry-run receipt.
 
-Offline: mock ledger, fake ERC-8004 verifier, Zepto HTTP double, temporary Supabase schema.
+Offline: mock ledger, fake seller verifier, Zepto HTTP double, temporary Supabase schema.
 """
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -53,7 +53,7 @@ def party():
         seed_demo_user(OnboardingService(db, clock=clock))
         plan = PartyService(db, clock).create(DEMO_BUYER_ID, REQUEST, honoree='Riya')
         approvals = ApprovalService(db, env={})
-        market = Marketplace(db, clock=clock, seller_verifier=fake_verifier({206}), approvals=approvals)
+        market = Marketplace(db, clock=clock, seller_verifier=fake_verifier({'crumbs'}), approvals=approvals)
         deal_id = cake_deal(db, market, plan, now)
         _, double, cart, filler = party_setup()
         summary = asyncio.run(filler.fill('alice', zepto_lines(plan)))

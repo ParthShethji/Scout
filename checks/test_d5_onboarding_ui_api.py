@@ -1,6 +1,6 @@
-"""Day 5 onboarding UI routes: post-task preference suggestions, saved-address shortcut, chain links.
+"""Day 5 onboarding UI routes: post-task preference suggestions, saved-address shortcut.
 
-Unique temporary Supabase schema, fake Zepto store, fake ERC-8004 verifier, fake mirror, controlled
+Unique temporary Supabase schema, fake Zepto store, controlled
 clock. Tasks are driven through the real /api/tasks routes; suggestions only read task events/deals.
 """
 from datetime import datetime, timedelta, timezone
@@ -12,8 +12,6 @@ pytest.importorskip('cryptography')
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from checks.test_d3_onboarding_chain import ACCOUNT, FakeMirror
-from checks.test_d4_tasks import fake_quote_fetcher
 from marketplace.db import isolated_database, loads
 from marketplace.models import ProfileInput
 from marketplace.onboarding import (DEMO_BUYER_ID, OnboardingService, apply_step, hard_constraints,
@@ -36,7 +34,7 @@ def env():
         seed(db); seed_cake_shops(db)
         now = [START]
         clock = lambda: now[0]
-        service = OnboardingService(db, clock=clock, mirror=FakeMirror(), identity_verifier=None)
+        service = OnboardingService(db, clock=clock)
         seed_demo_user(service)
         # A buyer who has not said "eggless" or "chocolate" in onboarding yet.
         service.save_step(DEMO_BUYER_ID, 'about_you', ABOUT)
@@ -44,10 +42,10 @@ def env():
 
         def sleep(seconds):
             now[0] += timedelta(seconds=seconds)
-        environ = {'SCOUT_ZEPTO_FAKE': '1', 'SCOUT_INR_PER_USDC': '85', 'SCOUT_USDC_DEMO_SCALE': '0.01'}
+        environ = {'SCOUT_ZEPTO_FAKE': '1'}
         app = FastAPI()
-        app.include_router(tasks_router(db, clock=clock, env=environ, seller_verifier=fake_verifier({206}),
-                                        quote_fetcher=fake_quote_fetcher(clock), sleep=sleep,
+        app.include_router(tasks_router(db, clock=clock, env=environ, seller_verifier=fake_verifier({'crumbs'}),
+                                        sleep=sleep,
                                         fake_store=FakeZeptoStore(), planner_client=None))
         app.include_router(onboarding_router(db, service=service))
         yield dict(db=db, now=now, client=TestClient(app), service=service)
@@ -153,12 +151,11 @@ def test_confirmed_dietary_rule_without_step_one_is_superseded_by_it():
     assert task_suggestions(profile, picks, 't') == []
 
 
-def test_use_saved_basket_address_and_chain_links():
+def test_use_saved_basket_address():
     connections = {'zepto': {'status': 'reviewed', 'connection_id': 'conn-z', 'delivery': {'address_id': 'addr_9'}},
                    'instamart': {'status': 'disconnected'}}
     with isolated_database() as db:
-        service = OnboardingService(db, lambda: START, mirror=FakeMirror(), identity_verifier=None,
-                                    connections=lambda owner: connections)
+        service = OnboardingService(db, lambda: START, connections=lambda owner: connections)
         app = FastAPI(); app.include_router(onboarding_router(db, service=service))
         client = TestClient(app)
         buyer = service.create()['buyer_id']
@@ -173,7 +170,3 @@ def test_use_saved_basket_address_and_chain_links():
         assert delivery['status'] == 'complete' and delivery['data']['zepto_address_ref'] == 'addr_9'
         assert state['delivery']['providers']['zepto']['address_ref_current'] is True
 
-        links = state['links']
-        assert links['wallet_account'] is None and links['identity_registry'].startswith('https://hashscan.io/testnet/')
-        state = ok(client.put(f'/api/onboarding/{buyer}/steps/wallet', json={'hedera_account_id': ACCOUNT}))
-        assert state['links']['wallet_account'] == f'https://hashscan.io/testnet/account/{ACCOUNT}'

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {Check, CircleCheck, LoaderCircle, Package, ShoppingCart, Store, TriangleAlert} from 'lucide-react';
-import {inr, tasksApi, usdc} from './api';
+import {inr, tasksApi} from './api';
 import {BudgetBar} from './CheckoutRail';
 import {navigate, paths} from './router';
 import {ModePill, SubHeader} from './TopBar';
@@ -10,7 +10,7 @@ import {MODE_LABEL, countdown, effectiveExpiry, errorCode, friendlyError, useNow
 type Phase = 'idle' | 'approving' | 'executing' | 'rejecting' | 'requesting' | 'done';
 const FRESH_CODES = new Set(['approval_mismatch', 'approval_expired', 'approval_required']);
 
-const isEscrow = (c: ApprovalComponent) => c.usdc_units != null;
+const isEscrow = (c: ApprovalComponent) => c.scope === 'cake_deal';
 const isCart = (c: ApprovalComponent) => c.scope === 'zepto_cart';
 
 function ComponentRow({c}: {c: ApprovalComponent}) {
@@ -23,7 +23,7 @@ function ComponentRow({c}: {c: ApprovalComponent}) {
       <div className="ws-comp__body">
         <div className="ws-spread"><strong>{c.title}</strong><strong>{inr(c.total_paise)}</strong></div>
         {c.detail && <span className="ws-small ws-muted">{c.detail}</span>}
-        {isEscrow(c) && <span className="ws-tiny ws-muted">Held in escrow as {usdc(c.usdc_units)} · released when you confirm delivery</span>}
+        {isEscrow(c) && <span className="ws-tiny ws-muted">Held in escrow · released when you confirm delivery</span>}
         {isCart(c) && <span className="ws-tiny ws-muted">Delivery fees as Zepto shows them at checkout</span>}
       </div>
     </li>
@@ -50,7 +50,7 @@ function Result({task, approval}: {task: TaskView; approval: Approval}) {
       <h2 ref={ref} tabIndex={-1}>Approved — Scout is on it</h2>
       <ul className="ws-result__list">
         {escrow.map(c => (
-          <li key={c.scope + c.title}><Check size={16} aria-hidden="true"/><span><strong>{inr(c.total_paise)} held in escrow</strong> for {c.title} · {usdc(c.usdc_units)}. Released when you confirm delivery.</span></li>
+          <li key={c.scope + c.title}><Check size={16} aria-hidden="true"/><span><strong>{inr(c.total_paise)} held in escrow</strong> for {c.title}. Released when you confirm delivery.</span></li>
         ))}
         {task.receipts.map((r, i) => (
           <li key={'r' + i}><Check size={16} aria-hidden="true"/><span><strong>Zepto {r.order_placed ? 'order placed' : 'receipt — dry run'}</strong> · {inr(r.subtotal_paise)}. {r.notice}</span></li>

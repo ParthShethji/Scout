@@ -1,11 +1,11 @@
-"""Day 5: seller-side hard rules and the simulated ERC-8004 registry (offline, no database)."""
+"""Day 5: seller-side hard rules and the simulated seller registry (offline, no database)."""
 from datetime import datetime, timedelta, timezone
 
 from marketplace.onboarding import DEMO_ANSWERS
 from marketplace.sellers import SELLERS, SellerDesk
 from marketplace.sellers.registry import offer_violations, quote_problems
-from marketplace.simulation import (BUYER_ATTACKS, SELLER_ATTACKS, ZEPTO_ATTACKS, SimulatedRegistry, address,
-                                    scenario, sim_records)
+from marketplace.simulation import (BUYER_ATTACKS, SELLER_ATTACKS, ZEPTO_ATTACKS, SimulatedRegistry, scenario,
+                                    sim_records)
 
 NOW = datetime(2026, 12, 3, 6, 30, tzinfo=timezone.utc)
 EGGLESS = {'onboarding': {'steps': {k: {'data': v, 'status': 'complete'} for k, v in DEMO_ANSWERS.items()}}}
@@ -62,20 +62,15 @@ def test_seller_desk_refuses_a_non_eggless_quote_instead_of_ranking_it():
     assert reasons == [] and ', eggless' in offer.terms
 
 
-def test_simulated_registry_runs_the_real_verify_agent_rules():
+def test_simulated_registry_verifies_only_registered_sellers():
     registry = SimulatedRegistry()
     records = sim_records(registry)
     verify = registry.verifier()
     assert verify(records['sim-switch']).verified
-    pirate = verify(records['sim-pirate'])
-    assert not pirate.verified and pirate.reasons == ['payout address does not match the expected escrow recipient']
     ghost = verify(records['sim-ghost'])
-    assert not ghost.verified and 'not registered' in ghost.reasons[0]
-    registry.agents.pop(records['sim-swap'].agent_id)
-    assert 'not registered' in verify(records['sim-swap']).reasons[0]
-    from dataclasses import replace
-    swapped = replace(records['sim-switch'], payout_address=address('attacker'))
-    assert verify(swapped).reasons == ['payout address does not match the expected escrow recipient']
+    assert not ghost.verified and 'agent registry' in ghost.reasons[0]
+    registry.deregister('sim-swap')
+    assert not verify(records['sim-swap']).verified
 
 
 def test_scenarios_are_seeded_and_cover_every_attack():

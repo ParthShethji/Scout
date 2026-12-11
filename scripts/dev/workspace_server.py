@@ -1,18 +1,12 @@
 """Run the task workspace API on a fresh, isolated database schema (dropped on exit).
 
   set -a; . ./.env; set +a
-  SCOUT_ZEPTO_FAKE=1 SCOUT_INR_PER_USDC=85 SCOUT_USDC_DEMO_SCALE=0.01 \
-    PYTHONPATH=.:agentic_commerce python scripts/dev/workspace_server.py [--port 8000] [--live]
+  SCOUT_ZEPTO_FAKE=1 PYTHONPATH=.:agentic_commerce python scripts/dev/workspace_server.py [--port 8000]
 
 Every start is a clean state: seeded marketplace, cake shops and the onboarded demo buyer
 (`buyer-onboarding-demo`). The application schema is never touched.
 
-Default: mock ledger, quotes asked directly, no HCS. ``--live`` (Hedera testnet, spends testnet USDC):
-  * cake escrow holds / releases / refunds on Hedera (SCOUT_SETTLEMENT=hedera),
-    with an on-chain over-cap probe before each hold (SCOUT_ESCROW_CAP_PROBE=1, gas only);
-  * each seller quote is bought over x402 by HEDERA_X402_PAYER (0.01 USDC each);
-  * live ERC-8004 identity checks and seller feedback after release;
-  * a background worker mirrors public audit events to the HCS topic so the timeline gets HCS links.
+Settlement uses the mock ledger.
 Zepto stays the in-process demo store unless SCOUT_ZEPTO_FAKE is unset; real orders are never placed here.
 
 ``--demo-schema scout_demo`` keeps state between restarts in that schema (created once, never dropped; the
@@ -29,8 +23,6 @@ import contextlib
 import json
 import os
 import re
-import threading
-from datetime import datetime, timezone
 
 import uvicorn
 
@@ -39,50 +31,6 @@ from marketplace.db import Database, isolated_database
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
 from marketplace.seed import seed
 from marketplace.sellers.seed import seed_cake_shops
-
-LIVE_ENV = {'SCOUT_LIVE_HEDERA': '1', 'SCOUT_SETTLEMENT': 'hedera', 'SCOUT_LIVE_HEDERA_WRITE': 'settlement',
-            'SCOUT_ESCROW_CAP_PROBE': '1',
-            # live identity reads + an x402 payment per quote take several seconds; the default 2 s
-            # sealed window would close before the paid quote arrives ("Quote deadline passed")
-            'SCOUT_TASK_QUOTE_WINDOW_SECONDS': '30'}
-
-
-def live_task_options(db) -> dict:
-    """x402 quote buying against this server's own seller routes, in process (as in party_e2e)."""
-    from fastapi.testclient import TestClient
-
-    from marketplace.onchain.escrow_config import account_from_env
-    from marketplace.x402.client import HederaX402Payer, x402_quote_fetcher
-    sellers = TestClient(create_app(db=db))
-    return {'quote_fetcher': x402_quote_fetcher('http://scout.local', HederaX402Payer(account_from_env('HEDERA_X402_PAYER')),
-                                                http=sellers)}
-
-
-def start_hcs_worker(db, stop: threading.Event, every: float = 5.0) -> threading.Thread:
-    """Mirror pending public events to HCS every few seconds (idempotent; see marketplace/hcs_mirror.py)."""
-    from marketplace.hcs_mirror import mirror_events
-    from marketplace.onchain.escrow_config import account_from_env
-    from marketplace.onchain.hcs import HederaHcsClient, load_topic
-
-    def run():
-        topic = load_topic()
-        client = HederaHcsClient(topic, account_from_env('HEDERA_OPERATOR'))
-        try:
-            while not stop.is_set():
-                try:
-                    counts = mirror_events(db, client, lambda: datetime.now(timezone.utc), topic, limit=50)
-                    if counts['sent'] or counts['failed']:
-                        print(f'hcs mirror: {counts}', flush=True)
-                except Exception as exc:  # class only: messages may echo event content
-                    print(f'hcs mirror failed: {type(exc).__name__}', flush=True)
-                stop.wait(every)
-        finally:
-            client.close()
-
-    thread = threading.Thread(target=run, name='hcs-mirror', daemon=True)
-    thread.start()
-    return thread
-
 
 @contextlib.contextmanager
 def demo_database(schema: str):
@@ -139,23 +87,16 @@ def main() -> None:
     parser.add_argument('--host', default='127.0.0.1', help='bind address (0.0.0.0 on a hosting platform)')
     parser.add_argument('--serve-frontend', action='store_true',
                         help='also serve the built frontend (frontend/dist) from this process')
-    parser.add_argument('--live', action='store_true', help='Hedera testnet settlement, x402 quotes and HCS mirroring')
     parser.add_argument('--demo-schema', help='persistent schema (scout_demo...) instead of a fresh one per start')
     parser.add_argument('--link-demo-basket', action='store_true',
                         help='explicitly link the demo buyer to the single basket owner in BASKET_TOKEN_OWNERS')
     args = parser.parse_args()
-    if args.live:
-        os.environ.update(LIVE_ENV)
     real_zepto = os.environ.get('SCOUT_ZEPTO_FAKE') != '1'
     with (demo_database(args.demo_schema) if args.demo_schema else isolated_database()) as db:
         seed(db); seed_cake_shops(db)
         seed_demo_user(OnboardingService(db))
-        options = live_task_options(db) if args.live else None
-        stop = threading.Event()
-        if args.live:
-            start_hcs_worker(db, stop)
-        mode = 'LIVE Hedera testnet' if args.live else 'mock ledger'
-        app = create_app(db=db, task_options=options)
+        mode = 'mock ledger'
+        app = create_app(db=db)
         zepto = 'demo store'
         if real_zepto:
             zepto = 'real Zepto (test mode)' if mount_zepto_basket(app, db) else 'real Zepto NOT configured'
@@ -164,10 +105,7 @@ def main() -> None:
         if args.serve_frontend:
             serve_frontend(app)
         print(f'workspace API on {args.host}:{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
-        try:
-            uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
-        finally:
-            stop.set()
+        uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
 
 
 if __name__ == '__main__':

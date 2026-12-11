@@ -1,9 +1,9 @@
-// Onboarding flow at #/onboarding and #/onboarding/<step> (build plan section 1-0): six skippable, editable
-// steps, then a summary. Wallet and guardrails are required before Scout can pay for a cake.
+// Onboarding flow at #/onboarding and #/onboarding/<step> (build plan section 1-0): four skippable, editable
+// steps, then a summary. Guardrails are required before Scout can pay for a cake.
 import {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, Check, CircleAlert, LoaderCircle, Lock, ShieldCheck} from 'lucide-react';
 import {inr} from './api';
-import {OnboardingError, onboardingApi, usdcAmount} from './onboardingApi';
+import {OnboardingError, onboardingApi} from './onboardingApi';
 import {MODE_PHRASE, ProfileChip} from './OnboardingChip';
 import {STEP_COMPONENTS, STEP_META} from './OnboardingSteps';
 import {STEP_IDS, setupDone, stepData, stepStatus, type OnboardingState, type StepId} from './onboardingTypes';
@@ -27,9 +27,9 @@ function Stepper({state, current}: {state: OnboardingState; current: StepId | 's
   return (
     <nav className="ob-stepper" aria-label="Setup steps">
       <div className="ob-progress">
-        <span className="ws-small ws-muted">{done} of 6 answered</span>
-        <span className="ob-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={6} aria-valuenow={done} aria-label="Setup progress">
-          <span style={{width: done / 6 * 100 + '%'}}/>
+        <span className="ws-small ws-muted">{done} of {STEP_IDS.length} answered</span>
+        <span className="ob-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={STEP_IDS.length} aria-valuenow={done} aria-label="Setup progress">
+          <span style={{width: done / STEP_IDS.length * 100 + '%'}}/>
         </span>
       </div>
       <ol className="ob-steps">
@@ -43,8 +43,8 @@ function Stepper({state, current}: {state: OnboardingState; current: StepId | 's
                 <span className="ob-step__text">
                   <span className="ob-step__name">{STEP_META[id].short}</span>
                   <span className="ob-step__status">
-                    {status === 'complete' ? (id === 'wallet' && stepData(state, 'wallet')?.status === 'verified' ? 'Connected' : 'Saved') : status === 'skipped' ? 'Skipped' : 'To do'}
-                    {(id === 'wallet' || id === 'guardrails') && status !== 'complete' && ' · needed to pay'}
+                    {status === 'complete' ? 'Saved' : status === 'skipped' ? 'Skipped' : 'To do'}
+                    {id === 'guardrails' && status !== 'complete' && ' · needed to pay'}
                   </span>
                 </span>
               </a>
@@ -82,20 +82,10 @@ function summaryLine(state: OnboardingState, id: StepId): string {
       const saved = (['Zepto', 'Instamart'] as const).filter((_, i) => [p.zepto, p.instamart][i].address_ref_current);
       return saved.length ? saved.join(' and ') + ' address saved' : 'Basket linked · no address chosen yet';
     }
-    case 'wallet': {
-      const d = stepData(state, 'wallet');
-      if (!d) break;
-      return d.status === 'verified' ? `${d.hedera_account_id} · allowance ${usdcAmount(d.usdc_allowance_units)}` : `${d.hedera_account_id} · ${d.status.replace('_', ' ')}`;
-    }
     case 'guardrails': {
       const d = stepData(state, 'guardrails');
       if (!d) break;
       return `${inr(d.party_budget_paise)} per party · ${inr(d.per_item_cap_paise)} per item · ${MODE_PHRASE[d.approval_mode]} · ${d.payment_mode === 'test' ? 'test mode' : 'real payments'}`;
-    }
-    case 'identity': {
-      const d = stepData(state, 'identity');
-      if (!d) break;
-      return `Agent #${d.erc8004_agent_id} · ${d.verified ? 'verified' : d.status === 'rejected' ? 'not accepted' : 'not verified yet'}`;
     }
   }
   return stepStatus(state, id) === 'skipped' ? 'Skipped for now' : 'Not answered yet';
@@ -120,7 +110,7 @@ function Summary({state}: {state: OnboardingState}) {
               <li key={id} className="ob-summary__row">
                 <span className={'ob-summary__dot ob-summary__dot--' + status} aria-hidden="true">{status === 'complete' && <Check size={12} strokeWidth={3}/>}</span>
                 <div className="ws-stack-2 ob-grow">
-                  <strong>{STEP_META[id].title}{(id === 'wallet' || id === 'guardrails') && <span className="ws-tiny ws-muted"> · required before paying</span>}</strong>
+                  <strong>{STEP_META[id].title}{id === 'guardrails' && <span className="ws-tiny ws-muted"> · required before paying</span>}</strong>
                   <span className="ws-small ws-muted">{summaryLine(state, id)}</span>
                 </div>
                 <a className="ws-link" href={paths.onboarding(id)}>Edit<span className="ws-sr"> {STEP_META[id].title}</span></a>
@@ -129,8 +119,8 @@ function Summary({state}: {state: OnboardingState}) {
           })}
         </ul>
         {state.ready_for_payment
-          ? <p className="ws-note ob-note--ok"><ShieldCheck size={16} aria-hidden="true"/>Scout can pay for approved cake orders from your wallet, within your guardrails.</p>
-          : <p className="ws-note ws-note--warn"><Lock size={16} aria-hidden="true"/>You can start a task now. Scout will plan and compare, but it can't pay for a cake until your wallet and guardrails are done.</p>}
+          ? <p className="ws-note ob-note--ok"><ShieldCheck size={16} aria-hidden="true"/>Scout can pay for approved cake orders within your guardrails.</p>
+          : <p className="ws-note ws-note--warn"><Lock size={16} aria-hidden="true"/>You can start a task now. Scout will plan and compare, but it can't pay for a cake until your guardrails are done.</p>}
         <div className="ob-preview">
           <span className="ws-tiny ws-muted">What Scout will add to your next request</span>
           <ProfileChip state={state}/>
@@ -150,7 +140,7 @@ function Welcome({onStart, busy, error}: {onStart: () => void; busy: boolean; er
       <div className="ob-card__head">
         <div className="ws-eyebrow">WELCOME</div>
         <h1 id="ob-welcome-h" className="ob-card__title">Let's set up Scout</h1>
-        <p className="ob-lede">Six short steps: about you, your taste, delivery, your agent wallet, guardrails and your agent's ID. Skip anything and come back to it later. Only the wallet and guardrails are needed before Scout can pay.</p>
+        <p className="ob-lede">Four short steps: about you, your taste, delivery and guardrails. Skip anything and come back to it later. Only the guardrails are needed before Scout can pay.</p>
       </div>
       {error && <p className="ws-note ws-note--refused ob-formerr" role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
       <div className="ob-card__foot">

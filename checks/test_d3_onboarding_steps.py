@@ -1,29 +1,23 @@
-"""Onboarding steps 3-6 through the API, against a unique temporary Supabase schema.
+"""Onboarding delivery and guardrails through the API, against a unique temporary Supabase schema.
 
-Chain reads use fakes; the provider connection store is the real ``baskets`` table.
+The provider connection store is the real ``baskets`` table.
 """
 import hashlib
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from checks.test_d3_onboarding_chain import ACCOUNT, FakeMirror
 from marketplace.basket_auth import TokenOwners
 from marketplace.basket_repository import PostgresBasketRepository
 from marketplace.db import isolated_database
-from marketplace.onboarding import (DEMO_ANSWERS, DEMO_BUYER_ID, DEMO_IDENTITY, DEMO_WALLET, GuardrailsMissing,
-                                    OnboardingService, seed_demo_user)
+from marketplace.onboarding import (DEMO_ANSWERS, DEMO_BUYER_ID, GuardrailsMissing, OnboardingService,
+                                    seed_demo_user)
 from marketplace.onboarding_api import onboarding_router
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
 A, B = {'Authorization': 'Bearer tok-a'}, {'Authorization': 'Bearer tok-b'}
-VERIFIED = SimpleNamespace(status='verified', verified=True, reasons=[], warnings=[],
-                           agent_registry='eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e',
-                           agent_wallet='0x5271b52089ac671d2120189c7bb30b64e4a301a0')
-
 
 @pytest.fixture(scope='module')
 def db():
@@ -33,7 +27,7 @@ def db():
 
 @pytest.fixture(scope='module')
 def service(db):
-    return OnboardingService(db, lambda: NOW, mirror=FakeMirror(), identity_verifier=lambda agent: VERIFIED)
+    return OnboardingService(db, lambda: NOW)
 
 
 @pytest.fixture(scope='module')
@@ -82,28 +76,7 @@ def test_delivery_reads_linked_connection_store(client, db):
     assert 'onboarding.basket_linked' in events and 'owner-a' not in events and 'addr_1' not in events
 
 
-def test_wallet_allowance_comes_from_chain(client, service):
-    buyer = client.post('/api/onboarding').json()['buyer_id']
-    client.put(f'/api/onboarding/{buyer}/steps/guardrails', json=DEMO_ANSWERS['guardrails'])
-    claimed = client.put(f'/api/onboarding/{buyer}/steps/wallet',
-                         json={'hedera_account_id': ACCOUNT, 'usdc_allowance_units': 75_000_000})
-    assert claimed.status_code == 422
-    service.mirror.down = True
-    try:
-        state = client.put(f'/api/onboarding/{buyer}/steps/wallet', json={'hedera_account_id': ACCOUNT}).json()
-    finally:
-        service.mirror.down = False
-    wallet = {s['step']: s for s in state['steps']}['wallet']['data']
-    assert wallet['status'] == 'unverified' and wallet['usdc_allowance_units'] is None
-    assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['wallet.unverified']
-    state = client.post(f'/api/onboarding/{buyer}/wallet/refresh').json()
-    wallet = {s['step']: s for s in state['steps']}['wallet']['data']
-    assert (wallet['status'], wallet['usdc_allowance_units']) == ('verified', 1_794_120)
-    assert state['ready_for_payment'] is True and state['missing_for_payment'] == []
-    assert client.post('/api/onboarding/missing/wallet/refresh').status_code == 404
-
-
-def test_identity_and_guardrails_accessor(client, service, db):
+def test_guardrails_accessor(client, service, db):
     buyer = client.post('/api/onboarding').json()['buyer_id']
     with pytest.raises(GuardrailsMissing):
         service.guardrails(buyer)
@@ -113,22 +86,14 @@ def test_identity_and_guardrails_accessor(client, service, db):
     client.put(f'/api/onboarding/{buyer}/steps/guardrails', json=DEMO_ANSWERS['guardrails'] | {'payment_mode': 'real'})
     assert service.guardrails(buyer) == {'budget_paise': 600000, 'per_item_cap_paise': 300000,
                                          'approval_mode': 'approve_final', 'payment_mode': 'real'}
-    claimed = client.put(f'/api/onboarding/{buyer}/steps/identity', json={'erc8004_agent_id': '205', 'verified': True})
-    assert claimed.status_code == 422
-    identity = client.put(f'/api/onboarding/{buyer}/steps/identity', json={'erc8004_agent_id': '205'}).json()
-    data = {s['step']: s for s in identity['steps']}['identity']['data']
-    assert (data['status'], data['verified'], data['erc8004_agent_id']) == ('verified', True, '205')
-    assert data['verified_at'] is not None
     events = payloads(db, buyer)
     assert '600000' not in events and '300000' not in events
 
 
-def test_demo_seed_with_real_ids_is_ready(db, service):
-    state = seed_demo_user(service, DEMO_WALLET, DEMO_IDENTITY)
-    steps = {s['step']: s['data'] for s in state['steps']}
+def test_demo_seed_is_ready(db, service):
+    state = seed_demo_user(service)
     assert state['buyer_id'] == DEMO_BUYER_ID and state['ready_for_payment'] is True
-    assert steps['wallet']['hedera_account_id'] == '0.0.11711200' and steps['wallet']['usdc_allowance_units'] > 0
-    assert steps['identity']['erc8004_agent_id'] == '205' and steps['identity']['verified'] is True
+    assert [s['step'] for s in state['steps']] == ['about_you', 'taste', 'delivery', 'guardrails']
     assert state['delivery']['state'] == 'not_linked'
     events = payloads(db, DEMO_BUYER_ID)
     assert '600000' not in events and 'Demo host' not in events and 'eggless' not in events

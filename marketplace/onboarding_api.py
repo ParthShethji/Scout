@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
-from marketplace.onboarding import DEMO_IDENTITY, DEMO_WALLET, OnboardingService, seed_demo_user
+from marketplace.onboarding import OnboardingService, seed_demo_user
 
 
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
@@ -39,9 +39,7 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     def start(): return call(service.create)
 
     @router.post('/demo', status_code=201)
-    def demo(chain: bool = False):
-        # chain=true submits the real demo buyer-agent account and agent ID; both are then read on chain.
-        return call(seed_demo_user, service, *((DEMO_WALLET, DEMO_IDENTITY) if chain else ()))
+    def demo(): return call(seed_demo_user, service)
 
     @router.get('/{buyer_id}')
     def state(buyer_id: str): return call(service.state, buyer_id)
@@ -53,9 +51,6 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     @router.delete('/{buyer_id}/basket-link')
     def unlink(buyer_id: str, owner: str = Depends(basket_owner)):
         return call(service.unlink_basket, buyer_id, owner)
-
-    @router.post('/{buyer_id}/wallet/refresh')
-    def refresh_wallet(buyer_id: str): return call(service.refresh_wallet, buyer_id)
 
     @router.put('/{buyer_id}/steps/{step}')
     def save(buyer_id: str, step: str, data: dict[str, Any] = Body(...)):

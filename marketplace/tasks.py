@@ -3,22 +3,21 @@
 A task is anything the planner turned into lines; today ``marketplace.party_planner`` makes it and
 ``task_id`` is the planner's ``party_id``. Lines are grouped by source:
 
-  local           P2P sellers: discovery (identity screening) -> RFQ with (paid) sealed quotes ->
+  local           P2P sellers: discovery (identity screening) -> RFQ with sealed quotes ->
                   quotes opened -> negotiation -> deal -> escrow hold under one approval.
   quick_commerce  Zepto: planner lines filled into the buyer's cart (or the in-process fake store
                   when SCOUT_ZEPTO_FAKE=1) -> test-mode dry-run receipt under the same approval.
   ecommerce       not available yet (always empty).
 
-State is append-only in ``events`` (no schema change). Task-level events are never HCS-mirrored
-(``task.`` is not a mirrored prefix) and carry no budget, caps, floors or contact details:
+State is append-only in ``events`` (no schema change). Task-level events carry no budget, caps, floors or contact details:
 
   task.settings            aggregate=task   approval_mode, payment_mode (always test today)
   task.line_sourced        aggregate=task   line_id, need_id, rfq_id
   task.cart_filled         aggregate=task   fill summary without budget shares
   task.cart_line_skipped   aggregate=task   line_id, phrase
   task.approval_requested  aggregate=task   request_id, escalation_reason (owner-only display)
-  identity.verified|rejected aggregate=need seller identity screening result (mirrored: public fields only)
-  zepto.receipt            aggregate=task   dry-run receipt (mirrored: public fields only)
+  identity.verified|rejected aggregate=need seller identity screening result
+  zepto.receipt            aggregate=task   dry-run receipt
   task.execute_partial     aggregate=task   the cake hold went through but the Zepto step stopped (code only)
 
 Budget, shares, caps and remaining amounts appear only in owner responses built here.
@@ -35,10 +34,8 @@ from typing import Callable, Optional
 from commerce.discovery.providers import ProviderError
 from marketplace.approvals import MODES, ApprovalError, ApprovalService
 from marketplace.db import event, loads
-from marketplace.hcs_mirror import delivery_status
 from marketplace.models import NeedInput
 from marketplace.onboarding import step_data
-from marketplace.onchain.escrow_config import HASHSCAN
 from marketplace.party_api import PRIVATE_KIND, PUBLIC_KIND, PartyService
 from marketplace.party_checkout import CAKE_SCOPE, PartyCheckout, zepto_lines
 from marketplace.party_planner import PartyPlan
@@ -193,7 +190,7 @@ class Task:
 class TaskService:
     def __init__(self, db, *, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), env=None,
                  market: Optional[Marketplace] = None, approvals: Optional[ApprovalService] = None,
-                 planner_client=None, seller_verifier=None, quote_fetcher=None, zepto=None,
+                 planner_client=None, seller_verifier=None, zepto=None,
                  sleep: Callable[[float], None] = time.sleep, fake_store: Optional[FakeZeptoStore] = None):
         """``zepto(task) -> ZeptoAccess`` overrides Zepto access (tests); otherwise SCOUT_ZEPTO_FAKE=1 uses
         the in-process fake store and anything else the buyer's linked basket account."""
@@ -201,7 +198,7 @@ class TaskService:
         self.env = os.environ if env is None else env
         self.approvals = approvals or ApprovalService(db, env=self.env)
         self.market = market or Marketplace(db, clock=clock, approvals=self.approvals,
-                                            seller_verifier=seller_verifier, quote_fetcher=quote_fetcher)
+                                            seller_verifier=seller_verifier)
         self.parties = PartyService(db, clock, planner_client)
         self.checkout = PartyCheckout(self.market, self.approvals, clock)
         self.sleep, self._zepto, self.fake_store = sleep, zepto, fake_store or FakeZeptoStore()
@@ -288,7 +285,7 @@ class TaskService:
     # ----- local lines --------------------------------------------------------------------------
     def _local_state(self, c, rec: Optional[dict]) -> dict:
         state = {'rfq': None, 'threads': [], 'thread': None, 'messages': [], 'deal': None, 'settlement': 'NONE',
-                 'identity': [], 'quote_rejections': [], 'quote_fees': []}
+                 'identity': [], 'quote_rejections': []}
         if rec is None:
             return state
         state['rfq'] = c.one('SELECT * FROM rfqs WHERE rfq_id=?', (rec['rfq_id'],))
@@ -314,8 +311,6 @@ class TaskService:
                 state['identity'].append(r['payload'])
             elif r['kind'] in ('seller.quote_rejected', 'offer.refused', 'deal.refused'):
                 state['quote_rejections'].append(r['payload'])
-            elif r['kind'] == 'quote.paid':
-                state['quote_fees'].append(r['payload'])
         return state
 
     @staticmethod
@@ -343,28 +338,8 @@ class TaskService:
                         'WHERE l.listing_id=?', (listing_id,))
         record = SELLERS.get(row['agent_id']) if row else None
         check = next((i for i in s['identity'] if i.get('listing_id') == listing_id), {})
-        agent = check.get('agent_id', record.agent_id if record else None)
         return {'name': record.name if record else (row or {}).get('agent_id', listing_id),
-                'agent_id': None if agent is None else str(agent), 'verified': check.get('status') == 'verified',
-                'registration_url': check.get('hashscan_url')}
-
-    def usdc_units(self, paise: Optional[int]) -> Optional[int]:
-        """INR -> USDC via the Hedera settlement's conversion (SCOUT_INR_PER_USDC); None when not configured."""
-        if not paise:
-            return None
-        try:
-            from marketplace.onchain.settlement_hedera import UsdcConversion
-            return UsdcConversion.from_env(self.env).convert(int(paise))['usdc_units']
-        except Exception:
-            return None
-
-    def _deal_usdc(self, c, deal) -> Optional[int]:
-        if deal is None:
-            return None
-        for r in self._rows(c, [deal['deal_id']]):
-            if r['kind'].startswith('settlement.') and isinstance(r['payload'].get('usdc_units'), int):
-                return r['payload']['usdc_units']
-        return self.usdc_units(deal['amount'])
+                'agent_id': (row or {}).get('agent_id'), 'verified': check.get('status') == 'verified'}
 
     def _local_lines(self, task: Task) -> list[tuple[object, Optional[dict], dict]]:
         sourced = task.sourced()
@@ -381,13 +356,11 @@ class TaskService:
         kind = LOCAL_KINDS.get(line.kind)
         first = next((m['offer']['price'] for m in s['messages'] if m['role'] == 'seller' and m['offer']), None)
         deal = s['deal']
-        with self.db.tx() as c:
-            usdc = self._deal_usdc(c, deal) if deal else self.usdc_units(first)
         return {'line_id': line.line_id, 'title': kind.title(line) if kind else line.kind,
                 'detail': kind.detail(line) if kind else '', 'status': self._local_status(rec, s),
                 'budget_share_paise': line.budget_share_paise, 'seller': self._seller(s), 'quote_paise': first,
                 'agreed_paise': int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None,
-                'usdc_units': usdc, 'deal_id': deal['deal_id'] if deal else None,
+                'deal_id': deal['deal_id'] if deal else None,
                 'thread_id': s['thread']['thread_id'] if s['thread'] else None}
 
     def source(self, task_id: str, line_id: str) -> dict:
@@ -426,7 +399,7 @@ class TaskService:
             raise TaskError('no_sellers', 'No verified local seller can take this line') from None
         with self.db.tx() as c:
             event(c, task_id, SOURCED_KIND, {'line_id': line_id, 'need_id': need_id, 'rfq_id': rfq['rfq_id']}, now)
-        self.market.mock_quotes(rfq['rfq_id'])  # buys each quote (x402 when a quote_fetcher is configured)
+        self.market.mock_quotes(rfq['rfq_id'])  # sellers quote from their menus
         wait = (_dt(rfq['deadline']) - self.clock()).total_seconds()
         if wait > 0:
             self.sleep(wait)  # sealed until the deadline; then opened
@@ -439,8 +412,7 @@ class TaskService:
         verified = bool(identity.get('verified'))
         event(c, need_id, 'identity.verified' if verified else 'identity.rejected',
               {'listing_id': listing_id, 'seller_id': identity.get('seller_id'),
-               'agent_id': identity.get('erc8004_agent_id'), 'status': 'verified' if verified else 'rejected',
-               'mode': identity.get('mode'), 'hashscan_url': identity.get('hashscan_url'),
+               'status': 'verified' if verified else 'rejected', 'mode': identity.get('mode'),
                'reasons': list(identity.get('reasons') or reasons)}, self.clock())
 
     def _open_if_due(self, rfq):
@@ -481,16 +453,13 @@ class TaskService:
             offers[-1]['agreed'] = True
         first = next((o['price_paise'] for o in offers if o['by'] == 'seller'), None)
         agreed = int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None
-        fees = [p['usdc_units'] for p in s['quote_fees'] if isinstance(p.get('usdc_units'), int)]
-        with self.db.tx() as c:
-            usdc = self._deal_usdc(c, deal) if deal else self.usdc_units(first)
         open_thread = thread is not None and deal is None and thread['status'] in ('NEGOTIATING', 'EXHAUSTED')
         return {'task_id': task_id, 'line_id': line_id, 'title': kind.title(line) if kind else line.kind,
                 'detail': kind.detail(line) if kind else '', 'status': status,
-                'sellers': self._sellers_checked(line, s), 'quote_fee_usdc_units': sum(fees) if fees else None,
+                'sellers': self._sellers_checked(line, s),
                 'first_quote_paise': first, 'agreed_paise': agreed,
                 'saved_paise': first - agreed if first is not None and agreed is not None else None,
-                'usdc_units': usdc, 'offers': offers, 'messages': messages,
+                'offers': offers, 'messages': messages,
                 'can_negotiate': open_thread and thread['status'] == 'NEGOTIATING' and thread['turns'] < 6,
                 'can_accept': open_thread, 'deal_id': deal['deal_id'] if deal else None}
 
@@ -506,19 +475,15 @@ class TaskService:
             verified = i.get('status') == 'verified'
             if not verified:
                 status = 'rejected'
-                reason = 'Not a registered agent' if any('not registered' in r for r in i.get('reasons', [])) else \
-                    (i.get('reasons') or ['Identity check failed'])[0]
+                reason = (i.get('reasons') or ['Seller verification failed'])[0]
             elif i['listing_id'] in refused:
                 status, reason = 'rejected', (refused[i['listing_id']] or ['Quote refused'])[0]
             else:
                 status = 'chosen' if i['listing_id'] == chosen else 'considered'
                 reason = None if status == 'chosen' or i['listing_id'] in quoted else 'No eligible quote'
-            agent = i.get('agent_id')
-            checks = ([f'Verified agent #{agent} on Hedera' + (' (recorded)' if i.get('mode') == 'recorded' else '')]
-                      + (kind.checks(line) if kind else [])) if verified else []
-            out.append({'name': name, 'agent_id': str(agent) if verified and agent is not None else None,
-                        'status': status, 'reason': reason, 'checks': checks, 'verified': verified,
-                        'registration_url': i.get('hashscan_url')})
+            checks = (['Verified seller agent'] + (kind.checks(line) if kind else [])) if verified else []
+            out.append({'name': name, 'agent_id': i.get('seller_id'),
+                        'status': status, 'reason': reason, 'checks': checks, 'verified': verified})
         return sorted(out, key=lambda x: ('chosen', 'considered', 'rejected').index(x['status']))
 
     def negotiate(self, task_id: str, line_id: str) -> dict:
@@ -828,8 +793,7 @@ class TaskService:
         for comp in req['components']:
             summary = comp.get('summary') or {}
             comps.append({'scope': comp['scope'], 'title': summary.get('title', comp['scope']),
-                          'detail': summary.get('detail', ''), 'total_paise': comp['total_paise'],
-                          'usdc_units': self.usdc_units(comp['total_paise']) if comp['scope'] == CAKE_SCOPE else None})
+                          'detail': summary.get('detail', ''), 'total_paise': comp['total_paise']})
         return {'request_id': req['request_id'], 'status': status, 'mode': req['mode'],
                 'payment_mode': req['payment_mode'], 'components': comps, 'total_paise': req['total_paise'],
                 'budget_remaining_after_paise': task.plan.budget_paise - req['total_paise'],
@@ -889,7 +853,6 @@ class TaskService:
             listings = {r['listing_id']: r['agent_id'] for r in c.all('SELECT listing_id,agent_id FROM listings WHERE '
                                                                        'listing_id IN (SELECT listing_id FROM deals '
                                                                        'UNION SELECT listing_id FROM threads)')}
-        hcs = delivery_status(self.db, [r['event_id'] for r in rows])
         ctx = {'plan': task.plan, 'deals': deals, 'listings': listings}
         events = []
         for r in rows:
@@ -897,19 +860,13 @@ class TaskService:
             if mapped is None:
                 continue
             title, detail, tone, category, links = mapped
-            sent = (hcs.get(r['event_id']) or {}).get('delivery')
-            if sent and sent.get('consensus_timestamp'):
-                links = [{'label': 'HCS', 'url': f"{HASHSCAN}/transaction/{sent['consensus_timestamp']}"}] + links
             events.append({'event_id': r['event_id'], 'at': r['created_at'], 'kind': r['kind'], 'title': title,
                            'detail': detail, 'tone': tone, 'category': category, 'links': links})
-        money = {'in_escrow_paise': 0, 'paid_out_paise': 0, 'refunded_paise': 0, 'quote_fees_usdc_units': 0,
-                 'line_id': None}
+        money = {'in_escrow_paise': 0, 'paid_out_paise': 0, 'refunded_paise': 0, 'line_id': None}
         done: dict[str, set] = {}
         for r in rows:
             if r['kind'].startswith('settlement.'):
                 done.setdefault(r['aggregate_id'], set()).add(r['kind'])
-            elif r['kind'] == 'quote.paid' and isinstance(r['payload'].get('usdc_units'), int):
-                money['quote_fees_usdc_units'] += r['payload']['usdc_units']
         line_of_need = {rec['need_id']: line_id for line_id, rec in task.sourced().items()}
         for deal_id, kinds in done.items():
             amount = int(deals[deal_id]['amount']) if deal_id in deals else 0
@@ -921,18 +878,18 @@ class TaskService:
                 money['in_escrow_paise'] += amount
                 if deal_id in deals:
                     money['line_id'] = money['line_id'] or line_of_need.get(deals[deal_id]['need_id'])
-        return {'task_id': task_id, 'events': events, 'money': money, 'topic': _topic()}
+        return {'task_id': task_id, 'events': events, 'money': money}
 
 
 # ----- pure helpers ------------------------------------------------------------------------------
 _KIND_ORDER = {'plan.created': 0, 'party.private': 1, 'need.created': 2, 'identity.verified': 3,
-               'identity.rejected': 3, 'rfq.sealed': 4, 'seller.quote_rejected': 5, 'quote.paid': 5,
+               'identity.rejected': 3, 'rfq.sealed': 4, 'seller.quote_rejected': 5,
                'rfq.unsealed': 6, 'policy.probe': 7, 'negotiation.turn': 8, 'deal.agreed': 9,
                'approval.requested': 10, 'task.approval_requested': 11, 'approval.granted': 12,
                'approval.approved': 13, 'approval.rejected': 13, 'approval.expired': 14, 'approval.consumed': 15,
                'policy.cap_refused': 16, 'settlement.hold': 16, 'zepto.receipt': 17, 'deal.confirmed': 18, 'settlement.release': 19,
                'deal.disputed': 18, 'dispute.resolved': 19, 'settlement.refund': 20, 'offer.refused': 9,
-               'deal.refused': 16, PARTIAL_KIND: 17, 'reputation.feedback': 20}
+               'deal.refused': 16, PARTIAL_KIND: 17}
 
 
 def _title(plan: PartyPlan) -> str:
@@ -998,23 +955,6 @@ def _progress(view: dict) -> float:
     return {'plan': 0.1, 'source': 0.4, 'approve': 0.7, 'pay': 0.8, 'deliver': 0.9, 'done': 1.0}[view['stage']]
 
 
-def _topic() -> Optional[dict]:
-    try:
-        from marketplace.onchain.hcs import load_topic
-        topic = load_topic()
-    except Exception:
-        return None
-    return {'id': topic, 'url': f'{HASHSCAN}/topic/{topic}'}
-
-
-def _tx_links(payload: dict) -> list[dict]:
-    links = [{'label': 'HashScan', 'url': tx['hashscan']} for tx in payload.get('txs') or []
-             if isinstance(tx, dict) and isinstance(tx.get('hashscan'), str)]
-    if not links and isinstance(payload.get('hashscan'), str):
-        links.append({'label': 'HashScan', 'url': payload['hashscan']})
-    return links
-
-
 def _describe(r: dict, ctx: dict):
     """(title, detail, tone, category, links) for one event, or None to leave it off the timeline."""
     kind, p = r['kind'], r['payload']
@@ -1038,12 +978,10 @@ def _describe(r: dict, ctx: dict):
         return f"Skipped {p['phrase']}", 'Removed from the cart plan', 'ok', 'step', []
     if kind in IDENTITY_KINDS:
         who = SELLERS[p['seller_id']].name if p.get('seller_id') in SELLERS else p.get('listing_id')
-        links = [{'label': 'Registration', 'url': p['hashscan_url']}] if p.get('hashscan_url') else []
         if kind == 'identity.verified':
-            return f'{who} verified', f"ERC-8004 agent #{p.get('agent_id')} ({p.get('mode')})", 'ok', 'check', links
-        reason = 'Not registered as an agent' if any('not registered' in x for x in p.get('reasons', [])) \
-            else (p.get('reasons') or ['Identity check failed'])[0]
-        return f'{who} rejected', reason, 'refused', 'check', links
+            return f'{who} verified', 'Active in the seller registry', 'ok', 'check', []
+        reason = (p.get('reasons') or ['Seller verification failed'])[0]
+        return f'{who} rejected', reason, 'refused', 'check', []
     if kind == 'need.created':
         return 'Looking for local sellers', str(p.get('category', '')), 'ok', 'step', []
     if kind == 'rfq.sealed':
@@ -1051,10 +989,6 @@ def _describe(r: dict, ctx: dict):
             'pending', 'step', []
     if kind == 'seller.quote_rejected':
         return f"{name(p.get('listing_id'))} could not quote", (p.get('reasons') or [''])[0], 'refused', 'check', []
-    if kind == 'quote.paid':
-        units = p.get('usdc_units')
-        fee = f'paid {units / 1e6:.4f} USDC' if isinstance(units, int) else 'paid'
-        return f"Quote bought from {name(p.get('listing_id'))}", f'x402 · {fee}', 'ok', 'money', _tx_links(p)
     if kind == 'rfq.unsealed':
         return 'Quotes opened', f"{p.get('eligible_quotes')} eligible quote(s)", 'ok', 'step', []
     if kind == 'negotiation.turn':
@@ -1092,24 +1026,14 @@ def _describe(r: dict, ctx: dict):
                   'payment_failed': 'The payment did not go through; approve again'}.get(p.get('reason'), 'Approval expired')
         return 'Approval no longer valid', reason, 'refused', 'check', []
     if kind == 'policy.cap_refused':
-        tried, cap = p.get('attempted_usdc_units'), p.get('max_usdc_units')
-        detail = (f'{tried / 1e6:.4f} USDC tried against {cap / 1e6:.4f} USDC approved · '
-                  if isinstance(tried, int) and isinstance(cap, int) else '')
-        return 'Over-cap charge refused on chain', detail + 'the escrow contract reverted it (ExceedsMaxAmount); ' \
-            'nothing moved', 'refused', 'check', _tx_links(p)
-    if kind == 'reputation.feedback':
-        tx = p.get('tx') if isinstance(p.get('tx'), dict) else {}
-        links = [{'label': 'HashScan', 'url': tx['hashscan']}] if isinstance(tx.get('hashscan'), str) else []
-        return f"Seller rated {p.get('score')}/100", 'ERC-8004 reputation feedback after delivery', 'ok', 'check', links
+        return 'Over-cap charge refused', 'The charge was above the approved amount; nothing moved', 'refused', 'check', []
     if kind == 'settlement.hold':
-        units = p.get('usdc_units')
-        detail = (f'{units / 1e6:.4f} USDC · ' if isinstance(units, int) else '') + 'waiting for delivery'
-        return f'{amount} held in escrow', detail + (' · test ledger' if p.get('test_mode') else ''), 'held', \
-            'money', _tx_links(p)
+        return f'{amount} held in escrow', 'waiting for delivery' + (' · test ledger' if p.get('test_mode') else ''), \
+            'held', 'money', []
     if kind == 'settlement.release':
-        return f'{amount} paid to the seller', 'Escrow released', 'ok', 'money', _tx_links(p)
+        return f'{amount} paid to the seller', 'Escrow released', 'ok', 'money', []
     if kind == 'settlement.refund':
-        return f'{amount} refunded', 'Escrow returned to you', 'ok', 'money', _tx_links(p)
+        return f'{amount} refunded', 'Escrow returned to you', 'ok', 'money', []
     if kind == 'deal.confirmed':
         return 'Delivery confirmed', 'Releasing escrow to the seller', 'ok', 'step', []
     if kind == 'deal.disputed':
@@ -1123,4 +1047,4 @@ def _describe(r: dict, ctx: dict):
         return 'Zepto order — dry run' if not p.get('order_placed') else 'Zepto order placed', \
             f"{p.get('mode', 'test').capitalize()} mode · {placed} · {_rupees(p.get('subtotal_paise'))}", \
             'pending', 'step', []
-    return None  # private, internal or bookkeeping events (party.private, policy.probe, grants, hcs.*)
+    return None  # private, internal or bookkeeping events (party.private, policy.probe, grants)

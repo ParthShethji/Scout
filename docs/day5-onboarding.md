@@ -45,13 +45,6 @@ buyer already chose in the linked basket, so the user never types an address ref
 basket link (409 otherwise) and a connected provider with a chosen address (409). Only opaque IDs are
 stored. Returns the state view.
 
-## State view additions
-
-`GET /api/onboarding/{buyer_id}` (and every route returning the state view) now includes
-`links`: public HashScan testnet links for the saved wallet account (`wallet_account`, or `null`),
-Scout's payment collector (`payment_collector`) and the ERC-8004 identity registry
-(`identity_registry`).
-
 ## Frontend
 
 - `#/onboarding` opens the first unanswered step (or the summary); `#/onboarding/<step>` and

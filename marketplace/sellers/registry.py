@@ -1,7 +1,7 @@
 """Simulated seller registry and the hooks the marketplace service calls.
 
 Marketplace ``agents.agent_id`` equals ``seller_id`` for these sellers ("crumbs",
-"sugar-rush"). ``quote_provider`` is the entry point for the x402 quote route.
+"sugar-rush"). ``quote_provider`` quotes a request from a verified seller's menu.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from marketplace.models import Offer
 from marketplace.onboarding import constraint_violations, hard_constraints
 from marketplace.sellers.cake_menu import CRUMBS_MENU, SUGAR_RUSH_MENU, CakeShop
 from marketplace.sellers.negotiation import ConcessionPolicy, SellerReply
-from marketplace.sellers.verification import Verification, Verifier, default_verifier, recorded_agents
+from marketplace.sellers.verification import Verification, Verifier, registry_verifier
 
 TRUE = ('true', 'yes', '1')
 _NOT_EGGLESS = re.compile(r'\b(?:not|non)[- ]?eggless\b|\bwith eggs?\b|\bcontains eggs?\b', re.I)
@@ -27,32 +27,21 @@ _EGGLESS = re.compile(r'\beggless\b', re.I)
 class SellerRecord:
     seller_id: str
     name: str
-    template: str
     shop: CakeShop
-    agent_id: Optional[int] = None          # ERC-8004 agent ID actually registered
-    claimed_agent_id: Optional[int] = None  # what an unregistered seller claims
-    payout_address: Optional[str] = None
     policy: ConcessionPolicy = field(default_factory=ConcessionPolicy, repr=False)
 
 
-def _payout(seller_id: str) -> Optional[str]:
-    return (recorded_agents().get(seller_id) or {}).get('payout_address')
-
-
 SELLERS: dict[str, SellerRecord] = {
-    'crumbs': SellerRecord('crumbs', 'Crumbs & Co.', 'agents/crumbs-and-co.json',
-                           CakeShop('crumbs', 'Crumbs & Co.', CRUMBS_MENU), agent_id=206,
-                           payout_address=_payout('crumbs')),
-    'sugar-rush': SellerRecord('sugar-rush', 'Sugar Rush Bakery', 'agents/sugar-rush-bakery.json',
-                               CakeShop('sugar-rush', 'Sugar Rush Bakery', SUGAR_RUSH_MENU),
-                               claimed_agent_id=999999999,
-                               payout_address='0x000000000000000000000000000000000000dEaD'),
+    'crumbs': SellerRecord('crumbs', 'Crumbs & Co.',
+                           CakeShop('crumbs', 'Crumbs & Co.', CRUMBS_MENU)),
+    'sugar-rush': SellerRecord('sugar-rush', 'Sugar Rush Bakery',
+                               CakeShop('sugar-rush', 'Sugar Rush Bakery', SUGAR_RUSH_MENU)),
 }
 
 
 def quote_provider(seller_id: str, request: dict, *, now: Optional[datetime] = None,
-                   verifier: Optional[Verifier] = None) -> dict:
-    """Verify the seller's ERC-8004 identity, then quote ``request`` from its menu.
+                   verifier: Verifier) -> dict:
+    """Verify the seller (``verifier(record)``), then quote ``request`` from its menu.
 
     Returns ``{'status': 'quoted', 'price_paise', 'currency', 'breakdown', 'item', 'delivery',
     'valid_until', 'verification', ...}`` or ``{'status': 'rejected', 'reasons': [...]}``.
@@ -61,24 +50,14 @@ def quote_provider(seller_id: str, request: dict, *, now: Optional[datetime] = N
     record = SELLERS.get(seller_id)
     if record is None:
         return {'status': 'rejected', 'seller_id': seller_id, 'reasons': ['unknown seller']}
-    check = (verifier or default_verifier())(record)
+    check = verifier(record)
     if not check.verified:
         return {'status': 'rejected', 'seller_id': seller_id, 'shop': record.name,
-                'reasons': ['seller failed ERC-8004 verification: ' + r for r in check.reasons] or
-                           ['seller failed ERC-8004 verification'],
+                'reasons': ['seller failed verification: ' + r for r in check.reasons] or
+                           ['seller failed verification'],
                 'verification': check.public()}
     result = record.shop.quote(request, now or datetime.now(timezone.utc))
     result['verification'] = check.public()
-    return result
-
-
-def paid_quote_provider(seller_id: str, request: dict, *, now: Optional[datetime] = None,
-                        verifier: Optional[Verifier] = None) -> dict:
-    """``quote_provider`` for the x402 route: a refused quote raises ``ValueError`` (HTTP 422),
-    so the buyer is only charged the quote fee when a quote is actually issued."""
-    result = quote_provider(seller_id, request, now=now, verifier=verifier)
-    if result.get('status') != 'quoted':
-        raise ValueError('; '.join(result.get('reasons') or ['quote refused']))
     return result
 
 
@@ -133,21 +112,23 @@ def offer_violations(profile: dict, listing: dict, offer_terms: str = '') -> lis
 class SellerDesk:
     """What ``Marketplace`` calls: screening, quoting and the seller side of negotiation."""
 
-    def __init__(self, verifier: Optional[Verifier] = None, quote_fetcher=None):
-        """``quote_fetcher(seller_id, request) -> {'quote': ..., 'payment': {...}}`` buys each quote from
-        the seller's agent (x402); without it the menu is asked directly."""
+    def __init__(self, verifier: Optional[Verifier] = None):
+        """``verifier(record)`` is an injected double; by default sellers are verified against the
+        ``agents`` registry table through the caller's open transaction."""
         self._verifier = verifier
-        self._quote_fetcher = quote_fetcher
-        self.payments: dict[str, dict] = {}  # listing_id -> x402 payment for the last fetched quote
 
     def record(self, agent_id: str) -> Optional[SellerRecord]:
         return SELLERS.get(agent_id)
 
-    def verify(self, record: SellerRecord) -> Verification:
-        return (self._verifier or default_verifier())(record)
+    def verify(self, record: SellerRecord, c=None) -> Verification:
+        if self._verifier is not None:
+            return self._verifier(record)
+        if c is None:
+            raise ValueError('A database transaction is required to verify a seller against the registry')
+        return registry_verifier(c, record)
 
-    def screen(self, rows: list[dict], profile: dict) -> tuple[list[dict], list[dict]]:
-        """Hard rules before ranking/RFQ: dietary constraints and seller identity. Returns (kept, rejected)."""
+    def screen(self, rows: list[dict], profile: dict, c=None) -> tuple[list[dict], list[dict]]:
+        """Hard rules before ranking/RFQ: dietary constraints and seller verification. Returns (kept, rejected)."""
         kept, rejected, checks = [], [], {}
         for row in rows:
             reasons = []
@@ -155,10 +136,10 @@ class SellerDesk:
                 reasons += constraint_violations(profile, row.get('attributes') or {}, row.get('title', ''))
             record = self.record(row.get('agent_id', ''))
             if record is not None:
-                check = checks.get(record.seller_id) or checks.setdefault(record.seller_id, self.verify(record))
+                check = checks.get(record.seller_id) or checks.setdefault(record.seller_id, self.verify(record, c))
                 row['identity'] = check.public()
                 if not check.verified:
-                    reasons += ['seller failed ERC-8004 verification: ' + r for r in check.reasons]
+                    reasons += ['seller failed verification: ' + r for r in check.reasons]
             if reasons:
                 rejected.append({'listing_id': row['listing_id'], 'agent_id': row.get('agent_id'),
                                  'title': row.get('title'), 'reasons': reasons, 'identity': row.get('identity')})
@@ -167,24 +148,16 @@ class SellerDesk:
         return kept, rejected
 
     def offer_for(self, record: SellerRecord, need: dict, profile: dict, listing: dict, rail: str,
-                  valid_until: datetime, now: datetime) -> tuple[Optional[Offer], list[str]]:
-        """Quote a need against one listing. Verification runs again here: no identity, no quote."""
-        check = self.verify(record)
+                  valid_until: datetime, now: datetime, c=None) -> tuple[Optional[Offer], list[str]]:
+        """Quote a need against one listing. Verification runs again here: unverified, no quote."""
+        check = self.verify(record, c)
         if not check.verified:
-            return None, ['seller failed ERC-8004 verification: ' + r for r in check.reasons]
+            return None, ['seller failed verification: ' + r for r in check.reasons]
         attributes = loads(listing['attributes'])
         request, reasons = cake_request_from_need(need, attributes, profile)
         if reasons:
             return None, reasons
-        if self._quote_fetcher is not None:
-            try:
-                paid = self._quote_fetcher(record.seller_id, request)
-            except Exception as exc:  # no paid quote, no offer
-                return None, [f'paid quote failed: {exc}']
-            quote = paid['quote']
-            self.payments[listing['listing_id']] = paid['payment']
-        else:
-            quote = record.shop.quote(request, now)
+        quote = record.shop.quote(request, now)
         if quote['status'] != 'quoted':
             return None, quote['reasons']
         problems = quote_problems(quote, request)
@@ -196,7 +169,7 @@ class SellerDesk:
         terms = (f'{record.name}: {item["weight_kg"]:g} kg {item["flavour"]} cake'
                  + (', eggless' if item['eggless'] else '')
                  + (f', message "{item["message"]}"' if item['message'] else '')
-                 + f'; delivery {slot["date"]} {slot["window"]} IST. Escrow release on delivery confirmation.')
+                 + f'; delivery {slot["date"]} {slot["window"]} IST. Payment is released on delivery confirmation.')
         return Offer(price=quote['price_paise'], rail=rail, terms=terms, delivery_days=max(1, days),
                      valid_until=valid_until), []
 

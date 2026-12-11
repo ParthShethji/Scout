@@ -1,6 +1,5 @@
 """W3 offline checks: cake menu, quote_provider, verification hook, seller counter policy."""
 import json
-import os
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -11,12 +10,12 @@ from marketplace.onboarding import DEMO_ANSWERS, apply_step
 from marketplace.sellers import SELLERS, SellerDesk, quote_provider
 from marketplace.sellers.cake_menu import clean_message, grams_for_guests
 from marketplace.sellers.negotiation import AnchoredBuyerNegotiator, ConcessionPolicy
-from marketplace.sellers.verification import fake_verifier, live_verifier, recorded_verifier
+from marketplace.sellers.verification import fake_verifier, registry_verifier
 
 NOW = datetime(2026, 12, 3, 6, 30, tzinfo=timezone.utc)  # Thursday 12:00 IST
 DEMO = dict(flavour='chocolate', guests=15, eggless=True, message='Happy Birthday Riya',
             delivery_date='2026-12-05', delivery_window='16:00-18:00')
-FAKE = fake_verifier({206})
+FAKE = fake_verifier({'crumbs'})
 FLOOR = 195000
 
 
@@ -39,7 +38,7 @@ def test_demo_cake_quotes_2400_with_breakdown():
     assert result['item'] == {'flavour': 'chocolate', 'weight_kg': 1.5, 'guests': 15, 'eggless': True,
                               'message': 'Happy Birthday Riya', 'size_rule': '100 g per guest, rounded up to 0.5 kg'}
     assert sum(line['paise'] for line in result['breakdown']) == 240000
-    assert result['verification']['verified'] and result['verification']['erc8004_agent_id'] == 206
+    assert result['verification']['verified']
     assert not leaks_floor(result)
 
 
@@ -78,15 +77,13 @@ def test_unregistered_bakery_rejected_before_quoting():
     original = shop.quote
     shop.quote = lambda *a, **k: called.append(1) or original(*a, **k)
     try:
-        for verifier in (FAKE, recorded_verifier):
-            result = quote_provider('sugar-rush', DEMO, now=NOW, verifier=verifier)
-            assert result['status'] == 'rejected' and 'price_paise' not in result
-            assert 'not registered' in result['reasons'][0]
+        result = quote_provider('sugar-rush', DEMO, now=NOW, verifier=FAKE)
+        assert result['status'] == 'rejected' and 'price_paise' not in result
+        assert 'agent registry' in result['reasons'][0]
     finally:
         shop.quote = original
     assert called == []
     assert quote_provider('nobody', DEMO, now=NOW, verifier=FAKE)['reasons'] == ['unknown seller']
-    assert recorded_verifier(SELLERS['crumbs']).verified and recorded_verifier(SELLERS['crumbs']).mode == 'recorded'
 
 
 def demo_profile():
@@ -102,7 +99,7 @@ def test_eggless_profile_rejects_non_eggless_offers_and_unverified_sellers():
     assert [r['listing_id'] for r in kept] == ['crumbs-chocolate', 'crumbs-red-velvet']
     reasons = {r['listing_id']: r['reasons'] for r in rejected}
     assert reasons['crumbs-black-forest'] == ['not eggless']
-    assert 'not registered' in reasons['sugar-rush-chocolate'][0]
+    assert 'agent registry' in reasons['sugar-rush-chocolate'][0]
     # Without the dietary rule the black forest listing is fine (hard rule, not a ranking signal).
     kept, _ = SellerDesk(FAKE).screen(cake_listings(), ProfileInput().model_dump())
     assert 'crumbs-black-forest' in [r['listing_id'] for r in kept]
@@ -143,8 +140,18 @@ def test_seller_never_goes_below_floor_and_floor_is_configurable():
     assert rounds[-1] == (220000, 'accept', 220000)
 
 
-@pytest.mark.skipif(os.environ.get('SCOUT_LIVE_HEDERA') != '1', reason='live Hedera read is opt-in')
-def test_live_identity_agent_206_verifies_and_sugar_rush_is_rejected():
-    crumbs, sugar = live_verifier(SELLERS['crumbs']), live_verifier(SELLERS['sugar-rush'])
-    assert crumbs.verified and crumbs.agent_id == 206 and crumbs.mode == 'live', crumbs
-    assert not sugar.verified and sugar.status == 'rejected', sugar
+def test_registry_verifier_reads_the_agents_table():
+    from marketplace.db import isolated_database
+    from marketplace.sellers.seed import seed_cake_shops
+    with isolated_database() as db:
+        seed_cake_shops(db)
+        with db.tx() as c:
+            assert registry_verifier(c, SELLERS['crumbs']).verified
+            assert registry_verifier(c, SELLERS['crumbs']).mode == 'registry'
+            c.execute("UPDATE agents SET status='suspended' WHERE agent_id='crumbs'")
+            suspended = registry_verifier(c, SELLERS['crumbs'])
+            assert not suspended.verified and suspended.status == 'rejected' and 'suspended' in suspended.reasons[0]
+            c.execute("DELETE FROM listings WHERE agent_id='sugar-rush'")
+            c.execute("DELETE FROM agents WHERE agent_id='sugar-rush'")
+            missing = registry_verifier(c, SELLERS['sugar-rush'])
+            assert not missing.verified and 'not in the agent registry' in missing.reasons[0]

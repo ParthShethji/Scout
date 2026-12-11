@@ -7,9 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from marketplace.db import isolated_database, loads
-from marketplace.hcs_mirror import mirror_events
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
-from marketplace.onchain.hcs import SubmitResult
 from marketplace.party_api import party_router
 from marketplace.party_planner import IST, PartyDraft
 
@@ -26,18 +24,6 @@ class RecordingClient:
         self.calls.append(data)
         return PartyDraft(occasion='birthday', cake_flavour='chocolate', decorations=['balloons', 'banner'])
 
-
-class FakeHcs:
-    def __init__(self):
-        self.posted = []
-
-    def submit(self, message):
-        self.posted.append(message)
-        n = len(self.posted)
-        return SubmitResult(n, f'0.0.2@1764800000.{n:09d}', f'1764800000.{n:09d}')
-
-    def find(self, event_id):
-        return None
 
 
 @pytest.fixture(scope='module')
@@ -72,15 +58,6 @@ def test_demo_plan_persisted_with_private_split(db):
     for private in ('600000', 'budget', 'Riya', 'Happy', 'Bengaluru', 'Bangalore', 'organizing', DEMO_BUYER_ID):
         assert private not in public, private
     assert rows['party.private']['plan']['budget_paise'] == 600000 and rows['party.private']['text'] == DEMO
-
-
-def test_hcs_mirror_posts_public_plan_only(db):
-    hcs, clock = FakeHcs(), iter(NOW + timedelta(seconds=i) for i in range(1000))
-    mirror_events(db, hcs, lambda: next(clock), '0.0.999', limit=500)
-    kinds = [json.loads(m)['kind'] for m in hcs.posted]
-    assert 'plan.created' in kinds and 'party.private' not in kinds
-    joined = b''.join(hcs.posted)
-    assert b'Riya' not in joined and b'600000' not in joined and b'organizing' not in joined
 
 
 def test_model_path_gets_sanitised_text(db):

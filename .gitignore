@@ -19,10 +19,6 @@ agentic_commerce/outputs/checkpoints/
 agentic_commerce/outputs/v4_*.json
 
 # Scout additions
-# Foundry build output and local broadcasts (deployment addresses go in deployments/*.json)
-contracts/out/
-contracts/cache/
-contracts/broadcast/
 # Private keys / wallets / OAuth material must never be committed
 *.pem
 *.key

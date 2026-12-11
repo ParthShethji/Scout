@@ -52,7 +52,7 @@ CRUMBS_MENU = CakeMenu(flavours={
     # Traditional sponge: the shop does not make an eggless version.
     'black forest': Flavour(130000, False),
 })
-# Deliberately a little cheaper than Crumbs: it is still rejected because it has no ERC-8004 identity.
+# Deliberately a little cheaper than Crumbs: it is still rejected when it fails seller verification.
 SUGAR_RUSH_MENU = CakeMenu(flavours={
     'chocolate': Flavour(105000, True),
     'vanilla': Flavour(90000, True),

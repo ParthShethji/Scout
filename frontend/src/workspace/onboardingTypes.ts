@@ -1,10 +1,10 @@
 // Onboarding contract (marketplace/onboarding.py state_view; docs/day5-onboarding.md).
-// Money: integer paise. USDC: integer units (6 decimals).
+// Money: integer paise.
 import type {ApprovalMode, PaymentMode} from './types';
 
-export type StepId = 'about_you' | 'taste' | 'delivery' | 'wallet' | 'guardrails' | 'identity';
+export type StepId = 'about_you' | 'taste' | 'delivery' | 'guardrails';
 export type StepStatus = 'pending' | 'complete' | 'skipped';
-export const STEP_IDS: StepId[] = ['about_you', 'taste', 'delivery', 'wallet', 'guardrails', 'identity'];
+export const STEP_IDS: StepId[] = ['about_you', 'taste', 'delivery', 'guardrails'];
 
 export interface AboutYou {
   name: string; city: string; household_size: number;
@@ -19,20 +19,11 @@ export interface Delivery {
   zepto_address_ref: string | null; instamart_address_ref: string | null;
   zepto_connection_id: string | null; instamart_connection_id: string | null;
 }
-export interface Wallet {
-  hedera_account_id: string; network: 'testnet'; source: 'mirror_node'; status: 'verified' | 'not_found' | 'unverified';
-  token_id: string; spender_id: string; observed_at: string; evm_address: string | null;
-  usdc_associated: boolean | null; usdc_balance_units: number | null; usdc_allowance_units: number | null; reason: string | null;
-}
 export interface Guardrails {
   party_budget_paise: number; per_item_cap_paise: number; approval_mode: ApprovalMode; payment_mode: PaymentMode;
 }
-export interface Identity {
-  erc8004_agent_id: string; status: 'verified' | 'rejected' | 'unverified'; verified: boolean;
-  verified_at: string | null; observed_at: string; agent_registry: string | null; reasons: string[]; warnings: string[];
-}
 export interface StepData {
-  about_you: AboutYou; taste: Taste; delivery: Delivery; wallet: Wallet; guardrails: Guardrails; identity: Identity;
+  about_you: AboutYou; taste: Taste; delivery: Delivery; guardrails: Guardrails;
 }
 
 export interface StepState<S extends StepId = StepId> {
@@ -55,7 +46,6 @@ export interface OnboardingState {
   hard_constraints: {scope: 'food'; dietary: string[]; allergens: string[]; avoid: string[]; source: 'onboarding'};
   weights: Record<string, number>;
   preferences: Record<string, string>;
-  links?: {wallet_account: string | null; payment_collector: string; identity_registry: string};
 }
 
 export interface Suggestion {

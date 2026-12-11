@@ -42,9 +42,9 @@ const DISMISS_KEY = 'scout.setup_banner_dismissed';
 function remaining(state: OnboardingState | null): {done: number; text: string} {
   if (!state) return {done: 0, text: 'Tell Scout a little about you so it can plan the way you like.'};
   const done = state.steps.filter(s => s.status !== 'pending').length;
-  const pay = state.missing_for_payment.some(m => m.startsWith('wallet')) || state.missing_for_payment.includes('guardrails');
+  const pay = state.missing_for_payment.includes('guardrails');
   return {done, text: pay
-    ? 'Add your agent wallet and spending limits before Scout can pay for a cake. Everything else is optional.'
+    ? 'Add your spending limits before Scout can pay for a cake. Everything else is optional.'
     : 'A few optional steps are left. You can finish them now or any time later.'};
 }
 

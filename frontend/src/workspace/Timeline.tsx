@@ -3,7 +3,7 @@ import React, {useState} from 'react';
 import {LoaderCircle} from 'lucide-react';
 import {inr, tasksApi} from './api';
 import type {LocalLine, TaskView, TimelineEvent, TimelineView} from './types';
-import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Tabs, clock, describeError, usdcShort, useLoad} from './detail-ui';
+import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Tabs, clock, describeError, useLoad} from './detail-ui';
 import './timeline.css';
 
 type Filter = 'all' | 'money' | 'check';
@@ -98,7 +98,6 @@ export default function Timeline({taskId, navigate}: DetailProps) {
                 <div className="dt-row tl-row"><span>In escrow</span><strong>{inr(view.money.in_escrow_paise)}</strong></div>
                 <div className="dt-row tl-row"><span>Paid to sellers</span><span>{inr(view.money.paid_out_paise)}</span></div>
                 <div className="dt-row tl-row"><span>Refunded</span><span>{inr(view.money.refunded_paise)}</span></div>
-                <div className="dt-row tl-row"><span>Quote fees</span><span>{usdcShort(view.money.quote_fees_usdc_units)}</span></div>
               </>
             )}
             {done && <p className="dt-ok" role="status">{done}</p>}
@@ -124,14 +123,6 @@ export default function Timeline({taskId, navigate}: DetailProps) {
               </div>
             )}
             {line?.status === 'disputed' && <p className="dt-notice" role="status">You reported a problem. The money stays held in escrow.</p>}
-          </section>
-          <section className="dt-card" aria-labelledby="tl-log-h">
-            <h2 id="tl-log-h" className="tl-h-sm">Public log</h2>
-            {view?.topic ? (
-              <a className="dt-ext tl-topic" href={view.topic.url} target="_blank" rel="noopener noreferrer">
-                Topic {view.topic.id} ↗<span className="dt-sr"> (opens in a new tab)</span></a>
-            ) : <span className="dt-small dt-muted">{view ? 'Not posted to the public log yet.' : tl.loading ? 'Loading…' : 'Not available right now.'}</span>}
-            <span className="dt-small dt-muted">Anyone can check these steps happened in this order.</span>
           </section>
         </aside>
       </div>

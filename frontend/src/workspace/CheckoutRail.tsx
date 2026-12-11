@@ -118,7 +118,7 @@ function ApprovalCard({task, busy, actions}: {task: TaskView; busy: string | nul
         {a.escalated && a.escalation_reason && <p className="ws-note ws-note--warn">{a.escalation_reason}</p>}
         <dl className="ws-rows">
           {a.components.map(c => (
-            <div key={c.scope + c.title} className="ws-spread"><dt>{c.title}{c.usdc_units != null ? ' · escrow hold' : ''}</dt><dd>{inr(c.total_paise)}</dd></div>
+            <div key={c.scope + c.title} className="ws-spread"><dt>{c.title}{c.scope === 'cake_deal' ? ' · escrow hold' : ''}</dt><dd>{inr(c.total_paise)}</dd></div>
           ))}
           <div className="ws-spread ws-rows__total ws-rows__total--lg"><dt>Total</dt><dd>{inr(a.total_paise)}</dd></div>
         </dl>

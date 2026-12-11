@@ -1,7 +1,7 @@
 """Day 4 task API: the whole party flow over HTTP (/api/tasks), offline.
 
-Temporary Supabase schema, mock ledger, fake ERC-8004 verifier, in-process fake Zepto store
-(SCOUT_ZEPTO_FAKE=1), controlled clock. No chain, no live Zepto, no money.
+Temporary Supabase schema, mock ledger, fake seller verifier, in-process fake Zepto store
+(SCOUT_ZEPTO_FAKE=1), controlled clock. No live Zepto, no money.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -32,9 +32,9 @@ TASK_VIEW = {'task_id', 'buyer_id', 'title', 'request_text', 'created_at', 'stag
 SUMMARY = {'task_id', 'title', 'stage', 'status_text', 'progress', 'updated_at'}
 BUDGET = {'total_paise', 'committed_paise', 'remaining_paise', 'by_source'}
 SETTINGS = {'approval_mode', 'payment_mode', 'real_available', 'real_unavailable_reason'}
-SELLER = {'name', 'agent_id', 'verified', 'registration_url'}
+SELLER = {'name', 'agent_id', 'verified'}
 LOCAL_LINE = {'line_id', 'title', 'detail', 'status', 'budget_share_paise', 'seller', 'quote_paise', 'agreed_paise',
-              'usdc_units', 'deal_id', 'thread_id'}
+              'deal_id', 'thread_id'}
 PICK = {'phrase', 'title', 'product_variant_id', 'store_product_id', 'quantity', 'unit_price_paise', 'in_cart'}
 MISS = {'phrase', 'reason'}
 MISS_FOUND = MISS | {'product_variant_id', 'store_product_id', 'title', 'quantity', 'unit_price_paise'}
@@ -42,27 +42,18 @@ QUICK_LINE = {'line_id', 'title', 'optional', 'budget_share_paise', 'planned_pai
               'misses', 'searched'}
 CART_ITEM = {'product_variant_id', 'store_product_id', 'name', 'quantity', 'unit_price_paise'}
 CART = {'provider', 'store_label', 'items', 'subtotal_paise', 'cart_hash', 'fees_note', 'compare', 'delivery_note'}
-COMPONENT = {'scope', 'title', 'detail', 'total_paise', 'usdc_units'}
+COMPONENT = {'scope', 'title', 'detail', 'total_paise'}
 APPROVAL = {'request_id', 'status', 'mode', 'payment_mode', 'components', 'total_paise',
             'budget_remaining_after_paise', 'expires_at', 'escalated', 'escalation_reason'}
 RECEIPT = {'provider', 'mode', 'order_placed', 'subtotal_paise', 'notice'}
-SELLER_CHECKED = {'name', 'agent_id', 'status', 'reason', 'checks', 'verified', 'registration_url'}
+SELLER_CHECKED = {'name', 'agent_id', 'status', 'reason', 'checks', 'verified'}
 OFFER = {'by', 'price_paise', 'at', 'agreed'}
 MESSAGE = {'role', 'text', 'offer_paise', 'at', 'blocked', 'link'}
-NEGOTIATION = {'task_id', 'line_id', 'title', 'detail', 'status', 'sellers', 'quote_fee_usdc_units',
-               'first_quote_paise', 'agreed_paise', 'saved_paise', 'usdc_units', 'offers', 'messages',
+NEGOTIATION = {'task_id', 'line_id', 'title', 'detail', 'status', 'sellers',
+               'first_quote_paise', 'agreed_paise', 'saved_paise', 'offers', 'messages',
                'can_negotiate', 'can_accept', 'deal_id'}
 EVENT = {'event_id', 'at', 'kind', 'title', 'detail', 'tone', 'category', 'links'}
-MONEY = {'in_escrow_paise', 'paid_out_paise', 'refunded_paise', 'quote_fees_usdc_units', 'line_id'}
-
-
-def fake_quote_fetcher(clock):
-    """Stands in for x402: quotes from the menu, plus a recorded (fake) 0.01 USDC payment."""
-    def fetch(seller_id, request):
-        return {'quote': SELLERS[seller_id].shop.quote(request, clock()),
-                'payment': {'transaction_id': '0.0.1@1.2', 'usdc_units': 10000, 'network': 'hedera-testnet',
-                            'hashscan': 'https://hashscan.io/testnet/transaction/0.0.1-1-2'}}
-    return fetch
+MONEY = {'in_escrow_paise', 'paid_out_paise', 'refunded_paise', 'line_id'}
 
 
 @pytest.fixture
@@ -76,10 +67,10 @@ def env():
         def sleep(seconds):
             now[0] += timedelta(seconds=seconds)
         store = FakeZeptoStore()
-        environ = {'SCOUT_ZEPTO_FAKE': '1', 'SCOUT_INR_PER_USDC': '85', 'SCOUT_USDC_DEMO_SCALE': '0.01'}
+        environ = {'SCOUT_ZEPTO_FAKE': '1'}
         app = FastAPI()
-        app.include_router(tasks_router(db, clock=clock, env=environ, seller_verifier=fake_verifier({206}),
-                                        quote_fetcher=fake_quote_fetcher(clock), sleep=sleep, fake_store=store,
+        app.include_router(tasks_router(db, clock=clock, env=environ, seller_verifier=fake_verifier({'crumbs'}),
+                                        sleep=sleep, fake_store=store,
                                         planner_client=None))
         yield dict(db=db, now=now, client=TestClient(app), store=store, environ=environ)
 
@@ -170,11 +161,10 @@ def test_whole_flow_over_http(env):
     assert all(set(s) == SELLER_CHECKED for s in neg['sellers'])
     assert all(set(o) == OFFER for o in neg['offers']) and all(set(m) == MESSAGE for m in neg['messages'])
     chosen, rejected = neg['sellers'][0], neg['sellers'][-1]
-    assert chosen['name'] == 'Crumbs & Co.' and chosen['status'] == 'chosen' and chosen['agent_id'] == '206'
+    assert chosen['name'] == 'Crumbs & Co.' and chosen['status'] == 'chosen' and chosen['agent_id'] == 'crumbs'
     assert rejected['name'] == 'Sugar Rush Bakery' and rejected['status'] == 'rejected'
-    assert rejected['reason'] == 'Not a registered agent' and rejected['verified'] is False
+    assert rejected['reason'] == 'seller is not in the agent registry' and rejected['verified'] is False
     assert neg['first_quote_paise'] == 240000 and neg['agreed_paise'] == 205000 and neg['saved_paise'] == 35000
-    assert neg['quote_fee_usdc_units'] == 10000 and neg['usdc_units'] == 241176  # 2050 / 85 * 0.01
     assert neg['offers'][0] == {'by': 'seller', 'price_paise': 240000, 'at': neg['offers'][0]['at'], 'agreed': False}
     assert neg['offers'][-1]['agreed'] is True and not neg['can_negotiate']
     assert ok(client.get(f'/api/tasks/{tid}/lines/{cake_line}/negotiation')) == neg
@@ -203,7 +193,7 @@ def test_whole_flow_over_http(env):
     approval = view['approval']
     assert approval['status'] == 'pending' and view['next_actions'] == ['approve']
     assert [c['scope'] for c in approval['components']] == ['cake_deal', 'zepto_cart']
-    assert approval['components'][0]['title'] == 'Cake from Crumbs & Co.' and approval['components'][0]['usdc_units'] == 241176
+    assert approval['components'][0]['title'] == 'Cake from Crumbs & Co.'
     assert approval['total_paise'] == 205000 + cart['subtotal_paise']
     assert approval['budget_remaining_after_paise'] == 600000 - approval['total_paise']
     refused(client.post(f'/api/tasks/{tid}/execute'), 409, 'approval_required')  # pending is not approved
@@ -226,17 +216,17 @@ def test_whole_flow_over_http(env):
 
     timeline = ok(client.get(f'/api/tasks/{tid}/timeline'))
     assert timeline['money'] == {'in_escrow_paise': 205000, 'paid_out_paise': 0, 'refunded_paise': 0,
-                                 'quote_fees_usdc_units': 10000, 'line_id': cake_line}
+                                 'line_id': cake_line}
 
     view = ok(client.post(f'/api/tasks/{tid}/lines/{cake_line}/confirm'))
     assert view['groups'][0]['lines'][0]['status'] == 'released' and view['stage'] == 'done'
     assert view['next_actions'] == []
 
     timeline = ok(client.get(f'/api/tasks/{tid}/timeline'))
-    assert set(timeline) == {'task_id', 'events', 'money', 'topic'} and set(timeline['money']) == MONEY
+    assert set(timeline) == {'task_id', 'events', 'money'} and set(timeline['money']) == MONEY
     assert all(set(ev) == EVENT for ev in timeline['events'])
     order = [ev['kind'] for ev in timeline['events']]
-    for step in ('plan.created', 'identity.verified', 'identity.rejected', 'quote.paid', 'rfq.unsealed',
+    for step in ('plan.created', 'identity.verified', 'identity.rejected', 'rfq.unsealed',
                  'negotiation.turn', 'deal.agreed', 'task.cart_filled', 'approval.requested', 'approval.approved',
                  'settlement.hold', 'zepto.receipt', 'deal.confirmed', 'settlement.release'):
         assert step in order, step
@@ -249,7 +239,6 @@ def test_whole_flow_over_http(env):
     rejected_ev = next(ev for ev in timeline['events'] if ev['kind'] == 'identity.rejected')
     assert rejected_ev['tone'] == 'refused' and 'Sugar Rush' in rejected_ev['title']
     assert timeline['money']['paid_out_paise'] == 205000 and timeline['money']['in_escrow_paise'] == 0
-    assert timeline['topic'] is None or timeline['topic']['url'].endswith(timeline['topic']['id'])
 
     summary = ok(client.get('/api/tasks', params={'buyer_id': DEMO_BUYER_ID}))[0]
     assert set(summary) == SUMMARY and summary['stage'] == 'done' and summary['progress'] == 1

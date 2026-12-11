@@ -9,7 +9,6 @@ from marketplace.approvals import (
     Approval, ApprovalConsumed, ApprovalError, ApprovalExpired, ApprovalMismatch, ApprovalNotPending,
     ApprovalRequired, ApprovalService, PaymentModeRefused, asks, check_component)
 from marketplace.db import isolated_database, loads
-from marketplace.onchain.hcs import build_message
 from marketplace.zepto_order_gate import REAL_MODE_CONFIRMATION, REAL_MODE_FLAG
 
 T0 = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
@@ -232,7 +231,7 @@ def test_real_mode_needs_toggle_run_id_and_fresh_human_approval(db):
 
 
 # ----- privacy --------------------------------------------------------------------
-def test_events_carry_no_budget_or_cap_and_mirror_cleanly(gate, db):
+def test_events_carry_no_budget_or_cap(gate, db):
     p = party()
     over = gate.request(p, 'trusted_within_limits', [comp('cake_deal', CAP + 7)], T0)
     gate.approve(over['request_id'], T0)
@@ -244,9 +243,6 @@ def test_events_carry_no_budget_or_cap_and_mirror_cleanly(gate, db):
     text = str([loads(r['payload']) for r in rows])
     for secret in (str(BUDGET), str(CAP), 'budget', 'per_item', 'over_item', 'escalation_reason'):
         assert secret not in text
-    for row in rows:
-        message = build_message(row).decode()
-        assert str(BUDGET) not in message and str(CAP) not in message
     granted = next(r for r in rows if r['kind'] == 'approval.granted')
-    pub = loads(build_message(granted).decode())['pub']
-    assert pub['content_hash'] == h('cake_dealv1') and pub['amount'] == CAP + 7 and pub['status'] == 'approved'
+    payload = loads(granted['payload'])
+    assert payload['content_hash'] == h('cake_dealv1') and payload['total_paise'] == CAP + 7

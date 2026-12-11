@@ -1,8 +1,8 @@
 """Party planner routes (W4a), mounted by marketplace.api.create_app.
 
 Persistence is append-only, aggregate = party_id, no schema change:
-  plan.created   public view only (mirrored to HCS): no budget, shares, names, city or free text
-  party.private  the full plan plus the request text (``party.`` is not an HCS-mirrored prefix)
+  plan.created   public view only: no budget, shares, names, city or free text
+  party.private  the full plan plus the request text
 """
 from __future__ import annotations
 

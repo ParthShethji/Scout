@@ -5,10 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from marketplace.hcs_mirror import MIRRORED_PREFIXES
 from marketplace.models import ProfileInput
 from marketplace.onboarding import DEMO_ANSWERS, apply_step
-from marketplace.onchain.hcs import build_message
 from marketplace.party_api import configured_client
 from marketplace.party_planner import (IST, PartyDraft, build_plan, delivery_slot, extract_budget, extract_event_at,
                                        model_text, public_view)
@@ -140,17 +138,12 @@ def test_small_budget_and_shares():
     assert plan.lines[0].budget_share_paise == 120000 and 'most of the budget' in ' '.join(plan.warnings)
 
 
-def test_public_view_has_no_private_fields_and_passes_hcs_guard():
+def test_public_view_has_no_private_fields():
     plan = build_plan('buyer', DEMO, profile(), NOW, honoree='Riya', party_id='party-demo')
     public = public_view(plan)
     raw = json.dumps(public, ensure_ascii=False)
     for private in ('600000', 'budget', 'Riya', 'Happy', 'Bengaluru', 'Bangalore', 'share', 'buyer', 'organizing'):
         assert private not in raw, private
-    message = build_message({'event_id': 'e1', 'aggregate_id': plan.party_id, 'kind': 'plan.created',
-                             'payload': public, 'created_at': NOW.isoformat()})
-    assert b'Riya' not in message and b'600000' not in message
-    assert any('plan.created'.startswith(p) for p in MIRRORED_PREFIXES)
-    assert not any('party.private'.startswith(p) for p in MIRRORED_PREFIXES)
 
 
 def test_model_client_only_when_configured(monkeypatch):

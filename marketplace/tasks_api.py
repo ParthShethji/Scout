@@ -88,7 +88,7 @@ def call(fn, *args):
 
 
 def tasks_router(database, *, clock=None, env=None, service: Optional[TaskService] = None, **options) -> APIRouter:
-    """``options`` go to TaskService (seller_verifier, quote_fetcher, zepto, sleep, planner_client...)."""
+    """``options`` go to TaskService (seller_verifier, zepto, sleep, planner_client...)."""
     if service is None:
         if 'planner_client' not in options:
             from marketplace.party_api import configured_client

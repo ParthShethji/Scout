@@ -47,4 +47,3 @@ export const tasksApi = {
 
 export const inr = (paise: number | null | undefined) => paise == null ? '—'
   : new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 0}).format(paise / 100);
-export const usdc = (units: number | null | undefined) => units == null ? '—' : (units / 1e6).toFixed(4) + ' USDC';

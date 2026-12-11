@@ -4,13 +4,12 @@ Onboarding answers live in ``buyer_agents.taste_profile`` under ``onboarding``.
 Only ``preferences`` (flat ranking targets) and ``weights`` are read by ranking;
 dietary rules and avoided items are hard constraints exposed through
 ``hard_constraints`` / ``food_hard_attributes`` / ``constraint_violations`` and are
-never written as ranking preferences. Wallet and guardrail data are private
+never written as ranking preferences. Guardrail data is private
 backend inputs: ``ranking_profile`` is the only view meant for ranking or models.
 
-Steps 3, 4 and 6 are never self-reported: delivery status comes from the provider
-connection store through an explicit basket link (onboarding_delivery), and the
-wallet allowance and ERC-8004 identity come from read-only chain reads
-(onboarding_chain). ``OnboardingService.guardrails`` is the approval gate's accessor.
+Step 3 is never self-reported: delivery status comes from the provider connection
+store through an explicit basket link (onboarding_delivery).
+``OnboardingService.guardrails`` is the approval gate's accessor.
 """
 from __future__ import annotations
 
@@ -25,8 +24,8 @@ from pydantic import Field, field_validator, model_validator
 from marketplace.db import dumps, event, loads
 from marketplace.models import ProfileInput, StrictModel
 
-STEPS = ('about_you', 'taste', 'delivery', 'wallet', 'guardrails', 'identity')
-REQUIRED_BEFORE_PAYMENT = ('wallet', 'guardrails')
+STEPS = ('about_you', 'taste', 'delivery', 'guardrails')
+REQUIRED_BEFORE_PAYMENT = ('guardrails',)
 CITY_ALIASES = {'bangalore': 'Bengaluru', 'bengaluru': 'Bengaluru', 'bombay': 'Mumbai',
                 'mumbai': 'Mumbai', 'delhi': 'Delhi', 'new delhi': 'Delhi'}
 DEFAULT_WEIGHTS = ProfileInput().weights
@@ -114,35 +113,6 @@ class Delivery(DeliveryInput):
         return self
 
 
-class WalletInput(StrictModel):
-    # Hedera account ID (shard.realm.num) only. Keys and self-reported allowances are rejected.
-    hedera_account_id: str = Field(pattern=r'^\d{1,5}\.\d{1,5}\.\d{1,12}$')
-
-
-class Wallet(WalletInput):
-    """Mirror-node observation (marketplace.onboarding_chain.observe_wallet)."""
-    network: Literal['testnet'] = 'testnet'
-    source: Literal['mirror_node'] = 'mirror_node'
-    status: Literal['verified', 'not_found', 'unverified']
-    token_id: str = Field(pattern=r'^\d{1,5}\.\d{1,5}\.\d{1,12}$')
-    spender_id: str = Field(pattern=r'^\d{1,5}\.\d{1,5}\.\d{1,12}$')
-    observed_at: datetime
-    evm_address: Optional[str] = Field(default=None, pattern=r'^0x[0-9a-fA-F]{40}$')
-    usdc_associated: Optional[bool] = None
-    usdc_balance_units: Optional[int] = Field(default=None, ge=0, strict=True)
-    usdc_allowance_units: Optional[int] = Field(default=None, ge=0, strict=True, description='6 decimals')
-    reason: Optional[str] = Field(default=None, max_length=64)
-
-    @model_validator(mode='after')
-    def only_verified_reads_carry_values(self):
-        observed = (self.usdc_associated, self.usdc_balance_units, self.usdc_allowance_units)
-        if self.status != 'verified' and any(v is not None for v in observed):
-            raise ValueError('An unverified wallet cannot carry chain values')
-        if self.status == 'verified' and (self.usdc_associated is None or self.usdc_allowance_units is None):
-            raise ValueError('A verified wallet needs observed association and allowance')
-        return self
-
-
 class Guardrails(StrictModel):
     party_budget_paise: int = Field(gt=0, strict=True)
     per_item_cap_paise: int = Field(gt=0, strict=True)
@@ -157,32 +127,10 @@ class Guardrails(StrictModel):
         return self
 
 
-class IdentityInput(StrictModel):
-    erc8004_agent_id: str = Field(pattern=r'^[0-9]{1,78}$')
-
-
-class Identity(IdentityInput):
-    """ERC-8004 verification result (marketplace.onboarding_chain.observe_identity)."""
-    status: Literal['verified', 'rejected', 'unverified']
-    verified: bool
-    verified_at: Optional[datetime] = None
-    observed_at: datetime
-    agent_registry: Optional[str] = Field(default=None, max_length=200)
-    reasons: list[str] = Field(default_factory=list, max_length=6)
-    warnings: list[str] = Field(default_factory=list, max_length=6)
-
-    @model_validator(mode='after')
-    def verified_matches_status(self):
-        if self.verified != (self.status == 'verified') or self.verified != (self.verified_at is not None):
-            raise ValueError('Identity verification fields are inconsistent')
-        return self
-
-
-# Stored-record models. Delivery, wallet and identity records are produced by the
-# service from backend reads (INPUT_MODELS is what a user may submit for them).
-STEP_MODELS = {'about_you': AboutYou, 'taste': Taste, 'delivery': Delivery,
-               'wallet': Wallet, 'guardrails': Guardrails, 'identity': Identity}
-INPUT_MODELS = {'delivery': DeliveryInput, 'wallet': WalletInput, 'identity': IdentityInput}
+# Stored-record models. Delivery records are produced by the service from backend reads
+# (INPUT_MODELS is what a user may submit for them).
+STEP_MODELS = {'about_you': AboutYou, 'taste': Taste, 'delivery': Delivery, 'guardrails': Guardrails}
+INPUT_MODELS = {'delivery': DeliveryInput}
 
 
 def _onboarding(profile):
@@ -231,24 +179,13 @@ def constraint_violations(profile, attributes: dict, title: str = '') -> list[st
 
 
 def ranking_profile(profile) -> dict:
-    """The only profile view intended for ranking/models: no guardrails, wallet or diet."""
+    """The only profile view intended for ranking/models: no guardrails or diet."""
     return {'preferences': dict(profile.get('preferences') or {}), 'weights': dict(profile['weights'])}
 
 
 def ready_for_payment(profile) -> tuple[bool, list[str]]:
-    """Wallet must be observed on chain with a positive USDC allowance to the collector."""
-    from marketplace.onboarding_chain import COLLECTOR_ID
+    """Payment needs the buyer's guardrails (budget, per-item cap, approval mode)."""
     missing = [step for step in REQUIRED_BEFORE_PAYMENT if step_data(profile, step) is None]
-    wallet = step_data(profile, 'wallet')
-    if wallet is not None:
-        if wallet.get('status') != 'verified':
-            missing.append(f"wallet.{wallet.get('status') or 'unverified'}")
-        elif wallet.get('spender_id') != COLLECTOR_ID:
-            missing.append('wallet.spender_id')
-        elif not wallet.get('usdc_associated'):
-            missing.append('wallet.usdc_association')
-        elif not isinstance(wallet.get('usdc_allowance_units'), int) or wallet['usdc_allowance_units'] <= 0:
-            missing.append('wallet.usdc_allowance_units')
     return (not missing, missing)
 
 
@@ -266,17 +203,6 @@ def guardrails_view(profile) -> dict:
             'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode}
 
 
-def chain_links(profile) -> dict:
-    """Public HashScan (testnet explorer) links for the observed wallet and identity."""
-    from marketplace.onboarding_chain import COLLECTOR_ID
-    from marketplace.onchain.escrow_config import HASHSCAN
-    from marketplace.onchain.identity_registration import IDENTITY_REGISTRY
-    wallet = step_data(profile, 'wallet') or {}
-    return {'wallet_account': f"{HASHSCAN}/account/{wallet['hedera_account_id']}" if wallet else None,
-            'payment_collector': f'{HASHSCAN}/contract/{COLLECTOR_ID}',
-            'identity_registry': f'{HASHSCAN}/contract/{IDENTITY_REGISTRY}'}
-
-
 def state_view(buyer_id, profile, connections: Optional[dict] = None) -> dict:
     from marketplace.onboarding_delivery import delivery_status
     steps = _onboarding(profile)['steps']
@@ -290,7 +216,7 @@ def state_view(buyer_id, profile, connections: Optional[dict] = None) -> dict:
                                         step_data(profile, 'delivery')),
             'ready_for_payment': ready, 'missing_for_payment': missing,
             'hard_constraints': hard_constraints(profile), 'weights': profile['weights'],
-            'preferences': profile.get('preferences') or {}, 'links': chain_links(profile)}
+            'preferences': profile.get('preferences') or {}}
 
 
 def _derived_preferences(taste: dict) -> dict[str, str]:
@@ -427,24 +353,16 @@ class SuggestionAnswer(StrictModel):
     save: bool
 
 
-_DEFAULT = object()
-
-
 class OnboardingService:
-    """Steps 3, 4 and 6 are recorded from backend reads, never from client claims.
+    """Step 3 is recorded from backend reads, never from client claims.
 
-    ``mirror`` (Hedera mirror node), ``identity_verifier`` (ERC-8004) and
-    ``connections`` (basket provider connections by owner) are injectable.
-    Chain and connection reads happen outside the database transaction.
+    ``connections`` (basket provider connections by owner) is injectable.
+    Connection reads happen outside the database transaction.
     """
 
-    def __init__(self, db, clock=lambda: datetime.now(timezone.utc), *, mirror=None,
-                 identity_verifier=_DEFAULT, connections=None):
-        from marketplace.onboarding_chain import MirrorNode, default_identity_verifier
+    def __init__(self, db, clock=lambda: datetime.now(timezone.utc), *, connections=None):
         from marketplace.onboarding_delivery import PostgresConnectionReader
         self.db, self.clock = db, clock
-        self.mirror = mirror or MirrorNode()
-        self.identity_verifier = default_identity_verifier() if identity_verifier is _DEFAULT else identity_verifier
         self.connections = connections or PostgresConnectionReader(db)
 
     def _load(self, c, buyer_id, lock=True):
@@ -495,16 +413,9 @@ class OnboardingService:
         return self._view(buyer_id, profile)
 
     def _verified_record(self, buyer_id, step, data):
-        from marketplace.onboarding_chain import observe_identity, observe_wallet
         from marketplace.onboarding_delivery import validated_refs
         clean = INPUT_MODELS[step].model_validate(data)
         profile = self._read(buyer_id)
-        if step == 'wallet':
-            return observe_wallet(clean.hedera_account_id, self.mirror, self.clock()), None
-        if step == 'identity':
-            wallet = step_data(profile, 'wallet') or {}
-            return observe_identity(clean.erc8004_agent_id, self.identity_verifier, self.clock(),
-                                    wallet.get('evm_address')), None
         link = _onboarding(profile).get('basket_link')
         if not link:
             raise ValueError('Link your basket account before saving delivery')
@@ -516,15 +427,7 @@ class OnboardingService:
         owner = None
         if step in INPUT_MODELS:
             data, owner = self._verified_record(buyer_id, step, data)
-        return self._write(buyer_id, step, data, 'onboarding.step_saved', owner,
-                           data.get('status') if step in ('wallet', 'identity') else None)
-
-    def refresh_wallet(self, buyer_id) -> dict:
-        """Re-reads the saved wallet account on chain (e.g. after the user grants an allowance)."""
-        wallet = step_data(self._read(buyer_id), 'wallet')
-        if wallet is None:
-            raise LookupError('No wallet saved for this buyer')
-        return self.save_step(buyer_id, 'wallet', {'hedera_account_id': wallet['hedera_account_id']})
+        return self._write(buyer_id, step, data, 'onboarding.step_saved', owner)
 
     def skip_step(self, buyer_id, step) -> dict:
         return self._write(buyer_id, step, None, 'onboarding.step_skipped')
@@ -646,17 +549,9 @@ DEMO_ANSWERS = {
 }
 
 
-# The real Day 2 buyer agent: payer account and its ERC-8004 registration (deployments/).
-DEMO_WALLET = {'hedera_account_id': '0.0.11711200'}
-DEMO_IDENTITY = {'erc8004_agent_id': '205'}
-
-
-def seed_demo_user(service: OnboardingService, wallet: Optional[dict] = None,
-                   identity: Optional[dict] = None) -> dict:
-    """Explicit, idempotent demo onboarding. Wallet/identity stay pending unless real IDs are
-    passed (e.g. DEMO_WALLET / DEMO_IDENTITY); both are then verified by chain reads."""
+def seed_demo_user(service: OnboardingService) -> dict:
+    """Explicit, idempotent demo onboarding."""
     service.create(DEMO_BUYER_ID)
-    for step, data in {**DEMO_ANSWERS, 'wallet': wallet, 'identity': identity}.items():
-        if data is not None:
-            service.save_step(DEMO_BUYER_ID, step, data)
+    for step, data in DEMO_ANSWERS.items():
+        service.save_step(DEMO_BUYER_ID, step, data)
     return service.state(DEMO_BUYER_ID)

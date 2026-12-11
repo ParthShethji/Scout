@@ -7,14 +7,13 @@ services:
     branch: main
     buildCommand: >-
       pip install -r requirements.lock &&
-      pip install -e '.[providers,hedera]' &&
+      pip install -e '.[providers]' &&
       cd frontend && npm ci && npm run build
-    # --live: Hedera TESTNET escrow settlement, x402 paid quotes, ERC-8004 checks and the HCS
-    # mirror worker (spends testnet USDC/HBAR). Zepto stays the in-process demo store.
+    # Mock-ledger settlement. Zepto stays the in-process demo store.
     # The persistent demo schema keeps tasks across restarts; the application schema is never used.
     startCommand: >-
       python scripts/dev/workspace_server.py --host 0.0.0.0 --port $PORT
-      --demo-schema scout_demo_hosted --serve-frontend --live
+      --demo-schema scout_demo_hosted --serve-frontend
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
@@ -23,41 +22,9 @@ services:
         value: .:agentic_commerce
       - key: SCOUT_ZEPTO_FAKE
         value: "1"
-      - key: SCOUT_INR_PER_USDC
-        value: "85"
-      - key: SCOUT_USDC_DEMO_SCALE
-        value: "0.01"
       - key: BASKET_VALIDATOR
         value: "off"
-      - key: HEDERA_NETWORK
-        value: testnet
-      - key: HEDERA_RPC_URL
-        value: https://testnet.hashio.io/api
-      - key: X402_FACILITATOR_URL  # gitleaks:allow (variable name, no value)
-        value: https://api.testnet.blocky402.com
-      # Secrets: Render prompts for these on first deploy; copy them from Scout's .env and
-      # never commit the values.
+      # Secret: Render prompts for this on first deploy; copy it from Scout's .env and
+      # never commit the value.
       - key: DATABASE_URL
-        sync: false
-      - key: HEDERA_OPERATOR_ID
-        sync: false
-      - key: HEDERA_OPERATOR_KEY
-        sync: false
-      - key: HEDERA_BUYER_AGENT_ID
-        sync: false
-      - key: HEDERA_BUYER_AGENT_KEY
-        sync: false
-      - key: HEDERA_ESCROW_OPERATOR_ID
-        sync: false
-      - key: HEDERA_ESCROW_OPERATOR_KEY
-        sync: false
-      - key: HEDERA_X402_PAYER_ID  # gitleaks:allow (variable name, no value)
-        sync: false
-      - key: HEDERA_X402_PAYER_KEY
-        sync: false
-      - key: HEDERA_CAKESHOP_ID
-        sync: false
-      - key: HEDERA_CAKESHOP_EVM_ADDRESS
-        sync: false
-      - key: ERC8004_BUYER_OWNER_KEY  # gitleaks:allow (variable name, no value)
         sync: false

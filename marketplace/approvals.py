@@ -13,7 +13,7 @@ and are single use. State lives only in the append-only ``events`` table:
 
 Payloads carry ids, scope, content hash, totals, mode and status only. Budget and
 per-item cap come from onboarding guardrails, are read inside the transaction and
-are never written to events (and so never reach the HCS mirror).
+are never written to events.
 """
 from __future__ import annotations
 

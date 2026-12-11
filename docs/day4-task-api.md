@@ -12,8 +12,8 @@ additive, optional fields are fine and must be listed in the report.
   says "party" except the task's own title.
 - Lines are grouped by **source**: `local` (P2P sellers, negotiated, escrow), `quick_commerce` (Zepto now;
   Instamart later), `ecommerce` (always empty and `available: false` for now).
-- Money is integer paise. USDC is integer units (6 decimals). Budget, caps and floors are owner-only: they appear
-  in API responses to the owner, never in events or HCS.
+- Money is integer paise. Budget, caps and floors are owner-only: they appear
+  in API responses to the owner, never in events.
 - One approval covers every ready component of a task (`marketplace/approvals.py`, `party_checkout.py`).
 
 ## Routes (prefix `/api/tasks`, JSON; errors `{"detail": {"code": "...", "message": "..."}}`)
@@ -57,9 +57,8 @@ those fields (snake_case as written there).
 
 ## Timeline
 
-Every event of the task (plan, identity checks, quote payments, offers, refused attempts, approval, escrow
-steps, Zepto receipt) in time order. `links` carry an HCS link once the mirror worker has posted the event
-(`https://hashscan.io/testnet/transaction/<consensus_timestamp>`), and a HashScan tx link for on-chain steps.
+Every event of the task (plan, seller verification, offers, refused attempts, approval, escrow
+steps, Zepto receipt) in time order. `links` is reserved for future external references and is empty today.
 `tone`: `ok` green, `refused` red, `held` amber, `pending` hollow.
 
 ## Screens (frontend, hash routes)

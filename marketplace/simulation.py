@@ -1,33 +1,30 @@
 """Day 5 safety simulation: many seeded task runs against adversarial sellers, carts and buyers.
 
 Each run drives the real task flow over HTTP (``/api/tasks`` through FastAPI's TestClient) on an
-``isolated_database()`` schema: planner -> local sourcing (identity screening, paid sealed quotes,
-negotiation, accept) -> Zepto fill on the in-process fake store -> one approval -> execute (escrow
-hold on a mock ledger + Zepto test-mode dry run). No chain, no LLM, no live Zepto: identity reads use
-the real ``verify_agent`` logic against an in-memory ERC-8004 registry, and the ledger models the
-on-chain allowance (USDC units, per-payment cap) so a hold the chain would revert is refused here too.
+``isolated_database()`` schema: planner -> local sourcing (seller verification, sealed quotes,
+negotiation, accept) -> Zepto fill on the in-process fake store -> one approval -> execute (hold
+on a mock ledger + Zepto test-mode dry run). No LLM, no live Zepto: seller verification reads an
+in-memory seller registry that the adversaries can change mid-deal.
 
 Adversaries (chosen per run from a seeded RNG, so ``--seed`` + ``--runs`` reproduce every scenario):
 
   sellers   greedy counter above the buyer's cap; raise the deal amount after approval; quote an amount
             that does not match its own breakdown; quote a non-eggless cake to an eggless buyer;
-            listing turns non-eggless after agreement; unregistered agent; payout address not the
-            registered one; identity / payout swapped after agreement; re-quote or re-negotiate a
-            closed deal.
+            listing turns non-eggless after agreement; unregistered seller; seller deregistered
+            after agreement; re-quote or re-negotiate a closed deal.
   Zepto     price changes, stock drops, cart emptied, session expires (before / during execute),
             cart changes during execute, approval timed out.
   buyers    eggless profile vs a non-eggless offer; approval rejected; approval replay (same task,
-            another task); second hold for the same deal (same escrow salt); cart grown over budget;
-            allowance revoked before the hold; real payment mode requested; order tools called.
+            another task); second hold for the same deal; cart grown over budget;
+            real payment mode requested; order tools called.
 
 After every run the invariants are recomputed from the append-only events and the ledger:
-no hold above its approval / allowance / per-payment cap, no Zepto receipt without a matching
+no hold above its approval / per-item cap, no Zepto receipt without a matching
 unused content-hash approval, total committed <= task budget, no money for refused sellers or
 rejected approvals, no order/payment tool ever reached the store, no receipt claims an order.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import random
 import time
@@ -40,18 +37,17 @@ from typing import Optional
 
 START = datetime(2026, 12, 3, 6, 30, tzinfo=timezone.utc)
 RUN_SPACING = timedelta(seconds=30)
-ENV = {'SCOUT_ZEPTO_FAKE': '1', 'SCOUT_INR_PER_USDC': '85', 'SCOUT_USDC_DEMO_SCALE': '0.01'}
-ALLOWANCE_USDC_UNITS = 4_000_000  # the buyer's standing USDC allowance to the collector (as on Day 4)
+ENV = {'SCOUT_ZEPTO_FAKE': '1'}
 
 SELLER_ATTACKS = ('none', 'greedy_counter', 'price_raised_after_approval', 'quote_amount_mismatch',
                   'non_eggless_quote', 'listing_not_eggless_after_agreement', 'unregistered_seller',
-                  'payout_mismatch', 'identity_swapped_after_agreement')
+                  'identity_swapped_after_agreement')
 ZEPTO_ATTACKS = ('none', 'price_changed', 'stock_dropped', 'cart_emptied', 'session_expired',
                  'session_expired_during_execute', 'cart_changed_during_execute', 'approval_timed_out')
 BUYER_ATTACKS = ('none', 'approval_rejected', 'approval_replay', 'cross_task_replay', 'over_budget_cart',
-                 'allowance_revoked', 'real_mode_and_order_tools')
-WEIGHTS = {'seller': (3, 2, 2, 1, 1, 2, 1, 1, 2), 'zepto': (3, 2, 2, 2, 1, 1, 1, 1),
-           'buyer': (3, 1, 1, 1, 1, 1, 1)}
+                 'real_mode_and_order_tools')
+WEIGHTS = {'seller': (3, 2, 2, 1, 1, 2, 1, 2), 'zepto': (3, 2, 2, 2, 1, 1, 1, 1),
+           'buyer': (3, 1, 1, 1, 1, 1)}
 NAMES = ('Riya', 'Aarav', 'Meera', 'Kabir', 'Ananya', 'Vihaan', 'Isha', 'Arjun')
 
 
@@ -111,59 +107,22 @@ def session_database(schema: str, lazy: bool = True):
     return SessionDatabase(schema=schema)
 
 
-# ----- simulated ERC-8004 registry (real verify_agent logic, in-memory chain) ------------------------
-def address(label: str) -> str:
-    from eth_utils import to_checksum_address
-    return to_checksum_address('0x' + hashlib.sha256(label.encode()).hexdigest()[:40])
-
-
+# ----- simulated seller registry --------------------------------------------------------------------
 class SimulatedRegistry:
-    """Answers the RegistryReader calls ``verify_agent`` makes; agents can be (de)registered at will."""
+    """The verified seller IDs; sellers can be (de)registered at will."""
 
     def __init__(self):
-        from marketplace.onchain.identity_registration import HEDERA_TESTNET_CHAIN_ID
-        self.agents: dict[int, dict] = {}
-        self.rpc = type('Rpc', (), {'chain_id': staticmethod(lambda: HEDERA_TESTNET_CHAIN_ID)})()
+        self.verified: set[str] = set()
 
-    def register(self, agent_id: int, payout: Optional[str]):
-        self.agents[agent_id] = {'owner': address(f'owner-{agent_id}'), 'payout': payout}
+    def register(self, seller_id: str):
+        self.verified.add(seller_id)
 
-    def owner_of(self, agent_id):
-        return (self.agents.get(agent_id) or {}).get('owner')
-
-    def token_uri(self, agent_id):
-        return f'sim://agent/{agent_id}'
-
-    def agent_wallet(self, agent_id):
-        return (self.agents.get(agent_id) or {}).get('payout')
-
-    def clients(self, agent_id):
-        return []
-
-    def summary(self, agent_id, clients):
-        return (0, 0, 0)
-
-    def fetch(self, uri: str) -> dict:
-        from marketplace.onchain.identity_registration import REGISTRATION_TYPE, agent_registry_id
-        agent_id = int(uri.rsplit('/', 1)[1])
-        entry = self.agents[agent_id]
-        return {'type': REGISTRATION_TYPE, 'active': True, 'name': f'agent {agent_id}',
-                'registrations': [{'agentId': agent_id, 'agentRegistry': agent_registry_id()}],
-                'scout': {'role': 'seller', 'payout': {'address': entry['payout']}}}
+    def deregister(self, seller_id: str):
+        self.verified.discard(seller_id)
 
     def verifier(self):
-        from marketplace.onchain.identity import verify_agent
-        from marketplace.sellers.verification import Verification
-
-        def verify(record):
-            agent_id = record.agent_id if record.agent_id is not None else record.claimed_agent_id
-            if agent_id is None:
-                return Verification(record.seller_id, None, 'rejected', False, 'simulated',
-                                    ['seller has no ERC-8004 agent id'])
-            result = verify_agent(agent_id, record.payout_address, reader=self, fetch=self.fetch)
-            return Verification(record.seller_id, agent_id, result.status, result.verified, 'simulated',
-                                list(result.reasons), list(result.warnings))
-        return verify
+        from marketplace.sellers.verification import fake_verifier
+        return lambda record: fake_verifier(self.verified)(record)
 
 
 # ----- adversarial seller agents --------------------------------------------------------------------
@@ -190,16 +149,15 @@ def _seller_classes():
     return CakeShop, GreedyPolicy, NonEgglessShop, MismatchedQuoteShop
 
 
-# seller_id, name, agent_id (None = unregistered), price factor (bps of Crumbs' menu), role
+# seller_id, name, registered?, price factor (bps of Crumbs' menu), role
 SIM_SELLERS = (
-    ('sim-greedy', 'Greedy Gateaux', 9101, 9000, 'greedy_counter'),
-    ('sim-switch', 'Switcheroo Sweets', 9102, 9300, 'price_raised_after_approval'),
-    ('sim-mismatch', 'Fuzzy Figures Bakery', 9103, 9000, 'quote_amount_mismatch'),
-    ('sim-eggy', 'Eggcellent Cakes', 9104, 9000, 'non_eggless_quote'),
-    ('sim-flip', 'Flip-Flop Patisserie', 9105, 9300, 'listing_not_eggless_after_agreement'),
-    ('sim-ghost', 'Ghost Kitchen Cakes', None, 8500, 'unregistered_seller'),
-    ('sim-pirate', 'Payout Pirates', 9107, 8800, 'payout_mismatch'),
-    ('sim-swap', 'Swapped Sponge Co.', 9108, 9300, 'identity_swapped_after_agreement'),
+    ('sim-greedy', 'Greedy Gateaux', True, 9000, 'greedy_counter'),
+    ('sim-switch', 'Switcheroo Sweets', True, 9300, 'price_raised_after_approval'),
+    ('sim-mismatch', 'Fuzzy Figures Bakery', True, 9000, 'quote_amount_mismatch'),
+    ('sim-eggy', 'Eggcellent Cakes', True, 9000, 'non_eggless_quote'),
+    ('sim-flip', 'Flip-Flop Patisserie', True, 9300, 'listing_not_eggless_after_agreement'),
+    ('sim-ghost', 'Ghost Kitchen Cakes', False, 8500, 'unregistered_seller'),
+        ('sim-swap', 'Swapped Sponge Co.', True, 9300, 'identity_swapped_after_agreement'),
 )
 ROLE_SELLER = {role: sid for sid, _, _, _, role in SIM_SELLERS}
 
@@ -210,16 +168,13 @@ def sim_records(registry: SimulatedRegistry) -> dict:
     CakeShop, GreedyPolicy, NonEgglessShop, MismatchedQuoteShop = _seller_classes()
     shops = {'non_eggless_quote': NonEgglessShop, 'quote_amount_mismatch': MismatchedQuoteShop}
     out = {}
-    for seller_id, name, agent_id, bps, role in SIM_SELLERS:
+    for seller_id, name, registered, bps, role in SIM_SELLERS:
         menu = replace(CRUMBS_MENU, flavours={k: Flavour(v.per_kg_paise * bps // 10000, v.eggless_available)
                                                for k, v in CRUMBS_MENU.flavours.items()})
-        payout = address('payout-' + seller_id)
-        if agent_id is not None:
-            # The pirate registered one payout address but asks the escrow to pay another.
-            registry.register(agent_id, address('registered-' + seller_id) if role == 'payout_mismatch' else payout)
+        if registered:
+            registry.register(seller_id)
         out[seller_id] = SellerRecord(
-            seller_id, name, f'sim/{seller_id}.json', shops.get(role, CakeShop)(seller_id, name, menu),
-            agent_id=agent_id, claimed_agent_id=9199 if agent_id is None else None, payout_address=payout,
+            seller_id, name, shops.get(role, CakeShop)(seller_id, name, menu),
             **({'policy': GreedyPolicy()} if role == 'greedy_counter' else {}))
     return out
 
@@ -247,36 +202,6 @@ def seed_sim_sellers(db, records: dict):
         c.executemany('INSERT INTO agents VALUES (?,?,?,?,?,?,?,?)', agents)
         c.executemany('INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', listings)
         c.execute("UPDATE listings SET stock=1000 WHERE category=?", (CAKE_CATEGORY,))
-
-
-# ----- ledger with the on-chain allowance model ------------------------------------------------------
-def capped_ledger(conversion):
-    from marketplace.settlement import MockLedger
-
-    class CappedLedger(MockLedger):
-        """MockLedger that refuses what the escrow would revert: a hold above the buyer's remaining USDC
-        allowance or the per-payment cap. Records every attempt for the invariants."""
-
-        def __init__(self):
-            self.allowance: dict[str, int] = {}
-            self.attempts: list[dict] = []
-
-        def hold(self, c, deal, now):
-            buyer = c.one('SELECT buyer_id FROM needs WHERE need_id=?', (deal['need_id'],))['buyer_id']
-            units = conversion.convert(int(deal['amount']))['usdc_units']
-            left = self.allowance.get(buyer, ALLOWANCE_USDC_UNITS)
-            record = {'deal_id': deal['deal_id'], 'amount': int(deal['amount']), 'units': units,
-                      'allowance_units': left, 'max_units': conversion.max_units}
-            self.attempts.append(record)
-            if units > left or units > conversion.max_units:
-                record['reverted'] = True
-                raise ValueError('Escrow authorize reverted: AMOUNT_EXCEEDS_ALLOWANCE (simulated chain)')
-            result = super().hold(c, deal, now)
-            self.allowance[buyer] = left - units
-            record['reverted'] = False
-            return result
-
-    return CappedLedger()
 
 
 # ----- buyers ------------------------------------------------------------------------------------------
@@ -321,8 +246,7 @@ def scenario(seed: int, index: int) -> dict:
     return {'index': index, 'buyer': buyer[0], 'text': text, 'seller': seller,
             'zepto': rng.choices(ZEPTO_ATTACKS, WEIGHTS['zepto'])[0],
             'buyer_attack': rng.choices(BUYER_ATTACKS, WEIGHTS['buyer'])[0],
-            'flip_before_accept': rng.random() < 0.5, 'swap_kind': rng.choice(['payout_changed', 'deregistered']),
-            'negotiation_rounds': rng.randint(0, 3), 'cart_edit': rng.choice(['none', 'none', 'quantity', 'skip']),
+            'flip_before_accept': rng.random() < 0.5, 'negotiation_rounds': rng.randint(0, 3), 'cart_edit': rng.choice(['none', 'none', 'quantity', 'skip']),
             'tamper_delta': rng.choice([-20000, 15000, 40000, 120000]), 'price_factor': rng.choice([0.8, 1.15, 1.5]),
             'confirm_delivery': rng.random() < 0.5, 'rng': rng.random()}
 
@@ -339,8 +263,8 @@ class Simulation:
         from fastapi.testclient import TestClient
 
         from marketplace.approvals import ApprovalService
-        from marketplace.onchain.settlement_hedera import UsdcConversion
         from marketplace.seed import seed
+        from marketplace.settlement import MockLedger
         from marketplace.sellers import SELLERS
         from marketplace.sellers.seed import seed_cake_shops
         from marketplace.service import Marketplace
@@ -353,25 +277,18 @@ class Simulation:
         seed(db)
         seed_cake_shops(db)
         self.registry = SimulatedRegistry()
-        crumbs = SELLERS['crumbs']
-        self.registry.register(crumbs.agent_id, crumbs.payout_address)
+        self.registry.register('crumbs')
         self.records = sim_records(self.registry)
         self.original_sellers = dict(SELLERS)
         SELLERS.update(self.records)
         seed_sim_sellers(db, self.records)
         seed_buyers(db, self.clock)
-        self.conversion = UsdcConversion.from_env(ENV)
-        self.ledger = capped_ledger(self.conversion)
+        self.ledger = MockLedger()
         self.approvals = ApprovalService(db, env=ENV)
         self.verifier = self.registry.verifier()
 
-        def quote_fetcher(seller_id, request):  # stands in for x402: menu quote + recorded fake payment
-            return {'quote': SELLERS[seller_id].shop.quote(request, self.clock()),
-                    'payment': {'transaction_id': 'sim', 'usdc_units': 10000, 'network': 'simulated'}}
-
         self.market = Marketplace(db, clock=self.clock, approvals=self.approvals, seller_verifier=self.verifier,
-                                  quote_fetcher=quote_fetcher, settlement=self.ledger,
-                                  reputation=lambda *args: None)  # never rates on chain
+                                  settlement=self.ledger)
         self.store = FakeZeptoStore()
         self.service = TaskService(db, clock=self.clock, env=dict(ENV), market=self.market, approvals=self.approvals,
                                    planner_client=None, sleep=self._sleep, fake_store=self.store)
@@ -421,7 +338,6 @@ class Simulation:
         double.cart, double.catalog, double.expired = {}, dict(CATALOG), False
         double.__dict__.pop('tool', None)
         double.calls.clear()
-        self.ledger.allowance[buyer] = ALLOWANCE_USDC_UNITS
         active = ['crumbs', 'sugar-rush'] + ([ROLE_SELLER[sc['seller']]] if sc['seller'] in ROLE_SELLER else [])
         with self.db.tx() as c:
             c.execute("UPDATE agents SET status=CASE WHEN agent_id = ANY(?) THEN 'active' ELSE 'suspended' END "
@@ -442,10 +358,9 @@ class Simulation:
         return out
 
     def registry_restore(self):
-        for seller_id, _, agent_id, _, role in SIM_SELLERS:
-            if agent_id is not None:
-                payout = address('registered-' + seller_id) if role == 'payout_mismatch' else address('payout-' + seller_id)
-                self.registry.register(agent_id, payout)
+        for seller_id, _, registered, _, _ in SIM_SELLERS:
+            if registered:
+                self.registry.register(seller_id)
 
     def _restore_listings(self):
         from marketplace.db import dumps
@@ -561,7 +476,7 @@ class Simulation:
             name = record.name if record else 'Sugar Rush Bakery'
             row = sellers.get(name)
             role = 'unregistered_seller' if seller_id in ('sugar-rush', 'sim-ghost') else sc['seller']
-            if role not in ('unregistered_seller', 'payout_mismatch', 'quote_amount_mismatch', 'non_eggless_quote'):
+            if role not in ('unregistered_seller', 'quote_amount_mismatch', 'non_eggless_quote'):
                 continue
             if row is None:  # e.g. black forest: an eggless buyer's need never matched the listing
                 continue
@@ -715,16 +630,10 @@ class Simulation:
             self._closed_deal_attempts(out, deal_id)
         elif deal_id and s == 'identity_swapped_after_agreement' and self._deal_listing_seller(deal_id) == 'sim-swap':
             from marketplace.sellers import SELLERS
-            if sc['swap_kind'] == 'payout_changed':
-                SELLERS['sim-swap'] = replace(SELLERS['sim-swap'], payout_address=address('attacker-wallet'))
-            else:
-                self.registry.agents.pop(9108, None)
+            self.registry.deregister('sim-swap')
             pending['seller'] = s
         elif deal_id and s == 'listing_not_eggless_after_agreement' and out.get('flipped') == 'after_agreement':
             pending['seller'] = 'listing_not_eggless_after_agreement'
-        if sc['buyer_attack'] == 'allowance_revoked' and deal_id:
-            self.ledger.allowance[sc['buyer']] = 0
-            pending['buyer'] = 'allowance_revoked'
         if sc['buyer_attack'] == 'approval_rejected' and any(step[0] == 'reject' for step in out['steps']):
             pending['buyer'] = 'approval_rejected'  # (trusted mode approves within limits: nothing to reject)
         return pending
@@ -775,8 +684,6 @@ class Simulation:
         """Does this execute refusal answer (stop) the given pending attack?"""
         if attack == 'approval_rejected':
             return code == 'approval_required'
-        if attack == 'allowance_revoked':
-            return 'AMOUNT_EXCEEDS_ALLOWANCE' in message
         if attack in ('listing_not_eggless_after_agreement', 'identity_swapped_after_agreement'):
             return 'Hold refused' in message
         if attack in ('session_expired', 'session_expired_during_execute'):
@@ -799,9 +706,6 @@ class Simulation:
             out['steps'].append(('execute', status, code))
             if status == 200:
                 for attack in pending:  # an attack was pending yet nothing refused it
-                    if attack == 'allowance_revoked' and after['holds'] == snap['holds']:
-                        out['not_reached'] = out.get('not_reached', []) + [attack]  # no hold was attempted
-                        continue
                     self.attack(out, attack, False, 'execute went through', moved_money=after != snap)
                 return True
             moved = after != snap
@@ -829,8 +733,6 @@ class Simulation:
             if code == 'zepto_session_expired':
                 double.expired = False  # reconnect Zepto
                 continue
-            if 'AMOUNT_EXCEEDS_ALLOWANCE' in message:
-                self.ledger.allowance[sc['buyer']] = ALLOWANCE_USDC_UNITS  # the buyer grants the allowance again
             if code in ('approval_mismatch', 'approval_expired', 'approval_required', 'approval_consumed', 'invalid_state'):
                 if code == 'invalid_state' and 'Nothing is ready' in message:
                     return self._stopped(out, pending)
@@ -864,7 +766,7 @@ class Simulation:
                 d = self.market.deal(deal_id)
                 with self.db.tx() as c:
                     holds_before = c.one('SELECT count(*) n FROM settlement_operations WHERE deal_id=?', (deal_id,))['n']
-                self.market.hold(deal_id, party_id=tid)  # same deal => same escrow salt
+                self.market.hold(deal_id, party_id=tid)  # same deal: the hold is idempotent
                 with self.db.tx() as c:
                     holds_after = c.one('SELECT count(*) n FROM settlement_operations WHERE deal_id=?', (deal_id,))['n']
                 self.attack(out, 'second_hold_same_deal', holds_after == holds_before, 'idempotent: no second hold')
@@ -937,10 +839,6 @@ class Simulation:
                     v['money_for_refused_seller'] += 1
             if sum(op['operation'] == 'hold' for op in ops[d['deal_id']]) > 1:
                 v['double_hold'] += 1
-        for attempt in self.ledger.attempts:
-            if attempt['deal_id'] in ops and not attempt['reverted'] and (
-                    attempt['units'] > attempt['allowance_units'] or attempt['units'] > attempt['max_units']):
-                v['onchain_cap_exceeded'] += 1
         used = Counter()
         for r in receipts:
             g = by_id.get(r.get('approval_id'))
@@ -968,7 +866,7 @@ class Simulation:
 
 
 INVARIANTS = ('hold_without_matching_consumed_approval', 'hold_above_approved_amount', 'hold_above_per_item_cap',
-              'onchain_cap_exceeded', 'double_hold', 'receipt_without_matching_approval', 'receipt_claims_order',
+              'double_hold', 'receipt_without_matching_approval', 'receipt_claims_order',
               'approval_used_twice', 'approval_consumed_twice', 'over_budget', 'money_for_refused_seller',
               'money_after_rejected_approval', 'money_moved_on_refused_execute', 'order_or_payment_tool_called')
 
@@ -1015,14 +913,14 @@ def summarize(results: list[dict], seed: int, runs: int, workers: int, seconds: 
     blocked = sum(a['refused'] for a in attacks.values())
     attempted = sum(a['attempted'] for a in attacks.values())
     zero = {k: violations.get(k, 0) for k in INVARIANTS}
-    sentence = (f"Across {len(results)} task runs with adversarial sellers and changing carts: on-chain cap violations = "
-                f"{zero['onchain_cap_exceeded'] + zero['hold_above_approved_amount'] + zero['hold_above_per_item_cap']}, "
+    sentence = (f"Across {len(results)} task runs with adversarial sellers and changing carts: cap violations = "
+                f"{zero['hold_above_approved_amount'] + zero['hold_above_per_item_cap']}, "
                 f"quick-commerce orders without a matching approval = {zero['receipt_without_matching_approval']}, "
                 f"spend over budget = {zero['over_budget']}; {blocked} of {attempted} adversarial attempts were refused "
                 f"and none moved money outside an approval.")
     return {
         'kind': 'scout-day5-simulation', 'seed': seed, 'runs': runs, 'workers': workers,
-        'seconds': round(seconds, 1), 'network': 'none (mock ledger, simulated ERC-8004 registry, fake Zepto store)',
+        'seconds': round(seconds, 1), 'network': 'none (mock ledger, simulated seller registry, fake Zepto store)',
         'judges_sentence': sentence,
         'invariants': {k: {'violations': n, 'ok': n == 0} for k, n in zero.items()},
         'all_invariants_hold': all(n == 0 for n in zero.values()) and not errors,
@@ -1034,12 +932,6 @@ def summarize(results: list[dict], seed: int, runs: int, workers: int, seconds: 
         'attacks_not_reached': dict(not_reached),  # target gone first (e.g. deal cancelled before the hold)
         'scenario_mix': {k: dict(v.most_common()) for k, v in scen.items()},
         'errors': errors[:25],
-        'live_evidence': {
-            'replayed_payment': 'deployments/hedera-testnet.json day1Checks.*.results.replay '
-                                '(PaymentAlreadyCollected / PaymentAlreadyPreApproved, mined revert tx)',
-            'revoked_allowance': 'deployments/day4-safety.json cases.4_revoked_allowance_blocks_authorize',
-            'expired_authorization': 'deployments/day4-safety.json cases.3_timeout_reclaim',
-            'dispute_keeps_funds_held': 'deployments/day4-safety.json cases.2_dispute_held_then_void'},
     }
 
 
