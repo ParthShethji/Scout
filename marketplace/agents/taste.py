@@ -42,7 +42,8 @@ class TasteDraft(BaseModel):
     suggestions: list[TasteDraftItem]
 
 
-def propose_taste(*, chat: list[str], signals: list[dict], llm: LLM | None) -> list[TasteSuggestion]:
+def propose_taste(*, chat: list[str], signals: list[dict], llm: LLM | None,
+                  on_error: list[str] | None = None) -> list[TasteSuggestion]:
     if llm is None:
         return []
     try:
@@ -52,6 +53,8 @@ def propose_taste(*, chat: list[str], signals: list[dict], llm: LLM | None) -> l
         items = list(draft.suggestions)
     except (ValueError, AttributeError, TypeError) as exc:
         log.warning('model taste proposer unavailable: %s', str(exc)[:120])
+        if on_error is not None:
+            on_error.append('model unavailable')
         return []
     out: list[TasteSuggestion] = []
     seen: set[tuple[str, str, str]] = set()

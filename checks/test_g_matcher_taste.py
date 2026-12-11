@@ -129,3 +129,71 @@ def test_taste_payload_no_private_keys_or_numbers():
     keys = {str(k).lower() for k in _walk(data)}
     assert not any(w in k for k in keys for w in ('budget', 'cap', 'limit', 'paise'))
     assert '500' not in json.dumps(data)
+
+
+# ---- fix round 1 ----
+import pytest
+
+
+@pytest.mark.parametrize('key,bad,good', [
+    ('vegan', 'Paneer Tikka', 'Oat Drink'),
+    ('gluten_free', 'Wheat Atta', 'Rice Flour'),
+    ('nut_free', 'Almond Cookies', 'Plain Rice'),
+    ('jain', 'Onion Chips', 'Plain Rice'),
+    ('no_onion_garlic', 'Garlic Bread Sticks', 'Plain Rice'),
+])
+def test_known_dietary_keys_filtered(key, bad, good):
+    cands = [_item('x', bad, 100), _item('y', good, 900)]
+    got = match_items(line=_line({key: 'true'}), candidates=cands, taste={}, llm=None)
+    assert got.product_id == 'y' and not got.reason.startswith('Unverified')
+
+
+@pytest.mark.parametrize('title', ['Eggs 6pc', 'Egg Bread'])
+def test_eggless_plural(title):
+    cands = [_item('x', title, 100), _item('y', 'Brown Bread', 900)]
+    assert match_items(line=_line({'eggless': 'true'}), candidates=cands, taste={}, llm=None).product_id == 'y'
+
+
+def test_plural_stems_for_meat_and_avoid():
+    cands = [_item('p', 'Prawns 250g', 100), _item('s', 'Chicken sausages', 100), _item('y', 'Tofu', 900)]
+    assert match_items(line=_line({'vegetarian': 'true'}), candidates=cands, taste={}, llm=None).product_id == 'y'
+    cands = [_item('n', 'Peanuts 200g', 100), _item('y', 'Rice', 900)]
+    assert match_items(line=_line({'allergens': 'peanut'}), candidates=cands, taste={}, llm=None).product_id == 'y'
+
+
+def test_unknown_constraint_is_surfaced_not_blocked():
+    got = match_items(line=_line({'halal': 'true', 'sugar_free': 'true'}), candidates=CANDS, taste={}, llm=None)
+    assert got is not None and got.reason.startswith('Unverified: halal, sugar_free — ')
+
+
+def test_unknown_constraint_surfaced_on_model_path():
+    llm = FakeLLM(MatchDraft(chosen_id='zepto:a', reason='ok'))
+    got = match_items(line=_line({'halal': 'true'}), candidates=CANDS, taste={}, llm=llm)
+    assert got.product_id == 'a' and got.reason.startswith('Unverified: halal — ')
+
+
+def test_false_value_constraint_not_flagged():
+    got = match_items(line=_line({'halal': 'false'}), candidates=CANDS, taste={}, llm=None)
+    assert not got.reason.startswith('Unverified')
+
+
+def test_model_failure_reason_marked():
+    for llm in (FakeLLM(error=ValueError('x')), FakeLLM(MatchDraft(chosen_id='zepto:zzz', reason=''))):
+        got = match_items(line=_line(), candidates=CANDS, taste={}, llm=llm)
+        assert got.reason.startswith('Model unavailable — ')
+    assert not match_items(line=_line(), candidates=CANDS, taste={}, llm=None).reason.startswith('Model')
+
+
+def test_fallback_is_cheapest_over_all_eligible():
+    cands = [_item(str(i), f'Milk {i}', 5000 - i) for i in range(40)]
+    llm = FakeLLM(error=ValueError('x'))
+    assert match_items(line=_line(), candidates=cands, taste={}, llm=llm).product_id == '39'
+
+
+def test_propose_taste_on_error_sink():
+    sink = []
+    assert propose_taste(chat=['hi'], signals=[], llm=FakeLLM(error=ValueError('x')), on_error=sink) == []
+    assert sink == ['model unavailable']
+    sink = []
+    propose_taste(chat=['hi'], signals=[], llm=FakeLLM(TasteDraft(suggestions=[])), on_error=sink)
+    assert sink == []
