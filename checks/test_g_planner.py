@@ -98,14 +98,42 @@ def test_model_never_sees_budget():
     assert '6,000' not in data['text'] and '6000' not in data['text']
 
 
-def test_eggless_hard_constraint_copied_to_food_lines():
+def test_eggless_hard_constraint_copied_to_every_line():
     llm = FakeLLM(_draft(_quick('milk'), _quick('bread', 'bakery'),
                          dict(phrase='cotton shirt', tier='ecommerce', quantity=1, category='fashion')))
     plan = _plan(llm=llm, hc={'dietary': 'eggless'})
     milk, bread, shirt = plan.lines
     assert milk.hard_constraints == {'dietary': 'eggless'} == bread.hard_constraints
-    assert shirt.hard_constraints == {}
+    assert shirt.hard_constraints == {'dietary': 'eggless'}  # copied to every line; fails closed
     tpl = _plan(DEMO, llm=None, hc={'dietary': 'eggless'})
-    for l in tpl.lines:  # food = cake, snacks, drinks; decorations are not
-        assert l.hard_constraints == ({} if l.category == 'decorations' else {'dietary': 'eggless'})
-    assert any(l.category == 'decorations' for l in tpl.lines)
+    assert tpl.lines and all(l.hard_constraints == {'dietary': 'eggless'} for l in tpl.lines)
+
+
+def test_constraints_survive_a_misleading_category():
+    llm = FakeLLM(_draft(_quick('milk', 'household'), _quick('curd', None)))
+    plan = _plan(llm=llm, hc={'dietary': 'eggless'})
+    assert all(l.hard_constraints == {'dietary': 'eggless'} for l in plan.lines)
+
+
+def test_poisoned_taste_is_stripped():
+    llm = FakeLLM(_draft(_quick('milk')))
+    taste = {'brands': ['amul'], 'Budget': 500, 'nested': {'MaxSpend': 1, 'ok': 'x', 'deep': [{'price_floor': 3, 'cat': 'a'}]},
+             'rows': [{'paise_cap': 2, 'name': 'n'}]}
+    _plan(llm=llm, taste=taste)
+    sent = llm.calls[0][2]['taste']
+    assert sent == {'brands': ['amul'], 'nested': {'ok': 'x', 'deep': [{'cat': 'a'}]}, 'rows': [{'name': 'n'}]}
+
+
+def test_empty_model_plan_falls_back():
+    plan = _plan(DEMO, llm=FakeLLM(PlanDraft(lines=[])))
+    assert plan.planner == 'template' and plan.warnings[0].startswith('model planner unavailable: empty plan')
+    assert plan.lines
+
+
+def test_phrase_and_category_stripped_and_length_capped():
+    plan = _plan(llm=FakeLLM(_draft(dict(phrase='  milk ', tier='quick', quantity=1, category=' dairy '))))
+    assert plan.lines[0].phrase == 'milk' and plan.lines[0].category == 'dairy'
+    for line in (dict(phrase='x' * 121, tier='quick', quantity=1, category=None),
+                 dict(phrase='milk', tier='quick', quantity=1, category='c' * 121)):
+        out = _plan(llm=FakeLLM(_draft(line)))
+        assert out.planner == 'template' and out.warnings[0].startswith('model planner unavailable')
