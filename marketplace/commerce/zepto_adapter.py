@@ -7,13 +7,19 @@ underlying search/cart code receives.
 
 CartItem mapping: ``product_id`` is Zepto's storeProductId and ``variant_id`` its
 productVariantId (the two keys update_cart needs); amounts are integer paise. ``search`` uses the
-connection's saved delivery city. ``set_items`` makes the Zepto cart equal to ``items`` (lines not
-listed are zeroed) and returns the confirming view. Items that cannot be carted are reported in
-``Cart.missing`` rather than sent. Only view_cart/update_cart/search tools are reachable here: no
+connection's saved delivery city. ``set_items`` upserts the listed items and zeroes only lines that
+Scout itself set earlier for this owner and no longer lists (``set_items([])`` clears just those).
+Lines the user added themselves are never changed. ``view`` returns only Scout-managed lines and
+``content_hash`` covers only them; a cart that also holds the user's own lines is safe because the
+real-order task refuses an order whose Zepto preview total differs from the approved total.
+Managed variant ids per owner live in the injected ``managed`` mapping (default: in-memory; Lane I
+persists this). Items that cannot be carted are reported in ``Cart.missing`` rather than sent. Only view_cart/update_cart/search tools are reachable here: no
 order or payment tool is ever called. Auth failures (401, expired or revoked token) become
 ``ProviderError('reconnect_required')``.
 """
 from __future__ import annotations
+
+from collections.abc import MutableMapping
 
 from commerce.discovery.contracts import ProductRequest
 from commerce.discovery.providers import ProviderError as DiscoveryError
@@ -36,7 +42,9 @@ def _translate(error: DiscoveryError) -> ProviderError:
 class ZeptoCartProvider:
     name = 'zepto'
 
-    def __init__(self, connections, *, transport=None, connection_for=None, provider=None, cart=None):
+    def __init__(self, connections, *, transport=None, connection_for=None, provider=None, cart=None,
+                 managed: MutableMapping[str, set[str]] | None = None):
+        self.managed = {} if managed is None else managed
         self.connections = connections
         self.connection_for = connection_for or (lambda owner: owner)
         self.provider = provider or CartSearchProvider(connections, transport=transport)
@@ -83,26 +91,31 @@ class ZeptoCartProvider:
             have = {(i['product_variant_id'], i['store_product_id']): i['quantity'] for i in current['items']}
             changes = [dict(product_variant_id=pv, store_product_id=sp, quantity=q) for (pv, sp), q in wanted.items()
                        if have.get((pv, sp)) != q]
+            mine = self.managed.get(owner, set())
             changes += [dict(product_variant_id=pv, store_product_id=sp, quantity=0)
-                        for (pv, sp) in have if (pv, sp) not in wanted]
+                        for (pv, sp) in have if pv in mine and (pv, sp) not in wanted]
             raw = await self.cart.update(cid, changes) if changes else current
+            self.managed[owner] = {pv for pv, _ in wanted}
         except DiscoveryError as error:
             if error.code == 'provider_request_failed' and wanted:
                 raise ProviderError('unavailable', 'a product could not be carted: ' +
                                     ', '.join(sorted(titles[k] for k in wanted))) from None
             raise _translate(error) from None
-        return self._cart(raw, missing)
+        return self._cart(owner, raw, missing)
 
     async def view(self, owner: str) -> Cart:
         try:
             raw = await self.cart.view(self.connection_for(owner))
         except DiscoveryError as error:
             raise _translate(error) from None
-        return self._cart(raw, [])
+        return self._cart(owner, raw, [])
 
-    def _cart(self, raw, missing) -> Cart:
-        if raw['subtotal_paise'] is None:
+    def _cart(self, owner, raw, missing) -> Cart:
+        mine = self.managed.get(owner, set())
+        lines = [i for i in raw['items'] if i['product_variant_id'] in mine]
+        if any(i['unit_price_paise'] is None for i in lines):
             raise ProviderError('schema_incompatible', 'cart line without a price')
+        raw = dict(items=lines, subtotal_paise=sum(i['unit_price_paise'] * i['quantity'] for i in lines))
         items = [CartItem(provider=self.name, product_id=i['store_product_id'], variant_id=i['product_variant_id'],
                           title=i['name'] or i['product_variant_id'], unit_price_paise=i['unit_price_paise'],
                           quantity=i['quantity'], merchant='Zepto') for i in raw['items']]

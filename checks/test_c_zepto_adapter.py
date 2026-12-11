@@ -72,3 +72,48 @@ def test_order_tools_never_called():
     run(provider.view('user-1'))
     assert double.names() and not ORDER_TOOLS & set(double.names())
     assert not {'create_order', 'create_upi_reserve_pay_order', 'get_payment_methods'} & set(double.names())
+
+
+def test_user_own_lines_untouched():
+    conn, double, cart, provider = setup()
+    run(cart.add('alice', 'pv-balloons-xl', 'sp-balloons-xl', 2))  # the user's own line
+    candles = run(provider.search('user-1', 'candles'))[0]
+    result = run(provider.set_items('user-1', [candles]))
+    assert double.cart[('pv-balloons-xl', 'sp-balloons-xl')] == 2
+    assert [i.variant_id for i in result.items] == ['pv-candles'] and result.subtotal_paise == 4500
+    viewed = run(provider.view('user-1'))
+    assert [i.variant_id for i in viewed.items] == ['pv-candles'] and viewed.content_hash == result.content_hash
+
+
+def test_set_items_empty_clears_only_managed_lines():
+    conn, double, cart, provider = setup()
+    run(cart.add('alice', 'pv-balloons-xl', 'sp-balloons-xl', 2))
+    run(provider.set_items('user-1', run(provider.search('user-1', 'candles'))))
+    result = run(provider.set_items('user-1', []))
+    assert result.items == [] and result.subtotal_paise == 0
+    assert double.cart == {('pv-balloons-xl', 'sp-balloons-xl'): 2}
+
+
+def test_missing_address_is_unavailable():
+    conn, double, cart = cart_setup()
+    provider = ZeptoCartProvider(conn, transport=double.transport(), connection_for=lambda user: 'alice')
+    with pytest.raises(ProviderError) as caught:
+        run(provider.search('user-1', 'candles'))
+    assert caught.value.code == 'unavailable'
+
+
+def test_null_priced_line_schema_incompatible():
+    conn, double, cart, provider = setup()
+    run(provider.set_items('user-1', run(provider.search('user-1', 'candles'))))
+    original = double.cart_content
+    double.cart_content = lambda: {'items': [dict(r, price=None) for r in original()['items']]}
+    with pytest.raises(ProviderError) as caught:
+        run(provider.view('user-1'))
+    assert caught.value.code == 'schema_incompatible'
+
+
+def test_over_limit_quantity_goes_to_missing():
+    conn, double, cart, provider = setup()
+    candles = run(provider.search('user-1', 'candles'))[0]
+    result = run(provider.set_items('user-1', [candles.model_copy(update={'quantity': 21})]))
+    assert result.missing == ['Candles'] and result.items == [] and double.cart == {}
