@@ -161,3 +161,37 @@ def test_live_sandbox_seller_charge():
             assert s.hold(c, deal, NOW)['status'] == 'HELD'
         with db.tx() as c:
             assert s.refund(c, deal, NOW)['status'] == 'REFUNDED'
+
+
+def _forget_idempotency(fake):
+    fake.idem.clear()  # simulates the 24h idempotency window passing
+
+
+def test_rollback_after_charge_does_not_double_charge(env):
+    db, fake, deal, s = env
+    with pytest.raises(RuntimeError, match='boom'):
+        with db.tx() as c:
+            s.hold(c, deal, NOW)
+            raise RuntimeError('boom')  # deal tx rolls back after Stripe succeeded
+    with db.tx() as c:
+        assert s.status(c, 'd1') == 'NONE'
+    _forget_idempotency(fake)
+    r = _hold(db, s, deal)
+    assert r['status'] == 'HELD'
+    assert len(fake.calls_for('payment_intents')) == 1
+    with db.tx() as c:
+        assert c.one('SELECT status FROM agent_payments WHERE approval_id=?', ('deal:d1',))['status'] == 'succeeded'
+
+
+def test_rollback_after_account_create_reuses_account(env):
+    db, fake, deal, s = env
+    with pytest.raises(RuntimeError, match='boom'):
+        with db.tx() as c:
+            s.hold(c, deal, NOW)
+            raise RuntimeError('boom')
+    _forget_idempotency(fake)
+    _hold(db, s, deal)
+    assert len(fake.calls_for('accounts')) == 1
+    with db.tx() as c:
+        assert c.one("SELECT stripe_account_id FROM agents WHERE agent_id='s1'")['stripe_account_id'] == \
+            c.one("SELECT object_id FROM stripe_objects WHERE key='acct:s1'")['object_id']

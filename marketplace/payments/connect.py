@@ -13,6 +13,11 @@ def ensure_connected_account(db, seller_id: str, *, client) -> str:
             raise ValueError(f'Unknown seller: {seller_id}')
         if agent['stripe_account_id']:
             return agent['stripe_account_id']
+        # The durable acct: row outlives a rolled-back caller transaction: reuse it, never create a second account.
+        known = conn.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'acct:{seller_id}',))
+        if known:
+            conn.execute('UPDATE agents SET stripe_account_id=? WHERE agent_id=?', (known['object_id'], seller_id))
+            return known['object_id']
         account = client.v1.accounts.create(
             params={
                 'type': 'express',
@@ -25,9 +30,10 @@ def ensure_connected_account(db, seller_id: str, *, client) -> str:
             options={'idempotency_key': f'acct:{seller_id}'},
         )
         account_id = account['id'] if isinstance(account, dict) else account.id
+        with db.durable_tx() as durable:
+            durable.execute(
+                'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
+                ('account', f'acct:{seller_id}', account_id, json.dumps({'seller_id': seller_id, 'scout_env': SCOUT_ENV})),
+            )
         conn.execute('UPDATE agents SET stripe_account_id=? WHERE agent_id=?', (account_id, seller_id))
-        conn.execute(
-            'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
-            ('account', f'acct:{seller_id}', account_id, json.dumps({'seller_id': seller_id, 'scout_env': SCOUT_ENV})),
-        )
         return account_id

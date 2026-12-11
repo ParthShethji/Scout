@@ -110,11 +110,11 @@ class StripeAgentWallet:
                 params['transfer_data'] = {'destination': merchant_account_id}
                 params['application_fee_amount'] = fee_cents
             # Window: if Stripe succeeds but a later write fails, the charge exists with no payment row. The pi: record
-            # below is written first, and a retry within 24h also replays the idempotent create (pay:{approval_id}).
+            # below is written first (durably, surviving a caller rollback), and a retry within 24h also replays the idempotent create (pay:{approval_id}).
             try:
                 intent = self.client.v1.payment_intents.create(params=params, options={'idempotency_key': f'pay:{approval_id}'})
                 pi_id = _get(intent, 'id')
-                with self.db.tx() as conn:
+                with self.db.durable_tx() as conn:
                     conn.execute(
                         'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
                         ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id})))

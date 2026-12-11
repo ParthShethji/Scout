@@ -6,6 +6,9 @@ Scout charges directly, so the Settlement protocol maps onto Stripe like this:
   release  moves no money: it records delivery. It needs a prior hold and returns the paid (RELEASED) status.
   refund   calls wallet.refund (reverses the transfer and the fee); allowed only after hold, before release.
   status   NONE / HELD / RELEASED / REFUNDED, from the stored hold record and the stored payment row.
+Stripe calls run while the deal transaction holds the schema-wide advisory lock (accepted for the demo). The
+pi:/acct:/payee: records in stripe_objects are written durably (Database.durable_tx), so a rolled-back deal
+transaction never causes a second charge or account; payment rows and agents.stripe_account_id stay in the deal tx.
 Each deal pays under approval_id ``deal:{deal_id}``, so retries never charge twice.
 """
 from __future__ import annotations
@@ -53,9 +56,10 @@ def store_payee(provider: Provider, *, db, client) -> str:
             options={'idempotency_key': key},
         )
         account_id = _account_id(account)
-        conn.execute(
-            'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
-            ('payee', key, account_id, json.dumps({'provider': provider, 'stand_in': True, 'scout_env': SCOUT_ENV})))
+        with db.durable_tx() as durable:
+            durable.execute(
+                'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
+                ('payee', key, account_id, json.dumps({'provider': provider, 'stand_in': True, 'scout_env': SCOUT_ENV})))
         return account_id
 
 
@@ -67,12 +71,17 @@ class _BoundDb:
     """Database stand-in whose tx() yields the caller's open connection. Database.tx() takes a schema-wide
     advisory lock, so a wallet call opening its own transaction inside the deal transaction would deadlock."""
 
-    def __init__(self, conn):
-        self.conn = conn
+    def __init__(self, conn, db=None):
+        self.conn, self.real_db = conn, db
 
     @contextmanager
     def tx(self):
         yield self.conn
+
+    @contextmanager
+    def durable_tx(self):
+        with self.real_db.durable_tx() as conn:  # never the bound connection: must survive its rollback
+            yield conn
 
 
 class StripeSettlement:
@@ -91,7 +100,7 @@ class StripeSettlement:
     def _wallet(self, c):
         """A copy of the wallet that reads and writes inside the deal transaction `c` (never a second one)."""
         bound = copy.copy(self.wallet)
-        bound.db = _BoundDb(c)
+        bound.db = _BoundDb(c, self.db)
         return bound
 
     def _payment(self, c, deal_id: str) -> AgentPayment | None:
@@ -129,7 +138,7 @@ class StripeSettlement:
                     'WHERE n.need_id=? AND l.listing_id=? AND a.agent_id=l.agent_id', (deal['need_id'], deal['listing_id']))
         if row is None:
             raise ValueError('Deal has no buyer or seller')
-        account_id = ensure_connected_account(_BoundDb(c), row['agent_id'], client=self.wallet.client)
+        account_id = ensure_connected_account(_BoundDb(c, self.db), row['agent_id'], client=self.wallet.client)
         payment = self._wallet(c).pay(
             buyer_id=row['buyer_id'], approval_id=self._approval(deal['deal_id']), amount_paise=int(deal['amount']),
             merchant=row['name'], merchant_account_id=account_id, fee_bps=self.fee_bps, task_id=deal['deal_id'])
