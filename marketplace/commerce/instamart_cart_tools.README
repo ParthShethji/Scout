@@ -1,0 +1,8 @@
+instamart_cart_tools.json is NOT pinned from a live tools/list (_pinned_live: false).
+It was written from Swiggy's public builders docs (https://mcp.swiggy.com/builders/docs/reference/instamart/):
+get_cart takes no arguments; update_cart takes {selectedAddressId?, items:[{spinId, skuId, quantity}]}
+and REPLACES the whole cart (items must be non-empty); clear_cart arguments are undocumented (assumed none).
+The docs publish no formal JSON Schema, so until pinned the live fingerprint check will most likely report
+schema_incompatible. Pin with a login:
+    INSTAMART_MCP_TOKEN=<access token> python -m marketplace.commerce.instamart_cart --pin
+That rewrites the JSON from the live server (cart tools only, never order tools) and removes this notice.
