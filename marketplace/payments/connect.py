@@ -13,7 +13,7 @@ def ensure_connected_account(db, seller_id: str, *, client) -> str:
             raise ValueError(f'Unknown seller: {seller_id}')
         if agent['stripe_account_id']:
             return agent['stripe_account_id']
-        account = client.accounts.create(
+        account = client.v1.accounts.create(
             params={
                 'type': 'express',
                 'country': 'US',

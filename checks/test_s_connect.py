@@ -11,8 +11,10 @@ from marketplace.payments.stripe_client import stripe_client
 def test_live_key_refused():
     with pytest.raises(RuntimeError, match='Stripe live keys are refused'):
         stripe_client({'STRIPE_SECRET_KEY': 'sk_live_abc'})
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match='must be a sandbox sk_test_ key'):
         stripe_client({})
+    with pytest.raises(RuntimeError, match='Stripe live keys are refused'):
+        stripe_client({'STRIPE_SECRET_KEY': 'rk_live_abc'})
     assert stripe_client({'STRIPE_SECRET_KEY': 'sk_test_abc'}) is not None
 
 

@@ -1,8 +1,9 @@
-"""Recording fake for stripe.StripeClient, reused by Lane S tests."""
+"""Recording fake for stripe.StripeClient (v1 resources), reused by Lane S tests."""
 from __future__ import annotations
 
+import stripe
 
-_PREFIX = {'accounts': 'acct'}
+_PREFIX = {'accounts': 'acct', 'payment_intents': 'pi', 'refunds': 're', 'customers': 'cus'}
 
 
 class _Resource:
@@ -12,18 +13,42 @@ class _Resource:
     def create(self, params=None, options=None):
         key = (options or {}).get('idempotency_key')
         cache = self._fake.idem.setdefault(self._name, {})
+        self._fake.calls.append((self._name, 'create', params, options))
         if key and key in cache:
-            self._fake.calls.append((self._name, 'create', params, options))
             return cache[key]
+        if self._name == 'payment_intents' and (params or {}).get('payment_method') == 'pm_card_chargeDeclined':
+            err = stripe.CardError('Your card was declined.', 'payment_method', 'card_declined')
+            err.decline_code = 'generic_decline'
+            raise err
         self._n += 1
         obj = {'id': f'{_PREFIX.get(self._name, self._name[:3])}_fake{self._n}', **(params or {})}
+        if self._name == 'payment_intents':
+            obj['status'] = 'succeeded'
         if key:
             cache[key] = obj
-        self._fake.calls.append((self._name, 'create', params, options))
         return obj
+
+
+class _Customers(_Resource):
+    def retrieve(self, customer_id, params=None, options=None):
+        self._fake.calls.append(('customers', 'retrieve', customer_id, None))
+        pm = self._fake.payment_methods.get(customer_id, 'pm_card_visa')
+        return {'id': customer_id, 'invoice_settings': {'default_payment_method': pm}}
+
+
+class _V1:
+    def __init__(self, fake):
+        self.accounts = _Resource(fake, 'accounts')
+        self.payment_intents = _Resource(fake, 'payment_intents')
+        self.refunds = _Resource(fake, 'refunds')
+        self.customers = _Customers(fake, 'customers')
 
 
 class FakeStripe:
     def __init__(self):
         self.calls, self.idem = [], {}
-        self.accounts = _Resource(self, 'accounts')
+        self.payment_methods = {}  # customer_id -> default payment method (default pm_card_visa)
+        self.v1 = _V1(self)
+
+    def calls_for(self, name, op='create'):
+        return [c for c in self.calls if c[0] == name and c[1] == op]

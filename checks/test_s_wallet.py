@@ -1,0 +1,127 @@
+import os
+import uuid
+from decimal import Decimal
+
+import pytest
+
+from checks._fake_stripe import FakeStripe
+from marketplace.core.contracts import AgentPayment
+from marketplace.payments.stripe_client import stripe_client
+
+RATE = Decimal('85')
+
+
+def _db_with_buyer(db, bid='b1', cus='cus_1'):
+    with db.tx() as conn:
+        conn.execute('INSERT INTO buyer_agents(buyer_id,name,taste_profile,stripe_customer_id) VALUES(?,?,?::jsonb,?)',
+                     (bid, 'Buyer', '{}', cus))
+
+
+def _wallet(db, fake):
+    from marketplace.payments.wallet import StripeAgentWallet
+    return StripeAgentWallet(db, fake, inr_per_usd=RATE)
+
+
+def _pay(w, approval='ap1', paise=184000, merchant='Cake Co', acct=None, fee_bps=500, **kw):
+    return w.pay(buyer_id='b1', approval_id=approval, amount_paise=paise, merchant=merchant,
+                 merchant_account_id=acct, fee_bps=fee_bps, **kw)
+
+
+@pytest.fixture
+def env():
+    from marketplace.db import isolated_database
+    if not os.environ.get('DATABASE_URL'):
+        pytest.skip('needs DATABASE_URL')
+    with isolated_database() as db:
+        _db_with_buyer(db)
+        fake = FakeStripe()
+        yield db, fake, _wallet(db, fake)
+
+
+def test_pay_charges_exact_amount_once(env):
+    db, fake, w = env
+    p = _pay(w, task_id='t1')
+    assert isinstance(p, AgentPayment) and p.status == 'succeeded'
+    assert p.amount_paise == 184000 and p.amount_cents == 2165 and p.fee_cents == 0 and p.merchant_account_id is None
+    (_, _, params, options), = fake.calls_for('payment_intents')
+    assert params['amount'] == 2165 and params['currency'] == 'usd'
+    assert params['customer'] == 'cus_1' and params['payment_method'] == 'pm_card_visa'
+    assert params['confirm'] is True and params['off_session'] is True and params['capture_method'] == 'automatic'
+    assert 'transfer_data' not in params and 'application_fee_amount' not in params
+    assert params['metadata']['approval_id'] == 'ap1' and params['metadata']['merchant'] == 'Cake Co'
+    assert params['metadata']['task_id'] == 't1' and params['metadata']['scout_env']
+    assert options['idempotency_key'] == 'pay:ap1'
+    with db.tx() as conn:
+        row = conn.one('SELECT * FROM agent_payments WHERE approval_id=?', ('ap1',))
+    assert row['payment_intent_id'] == p.payment_intent_id and row['amount_cents'] == 2165 and row['status'] == 'succeeded'
+
+
+def test_pay_idempotent_per_approval(env):
+    db, fake, w = env
+    a, b = _pay(w), _pay(w)
+    assert a == b
+    assert len(fake.calls_for('payment_intents')) == 1
+
+
+def test_pay_to_connect_destination_with_fee(env):
+    db, fake, w = env
+    p = _pay(w, acct='acct_s1', fee_bps=500)
+    assert p.amount_cents == 2165 and p.fee_cents == 109 and p.merchant_account_id == 'acct_s1'
+    params = fake.calls_for('payment_intents')[0][2]
+    assert params['transfer_data'] == {'destination': 'acct_s1'} and params['application_fee_amount'] == 109
+
+
+def test_declined_card_returns_declined(env):
+    db, fake, w = env
+    fake.payment_methods['cus_1'] = 'pm_card_chargeDeclined'
+    p = _pay(w, acct='acct_s1')
+    assert p.status == 'declined' and p.decline_reason == 'generic_decline' and p.fee_cents == 0
+    assert _pay(w) == p and len(fake.calls_for('payment_intents')) == 1
+
+
+def test_refund_reverses_transfer_and_fee(env):
+    db, fake, w = env
+    p = _pay(w, acct='acct_s1')
+    r = w.refund(p)
+    assert r.status == 'refunded' and r.payment_intent_id == p.payment_intent_id
+    (_, _, params, options), = fake.calls_for('refunds')
+    assert params['payment_intent'] == p.payment_intent_id
+    assert params['reverse_transfer'] is True and params['refund_application_fee'] is True
+    assert options['idempotency_key'] == 'refund:ap1'
+    with db.tx() as conn:
+        row = conn.one('SELECT status, refunded_at FROM agent_payments WHERE approval_id=?', ('ap1',))
+    assert row['status'] == 'refunded' and row['refunded_at'] is not None
+    assert _pay(w).status == 'refunded'
+
+
+def test_refund_platform_charge_has_no_reversal(env):
+    db, fake, w = env
+    w.refund(_pay(w))
+    params = fake.calls_for('refunds')[0][2]
+    assert 'reverse_transfer' not in params and 'refund_application_fee' not in params
+
+
+def test_missing_payment_method_raises(env):
+    db, fake, w = env
+    fake.payment_methods['cus_1'] = None
+    with pytest.raises(ValueError, match='payment method'):
+        _pay(w)
+    assert not fake.calls_for('payment_intents')
+
+
+@pytest.mark.skipif(not (os.environ.get('SCOUT_LIVE_STRIPE') == '1' and os.environ.get('STRIPE_SECRET_KEY')),
+                    reason='opt-in: SCOUT_LIVE_STRIPE=1 and STRIPE_SECRET_KEY')
+def test_live_sandbox_pay_and_refund():
+    from marketplace.db import isolated_database
+    from marketplace.payments.wallet import StripeAgentWallet
+    client = stripe_client()
+    cus = client.v1.customers.create(params={'metadata': {'scout_env': 'hackathon-sandbox', 'task_id': 'S2'}})
+    client.v1.payment_methods.attach('pm_card_visa', params={'customer': cus.id})
+    client.v1.customers.update(cus.id, params={'invoice_settings': {'default_payment_method': 'pm_card_visa'}})
+    with isolated_database() as db:
+        _db_with_buyer(db, 'b1', cus.id)
+        w = StripeAgentWallet(db, client, inr_per_usd=RATE)
+        p = w.pay(buyer_id='b1', approval_id='live-' + uuid.uuid4().hex[:8], amount_paise=184000,
+                  merchant='Live', merchant_account_id=None, fee_bps=0, task_id='S2')
+        assert p.status == 'succeeded' and p.payment_intent_id.startswith('pi_')
+        assert w.refund(p).status == 'refunded'
