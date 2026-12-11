@@ -88,7 +88,8 @@ def test_private_step_fields_reject_secrets_and_raw_addresses():
 
 
 def test_guardrail_defaults_and_payment_readiness():
-    profile = onboarded(guardrails={'party_budget_paise': 600000, 'per_item_cap_paise': 300000})
+    profile = onboarded(guardrails={'party_budget_paise': 600000, 'per_item_cap_paise': 300000,
+                                        'per_order_cap_paise': 300000, 'monthly_cap_paise': 900000})
     data = profile['onboarding']['steps']['guardrails']['data']
     assert (data['approval_mode'], data['payment_mode']) == ('approve_final', 'test')
     assert ready_for_payment(fresh()) == (False, ['guardrails'])

@@ -10,9 +10,10 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from marketplace.auth import CurrentUser, buyer_guard, current_user, party_guard
 from marketplace.db import event, loads
 from marketplace.party_planner import PartyPlan, build_plan, public_view
 
@@ -77,11 +78,13 @@ def party_router(database, clock=None, client=None) -> APIRouter:
             raise HTTPException(422, str(exc)) from None
 
     @router.post('', status_code=201)
-    def create(data: PartyInput):
+    def create(data: PartyInput, user: CurrentUser = Depends(current_user)):
+        buyer_guard(database, user, data.buyer_id)
         return call(service.create, data.buyer_id, data.text, data.honoree)
 
     @router.get('/{party_id}')
-    def get(party_id: str):
+    def get(party_id: str, user: CurrentUser = Depends(current_user)):
+        party_guard(database, user, party_id)
         return call(service.get, party_id)
 
     return router

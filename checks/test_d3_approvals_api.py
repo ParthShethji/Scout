@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 
 from marketplace.approvals import ApprovalService
 from marketplace.approvals_api import approvals_router
-from marketplace.db import isolated_database
+from marketplace.db import dumps, isolated_database
+from marketplace.onboarding import DEMO_BUYER_ID
 
 NOW = [datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)]
 LIMITS = {'party_budget_paise': 600000, 'per_item_cap_paise': 300000, 'approval_mode': 'approve_final',
@@ -19,6 +20,18 @@ LIMITS = {'party_budget_paise': 600000, 'per_item_cap_paise': 300000, 'approval_
 def comp(scope, total, tag='v1'):
     return {'scope': scope, 'content_hash': hashlib.sha256((scope + tag).encode()).hexdigest(),
             'total_paise': total, 'summary': {'title': scope}}
+
+
+def plan_party(db, party):
+    """Approvals are only for parties someone owns: record a planned party owned by the demo buyer."""
+    with db.tx() as c:
+        c.execute('INSERT INTO events VALUES (?,?,?,?,?)', (str(uuid4()), party, 'party.private',
+                  dumps({'plan': {'buyer_id': DEMO_BUYER_ID}}), NOW[0].isoformat()))
+
+
+def _planned(db, party):
+    with db.tx() as c:
+        return c.one('SELECT 1 AS x FROM events WHERE aggregate_id=?', (party,)) is not None
 
 
 @pytest.fixture(scope='module')
@@ -40,8 +53,9 @@ def client(db, gate):
         yield test_client
 
 
-def test_party_approval_card_round_trip(client, gate):
+def test_party_approval_card_round_trip(client, gate, db):
     party = 'party-' + uuid4().hex[:8]
+    plan_party(db, party)
     created = client.post('/api/approvals/requests', json={
         'party_id': party, 'components': [comp('cake_deal', 205000), comp('zepto_cart', 84000)]})
     assert created.status_code == 201
@@ -60,8 +74,9 @@ def test_party_approval_card_round_trip(client, gate):
     assert again.status_code == 409 and again.json()['detail'] == {'code': 'approval_not_pending'}
 
 
-def test_reject_expiry_and_error_mapping(client):
+def test_reject_expiry_and_error_mapping(client, db):
     party = 'party-' + uuid4().hex[:8]
+    plan_party(db, party)
     rid = client.post('/api/approvals/requests', json={'party_id': party,
                                                        'components': [comp('cake_deal', 1)]}).json()['request_id']
     assert client.post(f'/api/approvals/requests/{rid}/reject').json()['status'] == 'rejected'
@@ -88,7 +103,9 @@ def test_reject_expiry_and_error_mapping(client):
     {'party_id': 'p', 'mode': 'yolo', 'components': [comp('zepto_cart', 1)]},
     {'party_id': 'p', 'components': [comp('zepto_cart', 1)], 'budget_paise': 5},
 ])
-def test_invalid_requests_are_refused(client, body):
+def test_invalid_requests_are_refused(client, db, body):
+    if not _planned(db, 'p'):
+        plan_party(db, 'p')
     response = client.post('/api/approvals/requests', json=body)
     assert response.status_code == 422
 

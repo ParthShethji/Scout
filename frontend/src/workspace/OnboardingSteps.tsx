@@ -1,7 +1,7 @@
 // The onboarding step cards (build plan section 1-0). Each saves through onboardingApi and shows the
 // backend's own validation messages next to the field they belong to.
-import {useId, useState} from 'react';
-import {Check, CircleAlert, LoaderCircle, Lock} from 'lucide-react';
+import {useEffect, useId, useRef, useState} from 'react';
+import {Check, CircleAlert, CreditCard, LoaderCircle, Lock} from 'lucide-react';
 import {inr} from './api';
 import {OnboardingError, onboardingApi, rupees, splitList} from './onboardingApi';
 import {STEP_IDS, stepData, stepStatus, type OnboardingState, type PriceSensitivity, type StepId} from './onboardingTypes';
@@ -13,10 +13,12 @@ export const STEP_META: Record<StepId, {title: string; short: string; lede: stri
     lede: 'Scout uses this to plan for your household. Dietary rules are never broken: an eggless home gets eggless cakes, every time.'},
   taste: {title: 'Your taste', short: 'Taste',
     lede: 'Favourites help Scout rank options. Anything on your avoid list is left out completely.'},
-  delivery: {title: 'Delivery', short: 'Delivery',
-    lede: 'Connect the quick-commerce accounts Scout may fill a cart on, and the saved address to deliver to.'},
+  delivery: {title: 'Stores', short: 'Stores',
+    lede: 'Connect each store once: Scout reuses it on every task and only asks again if a store signs you out.'},
   guardrails: {title: 'Guardrails', short: 'Guardrails',
     lede: 'Your private spending limits and how often Scout should check with you. Sellers never see these numbers.'},
+  payment: {title: 'Payment', short: 'Payment',
+    lede: 'Save a card once for Scout to use within your guardrails. Test mode only: use a Stripe test card.'},
 };
 
 export interface StepProps {
@@ -101,7 +103,7 @@ function Footer({props, step, busy, skip, inline}: {props: StepProps; step: Step
     <>
       {props.onBack ? <button type="button" className="ws-btn" onClick={props.onBack} disabled={!!busy}>Back</button> : <span/>}
       <div className="ob-foot__right">
-        {!done && (
+        {!done && !required && (
           <button type="button" className="ws-btn" onClick={skip} disabled={!!busy} aria-busy={busy === 'skip'}
             aria-describedby={required ? 'ob-skip-note' : undefined}>
             {busy === 'skip' ? 'Skipping…' : 'Skip for now'}
@@ -115,7 +117,7 @@ function Footer({props, step, busy, skip, inline}: {props: StepProps; step: Step
           </button>
         )}
       </div>
-      {required && !done && <p id="ob-skip-note" className="ob-skipnote">You can skip this for now, but Scout can't pay for a cake until it's done.</p>}
+      {required && !done && <p id="ob-skip-note" className="ob-skipnote">Required: Scout can't pay for a cake until this is saved.</p>}
     </>
   );
 }
@@ -256,6 +258,7 @@ export function TasteStep(props: StepProps) {
 
 // ----- 3 · Delivery ----------------------------------------------------------------------------------
 
+const RECONNECT_NAME: Record<string, string> = {zepto: 'Zepto', instamart: 'Swiggy Instamart', shopify: 'Shopify'};
 const PROVIDER_STATE: Record<string, string> = {
   not_linked: 'Not linked', disconnected: 'Not connected', connected_unreviewed: 'Connected', reviewed: 'Connected',
 };
@@ -275,6 +278,16 @@ export function DeliveryStep(props: StepProps) {
   return (
     <StepFrame step="delivery" props={props} err={err}
       footer={<Footer props={props} step="delivery" busy={busy} skip={skip} inline/>}>
+      {props.state.reconnect.length > 0 && (
+        <ul className="ob-reconnect" aria-label="Stores to reconnect">
+          {props.state.reconnect.map(p => (
+            <li key={p} className="ws-note ws-note--warn" role="status">
+              <CircleAlert size={16} aria-hidden="true"/>{RECONNECT_NAME[p] ?? cap(p)} signed you out.{' '}
+              <a className="ws-link" href="?view=basket">Reconnect {RECONNECT_NAME[p] ?? cap(p)}</a>
+            </li>
+          ))}
+        </ul>
+      )}
       {!delivery.linked ? (
         <form className="ob-panel" onSubmit={link} noValidate>
           <h2 className="ob-panel__h">Link your basket account</h2>
@@ -314,6 +327,7 @@ export function DeliveryStep(props: StepProps) {
           })}
         </ul>
       )}
+      <p className="ws-small ws-muted"><Check size={13} aria-hidden="true"/> Shopify: ready, no login needed.</p>
       <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Scout stores only a reference to the address you chose, never the address itself.</p>
     </StepFrame>
   );
@@ -328,6 +342,12 @@ export function GuardrailsStep(props: StepProps) {
   const saved = stepData(props.state, 'guardrails');
   const [budget, setBudget] = useState(rupees(saved?.party_budget_paise));
   const [capItem, setCapItem] = useState(rupees(saved?.per_item_cap_paise));
+  const [orderCap, setOrderCap] = useState(rupees(saved?.per_order_cap_paise));
+  const [monthCap, setMonthCap] = useState(rupees(saved?.monthly_cap_paise));
+  const [merchantCap, setMerchantCap] = useState(saved?.per_merchant_cap_paise ? rupees(saved.per_merchant_cap_paise) : '');
+  const [autoUnder, setAutoUnder] = useState(rupees(saved?.auto_approve_under_paise ?? 0));
+  const [askNew, setAskNew] = useState(saved?.ask_new_merchants ?? true);
+  const [blocked, setBlocked] = useState((saved?.blocked_categories ?? []).join(', '));
   const [mode, setMode] = useState<ApprovalMode>(saved?.approval_mode ?? 'approve_final');
   const [pay, setPay] = useState<PaymentMode>(saved?.payment_mode ?? 'test');
   const {busy, err, setErr, run, skip, fields} = useSave(props, 'guardrails');
@@ -338,9 +358,23 @@ export function GuardrailsStep(props: StepProps) {
     const local: Record<string, string> = {};
     if (Number.isNaN(b)) local.party_budget_paise = 'Enter an amount in rupees.';
     if (Number.isNaN(c)) local.per_item_cap_paise = 'Enter an amount in rupees.';
+    const o = toPaise(orderCap), m = toPaise(monthCap);
+    if (Number.isNaN(o)) local.per_order_cap_paise = 'Enter an amount in rupees.';
+    if (Number.isNaN(m)) local.monthly_cap_paise = 'Enter an amount in rupees.';
+    if (!Number.isNaN(o) && !Number.isNaN(m) && o > m) local.per_order_cap_paise = "The per-order cap can't exceed the monthly cap.";
+    const pm = merchantCap.trim() ? toPaise(merchantCap) : undefined;
+    if (pm !== undefined && Number.isNaN(pm)) local.per_merchant_cap_paise = 'Enter an amount in rupees.';
+    else if (pm !== undefined && !Number.isNaN(m) && pm > m) local.per_merchant_cap_paise = "Can't exceed the monthly cap.";
+    const a = autoUnder.trim() ? toPaise(autoUnder) : 0;
+    if (Number.isNaN(a)) local.auto_approve_under_paise = 'Enter an amount in rupees.';
+    else if (!Number.isNaN(o) && a > o) local.auto_approve_under_paise = "Can't exceed the per-order cap.";
     if (Object.keys(local).length) { setErr(new OnboardingError('Some answers need another look.', 422, local)); return; }
+    const blockedCategories = blocked.split(',').map(x => x.trim()).filter(Boolean);
     run('save', () => onboardingApi.save(props.buyer, 'guardrails',
-      {party_budget_paise: b, per_item_cap_paise: c, approval_mode: mode, payment_mode: pay}), true);
+      {party_budget_paise: b, per_item_cap_paise: c, approval_mode: mode, payment_mode: pay,
+        per_order_cap_paise: o, monthly_cap_paise: m, auto_approve_under_paise: a,
+        ...(pm !== undefined ? {per_merchant_cap_paise: pm} : {}),
+        ask_new_merchants: askNew, blocked_categories: blockedCategories}), true);
   };
   return (
     <form onSubmit={submit} noValidate>
@@ -357,6 +391,37 @@ export function GuardrailsStep(props: StepProps) {
             </span>
           </Field>
         </div>
+        <div className="ob-grid">
+          <Field id={id + 'o'} label="Most for any one order" hint="Scout won't pay more than this in one order." error={fields.per_order_cap_paise}>
+            <span className="ob-money"><span aria-hidden="true">₹</span>
+              <input id={id + 'o'} className="ob-input" inputMode="numeric" value={orderCap} onChange={e => setOrderCap(e.target.value)} placeholder="2500" {...describe(id + 'o', true, fields.per_order_cap_paise)}/>
+            </span>
+          </Field>
+          <Field id={id + 'mo'} label="Most per month" hint="Scout won't spend more than this in a month." error={fields.monthly_cap_paise}>
+            <span className="ob-money"><span aria-hidden="true">₹</span>
+              <input id={id + 'mo'} className="ob-input" inputMode="numeric" value={monthCap} onChange={e => setMonthCap(e.target.value)} placeholder="10000" {...describe(id + 'mo', true, fields.monthly_cap_paise)}/>
+            </span>
+          </Field>
+        </div>
+        <Field id={id + 'pm'} label="Most per merchant each month (optional)" hint="Leave blank to use only the monthly cap." error={fields.per_merchant_cap_paise}>
+          <span className="ob-money"><span aria-hidden="true">₹</span>
+            <input id={id + 'pm'} className="ob-input" inputMode="numeric" value={merchantCap} onChange={e => setMerchantCap(e.target.value)} placeholder="5000" {...describe(id + 'pm', true, fields.per_merchant_cap_paise)}/>
+          </span>
+        </Field>
+        <div className="ob-grid">
+          <Field id={id + 'au'} label="Pay without asking under" hint="Anything above this needs your OK. Leave blank to be asked every time." error={fields.auto_approve_under_paise}>
+            <span className="ob-money"><span aria-hidden="true">₹</span>
+              <input id={id + 'au'} className="ob-input" inputMode="numeric" value={autoUnder} onChange={e => setAutoUnder(e.target.value)} placeholder="500" {...describe(id + 'au', true, fields.auto_approve_under_paise)}/>
+            </span>
+          </Field>
+          <Field id={id + 'bc'} label="Never buy from these categories" hint="Separate with commas, for example alcohol, tobacco." error={fields.blocked_categories}>
+            <input id={id + 'bc'} className="ob-input" value={blocked} onChange={e => setBlocked(e.target.value)} placeholder="alcohol, tobacco" {...describe(id + 'bc', true, fields.blocked_categories)}/>
+          </Field>
+        </div>
+        <label className="ob-option">
+          <input type="checkbox" checked={askNew} onChange={e => setAskNew(e.target.checked)}/>
+          <span><strong>Ask me before a new merchant</strong><small>Scout checks with you the first time it pays someone.</small></span>
+        </label>
         <fieldset className="ob-fieldset">
           <legend className="ob-label">How Scout asks you</legend>
           <span className="ob-hint">You can change this on any task.</span>
@@ -388,6 +453,88 @@ export function GuardrailsStep(props: StepProps) {
   );
 }
 
+// ----- 5 · Payment -----------------------------------------------------------------------------------
+
+interface StripeElements {create: (type: 'payment') => {mount: (el: HTMLElement) => void; destroy: () => void}}
+interface StripeJs {
+  elements: (o: {clientSecret: string}) => StripeElements;
+  confirmSetup: (o: {elements: StripeElements; redirect: 'if_required'}) => Promise<{error?: {message?: string}}>;
+}
+declare global { interface Window { Stripe?: (key: string) => StripeJs } }
+
+let stripeScript: Promise<void> | null = null;
+function loadStripeJs(): Promise<void> {
+  if (window.Stripe) return Promise.resolve();
+  stripeScript ??= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://js.stripe.com/v3/'; s.async = true;
+    s.onload = () => res(); s.onerror = () => { stripeScript = null; rej(new Error("Couldn't load Stripe.")); };
+    document.head.appendChild(s);
+  });
+  return stripeScript;
+}
+
+export function PaymentStep(props: StepProps) {
+  const done = props.state.payment.method_saved;
+  const {busy, err, setErr, run, skip} = useSave(props, 'payment');
+  const [session, setSession] = useState<{client_secret: string; publishable_key: string | null; mode: 'mock' | 'stripe'} | null>(null);
+  const [stripe, setStripe] = useState<{js: StripeJs; elements: StripeElements} | null>(null);
+  const mount = useRef<HTMLDivElement>(null);
+  const fail = (m: string) => setErr(new OnboardingError(m, 0, {}, m));
+
+  const start = async () => {
+    try {
+      const s = await onboardingApi.paymentSetup(props.buyer);
+      setSession(s);
+      if (!s.publishable_key) return; // mock mode or Stripe not configured: no card form to show
+      await loadStripeJs();
+      const js = window.Stripe!(s.publishable_key);
+      setStripe({js, elements: js.elements({clientSecret: s.client_secret})});
+    } catch (e) { fail(e instanceof Error ? e.message : "Can't start card setup right now."); }
+  };
+  useEffect(() => {
+    if (!stripe || !mount.current) return;
+    const el = stripe.elements.create('payment');
+    el.mount(mount.current);
+    return () => el.destroy();
+  }, [stripe]);
+
+  const save = () => run('save', async () => {
+    if (stripe) {
+      // Card details go from Stripe's own fields to Stripe; Scout only hears that it worked.
+      const out = await stripe.js.confirmSetup({elements: stripe.elements, redirect: 'if_required'});
+      if (out.error) throw new OnboardingError(out.error.message ?? "That card didn't work.", 402, {}, out.error.message ?? "That card didn't work.");
+    }
+    return onboardingApi.paymentComplete(props.buyer);
+  }, true);
+
+  return (
+    <StepFrame step="payment" props={props} err={err}
+      footer={<Footer props={props} step="payment" busy={busy} skip={skip} inline/>}>
+      {done ? (
+        <p className="ws-note ob-note--ok"><Check size={16} aria-hidden="true"/>A card is saved. You won't be asked again.</p>
+      ) : !session ? (
+        <div className="ob-panel">
+          <p className="ob-hint">Scout never sees or stores your card number. Stripe holds it and Scout only keeps a reference.</p>
+          <button type="button" className="ws-btn ws-btn--primary" onClick={start} disabled={!!busy}>
+            <CreditCard size={16} aria-hidden="true"/>Add a card
+          </button>
+        </div>
+      ) : (
+        <div className="ob-panel">
+          {session.publishable_key ? <div ref={mount} aria-label="Card details"/>
+            : session.mode === 'mock' ? <p className="ob-hint">Simulated: no card form in mock mode, so this saves a test card.</p>
+              : <p className="ob-hint" role="alert">Card form unavailable: Stripe isn't configured on this server.</p>}
+          <button type="button" className="ws-btn ws-btn--primary" onClick={save} disabled={!!busy || (!session.publishable_key && session.mode !== 'mock') || (!!session.publishable_key && !stripe)} aria-busy={busy === 'save'}>
+            {busy === 'save' && <LoaderCircle size={16} className="ws-spin" aria-hidden="true"/>}Save card
+          </button>
+          <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Test mode: use card 4242 4242 4242 4242, any future date and any CVC.</p>
+        </div>
+      )}
+    </StepFrame>
+  );
+}
+
 export const STEP_COMPONENTS: Record<StepId, (p: StepProps) => React.ReactElement> = {
-  about_you: AboutYouStep, taste: TasteStep, delivery: DeliveryStep, guardrails: GuardrailsStep,
+  about_you: AboutYouStep, taste: TasteStep, delivery: DeliveryStep, guardrails: GuardrailsStep, payment: PaymentStep,
 };

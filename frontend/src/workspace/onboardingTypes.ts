@@ -2,9 +2,10 @@
 // Money: integer paise.
 import type {ApprovalMode, PaymentMode} from './types';
 
-export type StepId = 'about_you' | 'taste' | 'delivery' | 'guardrails';
+// The flow is about -> taste -> stores (delivery) -> guardrails -> payment.
+export type StepId = 'about_you' | 'taste' | 'delivery' | 'guardrails' | 'payment';
 export type StepStatus = 'pending' | 'complete' | 'skipped';
-export const STEP_IDS: StepId[] = ['about_you', 'taste', 'delivery', 'guardrails'];
+export const STEP_IDS: StepId[] = ['about_you', 'taste', 'delivery', 'guardrails', 'payment'];
 
 export interface AboutYou {
   name: string; city: string; household_size: number;
@@ -21,9 +22,16 @@ export interface Delivery {
 }
 export interface Guardrails {
   party_budget_paise: number; per_item_cap_paise: number; approval_mode: ApprovalMode; payment_mode: PaymentMode;
+  /** Spending caps in integer paise (both required); the per-order cap never exceeds the monthly cap. */
+  per_order_cap_paise: number; monthly_cap_paise: number;
+  /** Optional: Scout asks you before any purchase above auto_approve_under_paise, and before new merchants. */
+  auto_approve_under_paise?: number; ask_new_merchants?: boolean; blocked_categories?: string[];
+  per_merchant_cap_paise?: number;
 }
+/** Stripe saves the card; Scout keeps only that one was saved. */
+export interface PaymentData {method_saved: true}
 export interface StepData {
-  about_you: AboutYou; taste: Taste; delivery: Delivery; guardrails: Guardrails;
+  about_you: AboutYou; taste: Taste; delivery: Delivery; guardrails: Guardrails; payment: PaymentData;
 }
 
 export interface StepState<S extends StepId = StepId> {
@@ -39,6 +47,13 @@ export interface DeliveryStatus {
 
 export interface OnboardingState {
   buyer_id: string;
+  /** Flow order as named by the server. */
+  flow: string[];
+  /** Flow steps not yet answered. Guardrails stay listed until saved. */
+  missing: string[];
+  /** Stores whose connection expired. Only these resurface; onboarding is never re-run. */
+  reconnect: ('zepto' | 'instamart' | 'shopify')[];
+  payment: {customer: boolean; status: StepStatus; method_saved: boolean; skippable: boolean; updated_at: string | null};
   steps: StepState[];
   delivery: DeliveryStatus;
   ready_for_payment: boolean;

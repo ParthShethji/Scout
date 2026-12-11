@@ -208,7 +208,10 @@ def test_api_end_to_end(env):
     from fastapi.testclient import TestClient
     from marketplace.api import create_app
     app,now=env
-    with TestClient(create_app(app.db,app)) as client:
+    from marketplace.auth import CurrentUser, current_user
+    api=create_app(app.db,app)
+    api.dependency_overrides[current_user]=lambda: CurrentUser(id='buyer-demo',email='demo@example.test')
+    with TestClient(api) as client:
         assert client.get('/api/network').json()['listings']==300
         n=client.post('/api/needs',json={'text':'Samsung phone','limits':{'max_amount':3000000,'allowed_rails':['razorpay'],'expires_at':(now[0]+timedelta(hours=1)).isoformat()}}).json()['need_id']
         assert client.get('/api/needs/'+n+'/discovery').status_code==200

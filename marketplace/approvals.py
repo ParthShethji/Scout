@@ -144,14 +144,18 @@ def check_component(c: dict) -> dict:
             'summary': check_summary(c.get('summary'))}
 
 
-def onboarding_guardrails(conn, party_id: str) -> Optional[dict]:
-    """Default guardrails source: the party's completed onboarding step (read only)."""
-    from marketplace.onboarding import step_data
-    buyer_id = party_id
+def party_buyer(conn, party_id: str) -> str:
     plan = conn.one("SELECT payload FROM events WHERE aggregate_id=? AND kind='party.private' "
                     'ORDER BY created_at DESC LIMIT 1', (party_id,))
     if plan is not None:  # a planned party: limits belong to the buyer who planned it
-        buyer_id = loads(plan['payload'])['plan']['buyer_id']
+        return loads(plan['payload'])['plan']['buyer_id']
+    return party_id
+
+
+def onboarding_guardrails(conn, party_id: str) -> Optional[dict]:
+    """Default guardrails source: the party's completed onboarding step (read only)."""
+    from marketplace.onboarding import step_data
+    buyer_id = party_buyer(conn, party_id)
     row = conn.one('SELECT taste_profile FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
     return step_data(loads(row['taste_profile']), 'guardrails') if row else None
 
@@ -266,6 +270,8 @@ class ApprovalService:
                     reason = 'over_party_total'
                 elif any(x['total_paise'] > limits['per_item_cap_paise'] for x in comps):
                     reason = 'over_item_ceiling'
+                else:
+                    reason = self._cap_reason(c, party_id, limits, total, now)
             auto = mode == 'trusted_within_limits' and reason is None
             req = {'request_id': 'apr_' + uuid4().hex, 'party_id': party_id, 'mode': mode,
                    'payment_mode': payment_mode, 'run_id': run_id, 'components': comps, 'total_paise': total,
@@ -276,6 +282,25 @@ class ApprovalService:
                 self._issue(c, req, POLICY_APPROVER, now)
             # The escalation reason is returned to the owner only, never stored.
             return self._view(c, req, now, escalation_reason=reason)
+
+    @staticmethod
+    def _cap_reason(c, party_id: str, limits: dict, total: int, now: datetime) -> Optional[str]:
+        """Order and monthly caps (A3) for trusted mode. Incomplete caps fail closed."""
+        from marketplace.guardrails import cap_reasons, from_limits, spend_snapshot
+        from marketplace.onboarding import GuardrailsMissing
+        try:
+            g = from_limits(limits)
+        except GuardrailsMissing:
+            return 'no_guardrails'
+        reasons = cap_reasons(g, spend_snapshot(c, party_buyer(c, party_id), now), amount_paise=total)
+        if reasons:
+            return reasons[0]
+        # A policy approval must be payable by the pay-time gate, which refuses these without a human.
+        if total > g.auto_approve_under_paise:
+            return 'above_auto_approve'
+        if g.ask_new_merchants:  # merchants are not known at request time
+            return 'new_merchant'
+        return None
 
     def _issue(self, c, req: dict, approved_by: str, now: datetime) -> list[Approval]:
         issued = []

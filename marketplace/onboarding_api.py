@@ -1,12 +1,14 @@
 """Onboarding routes (build plan section 1-0), mounted by marketplace.api.create_app."""
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
-from marketplace.onboarding import OnboardingService, seed_demo_user
+from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
+from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, InvalidSuggestion, PaymentNotConfigured, seed_demo_user
 
 
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
@@ -26,6 +28,10 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     def call(fn, *args):
         try:
             return fn(*args)
+        except PaymentNotConfigured as exc:
+            raise HTTPException(503, str(exc)) from None
+        except InvalidSuggestion as exc:
+            raise HTTPException(422, [{'loc': ['ids'], 'msg': str(exc), 'type': 'value_error'}]) from None
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from None
         except ValidationError as exc:
@@ -35,31 +41,38 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 
+    def mine(buyer_id: str, user: CurrentUser = Depends(current_user)) -> str:
+        buyer_guard(database, user, buyer_id)
+        return buyer_id
+
     @router.post('', status_code=201)
-    def start(): return call(service.create)
+    def start(user: CurrentUser = Depends(current_user)): return call(service.create, user.id)
 
     @router.post('/demo', status_code=201)
-    def demo(): return call(seed_demo_user, service)
+    def demo(user: CurrentUser = Depends(current_user)):
+        # Reseeds the shared demo buyer (resets its guardrails): only the demo user may.
+        require_owner(user, DEMO_BUYER_ID)
+        return call(seed_demo_user, service)
 
-    @router.get('/{buyer_id}')
+    @router.get('/{buyer_id}', dependencies=[Depends(mine)])
     def state(buyer_id: str): return call(service.state, buyer_id)
 
-    @router.put('/{buyer_id}/basket-link')
+    @router.put('/{buyer_id}/basket-link', dependencies=[Depends(mine)])
     def link(buyer_id: str, owner: str = Depends(basket_owner)):
         return call(service.link_basket, buyer_id, owner)
 
-    @router.delete('/{buyer_id}/basket-link')
+    @router.delete('/{buyer_id}/basket-link', dependencies=[Depends(mine)])
     def unlink(buyer_id: str, owner: str = Depends(basket_owner)):
         return call(service.unlink_basket, buyer_id, owner)
 
-    @router.put('/{buyer_id}/steps/{step}')
+    @router.put('/{buyer_id}/steps/{step}', dependencies=[Depends(mine)])
     def save(buyer_id: str, step: str, data: dict[str, Any] = Body(...)):
         return call(service.save_step, buyer_id, step, data)
 
-    @router.post('/{buyer_id}/steps/{step}/skip')
+    @router.post('/{buyer_id}/steps/{step}/skip', dependencies=[Depends(mine)])
     def skip(buyer_id: str, step: str): return call(service.skip_step, buyer_id, step)
 
-    @router.post('/{buyer_id}/delivery/use-saved')
+    @router.post('/{buyer_id}/delivery/use-saved', dependencies=[Depends(mine)])
     def use_saved(buyer_id: str, data: dict[str, Any] = Body(...)):
         # {"providers": ["zepto"]}: stores the address already chosen in the linked basket.
         providers = data.get('providers')
@@ -67,11 +80,36 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
             raise HTTPException(422, [{'loc': ['providers'], 'msg': 'Choose zepto and/or instamart', 'type': 'value_error'}])
         return call(service.use_saved_addresses, buyer_id, providers)
 
-    @router.get('/{buyer_id}/suggestions')
+    @router.post('/{buyer_id}/payment/setup', dependencies=[Depends(mine)])
+    def payment_setup(buyer_id: str, user: CurrentUser = Depends(current_user)):
+        # Returns a SetupIntent client_secret for Stripe Elements; card data never touches Scout.
+        out = call(service.payment_setup, buyer_id, user.email)
+        return {**out, 'publishable_key': os.environ.get('STRIPE_PUBLISHABLE_KEY')}
+
+    @router.post('/{buyer_id}/payment/complete', dependencies=[Depends(mine)])
+    def payment_complete(buyer_id: str): return call(service.payment_complete, buyer_id)
+
+    @router.post('/{buyer_id}/taste/suggest', dependencies=[Depends(mine)])
+    def taste_suggest(buyer_id: str, data: dict[str, Any] = Body(...)):
+        # Proposes only; {"chat": [...], "signals": [...]}. Nothing is saved until /taste/confirm.
+        chat, signals = data.get('chat'), data.get('signals') or []
+        if not isinstance(chat, list) or not all(isinstance(m, str) for m in chat) or len(chat) > 50 \
+                or not isinstance(signals, list) or len(signals) > 50:
+            raise HTTPException(422, [{'loc': ['chat'], 'msg': 'Send a list of messages', 'type': 'value_error'}])
+        return call(service.propose_taste, buyer_id, chat, signals)
+
+    @router.post('/{buyer_id}/taste/confirm', dependencies=[Depends(mine)])
+    def taste_confirm(buyer_id: str, data: dict[str, Any] = Body(...)):
+        ids = data.get('ids')
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise HTTPException(422, [{'loc': ['ids'], 'msg': 'Choose suggestions to save', 'type': 'value_error'}])
+        return call(service.confirm_taste, buyer_id, ids)
+
+    @router.get('/{buyer_id}/suggestions', dependencies=[Depends(mine)])
     def suggestions(buyer_id: str, task_id: str = Query(..., min_length=1, max_length=100)):
         return call(service.task_suggestions, buyer_id, task_id)
 
-    @router.post('/{buyer_id}/suggestions')
+    @router.post('/{buyer_id}/suggestions', dependencies=[Depends(mine)])
     def answer(buyer_id: str, data: dict[str, Any] = Body(...)):
         # {"task_id": ..., "ids": ["flavour:chocolate"], "save": true}; save=false is "Not now".
         return call(service.answer_task_suggestions, buyer_id, data)

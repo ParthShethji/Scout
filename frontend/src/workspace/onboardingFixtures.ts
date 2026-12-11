@@ -11,9 +11,13 @@ export const onboardingState: OnboardingState = {
     {step: 'taste', status: 'complete', required_before_payment: false, skippable: true, updated_at: AT,
       data: {favourite_flavours: ['chocolate'], preferred_stores: [], preferred_brands: [], avoid_items: [], price_sensitivity: 'balanced'}},
     {step: 'delivery', status: 'pending', required_before_payment: false, skippable: true, updated_at: null, data: null},
-    {step: 'guardrails', status: 'complete', required_before_payment: true, skippable: true, updated_at: AT,
-      data: {party_budget_paise: 600000, per_item_cap_paise: 300000, approval_mode: 'approve_final', payment_mode: 'test'}},
+    {step: 'guardrails', status: 'complete', required_before_payment: true, skippable: false, updated_at: AT,
+      data: {party_budget_paise: 600000, per_item_cap_paise: 300000, approval_mode: 'approve_final', payment_mode: 'test',
+        per_order_cap_paise: 300000, monthly_cap_paise: 1200000}},
+    {step: 'payment', status: 'pending', required_before_payment: false, skippable: true, updated_at: null, data: null},
   ],
+  flow: ['about', 'taste', 'stores', 'guardrails', 'payment'], missing: ['stores', 'payment'], reconnect: [],
+  payment: {customer: false, status: 'pending', method_saved: false, skippable: true, updated_at: null},
   delivery: {
     state: 'not_linked', linked: false,
     providers: {
