@@ -5,7 +5,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from marketplace.agents.llm import DEFAULT_GROK_MODEL, GrokClient, llm_from_env
+from marketplace.agents.llm import DEFAULT_GROK_MODEL, GrokClient, llm_from_env, strict_schema
 from marketplace.llm import OllamaStructuredClient
 
 
@@ -76,3 +76,24 @@ def test_live_grok_roundtrip():
     llm = llm_from_env(os.environ)
     out = llm.complete(Out, 'Reply with JSON.', {'say': 'ok'})
     assert isinstance(out.answer, str)
+
+
+class Item(BaseModel):
+    name: str
+    note: str | None = None
+
+
+class Outer(BaseModel):
+    inner: Item
+    items: list[Item]
+    flag: bool = False
+
+
+def test_strict_schema_closes_nested_objects():
+    schema = strict_schema(Outer)
+    objs = [schema, *schema['$defs'].values()]
+    assert len(objs) == 2
+    for o in objs:
+        assert o['additionalProperties'] is False
+        assert o['required'] == list(o['properties'])
+    assert set(schema['$defs']['Item']['required']) == {'name', 'note'}

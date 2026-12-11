@@ -6,12 +6,33 @@ from typing import Mapping
 
 import httpx
 import openai
+from pydantic import BaseModel
 
 from marketplace.core.contracts import LLM, T
 from marketplace.llm import OllamaStructuredClient
 
 XAI_BASE_URL = 'https://api.x.ai/v1'
 DEFAULT_GROK_MODEL = 'grok-4.3'
+
+
+def _close(node):
+    if isinstance(node, dict):
+        if node.get('type') == 'object' or 'properties' in node:
+            props = node.get('properties', {})
+            node['additionalProperties'] = False
+            node['required'] = list(props)
+        for v in node.values():
+            _close(v)
+    elif isinstance(node, list):
+        for v in node:
+            _close(v)
+
+
+def strict_schema(schema: type[BaseModel]) -> dict:
+    """JSON schema for xAI strict mode: closed objects, every property required."""
+    out = schema.model_json_schema()
+    _close(out)
+    return out
 
 
 class GrokClient:
@@ -29,7 +50,7 @@ class GrokClient:
                           {'role': 'user', 'content': json.dumps(data)}],
                 response_format={'type': 'json_schema',
                                  'json_schema': {'name': schema.__name__,
-                                                 'schema': schema.model_json_schema(), 'strict': True}},
+                                                 'schema': strict_schema(schema), 'strict': True}},
             )
         except openai.OpenAIError:
             raise ValueError('Model provider failed; no action was taken') from None
