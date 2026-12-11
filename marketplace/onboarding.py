@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from pydantic import Field, field_validator, model_validator
 
+from marketplace.core.contracts import TasteKind
 from marketplace.db import dumps, event, loads
 from marketplace.models import ProfileInput, StrictModel
 
@@ -99,6 +100,39 @@ class Taste(StrictModel):
     @classmethod
     def normalise(cls, value):
         return _terms(value)
+
+
+class TasteEntry(StrictModel):
+    """One learned preference. ``category`` '*' means every category."""
+    category: str = Field(min_length=1, max_length=40)
+    kind: TasteKind
+    value: str = Field(min_length=1, max_length=40)
+    confidence: float = Field(ge=0, le=1)
+    source: Literal['onboarding', 'purchase', 'rejection']
+
+
+class TasteProfile(StrictModel):
+    """Per-user taste as entries. ``Taste`` stays the stored onboarding step; this is the read model.
+    Hard dietary rules and allergens always travel with it. No money fields live here."""
+    entries: list[TasteEntry] = Field(default_factory=list, max_length=400)
+    allergens: list[str] = Field(default_factory=list, max_length=50)
+
+    @classmethod
+    def from_onboarding(cls, profile) -> 'TasteProfile':
+        """Entries from the saved taste step (old party taste migrates: flavours -> likes_flavour under
+        cakes) plus dietary rules from ``hard_constraints``."""
+        taste = step_data(profile, 'taste') or {}
+        out: list[TasteEntry] = []
+
+        def add(category, kind, value):
+            out.append(TasteEntry(category=category, kind=kind, value=str(value)[:40], confidence=1.0, source='onboarding'))
+        for v in taste.get('favourite_flavours') or []: add('cakes', 'likes_flavour', v)
+        for v in taste.get('preferred_brands') or []: add('*', 'likes_brand', v)
+        for v in taste.get('avoid_items') or []: add('*', 'avoids_brand', v)
+        if taste: add('*', 'price_sensitivity', taste.get('price_sensitivity') or 'balanced')
+        hard = hard_constraints(profile)
+        for rule in hard['dietary']: add('*', 'dietary', rule)
+        return cls(entries=out, allergens=[str(a)[:40] for a in hard['allergens']][:50])
 
 
 ADDRESS_REF = r'^[A-Za-z0-9_.:-]{1,200}$'  # opaque provider IDs only; spaces/commas (address text) fail
