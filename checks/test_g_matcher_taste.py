@@ -225,3 +225,17 @@ def test_prefixes_survive_long_reason():
     llm = FakeLLM(MatchDraft(chosen_id='zepto:a', reason='r' * 900))
     got = match_items(line=_line({'halal': 'true'}), candidates=CANDS, taste={}, llm=llm)
     assert got.reason.startswith('Unverified: halal — ') and len(got.reason) <= 300
+
+
+# ---- fix round 3 ----
+def test_multiword_avoid_needs_every_word():
+    cands = [_item('x', 'Dark Roast Coffee', 100), _item('y', 'Dark Chocolate Bar', 50)]
+    got = match_items(line=_line({'avoid': 'dark chocolate'}), candidates=cands, taste={}, llm=None)
+    assert got.product_id == 'x'
+    assert match_items(line=_line({'avoid': 'dark chocolate'}), candidates=cands[1:], taste={}, llm=None) is None
+
+
+def test_unverified_keys_capped_at_five():
+    hc = {f'k{i}': 'true' for i in range(7)}
+    got = match_items(line=_line(hc), candidates=CANDS, taste={}, llm=None)
+    assert got.reason.startswith('Unverified: k0, k1, k2, k3, k4, +2 more — ')

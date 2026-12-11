@@ -75,8 +75,10 @@ def _hits(title_tokens: list[set[str]], term: str) -> bool:
 
 
 def _inside(title_tokens: list[set[str]], term: str) -> bool:
-    forms = set().union(*[_variants(w) for w in re.findall(r'[a-z0-9]+', term.lower())] or [set()])
-    return any(f in tok for f in forms for toks in title_tokens for tok in toks)
+    """Every word of the term must appear inside some title word (nut -> peanut)."""
+    words = re.findall(r'[a-z0-9]+', term.lower())
+    return bool(words) and all(
+        any(f in tok for f in _variants(w) for toks in title_tokens for tok in toks) for w in words)
 
 
 def _norm(key: str) -> str:
@@ -122,7 +124,8 @@ def match_items(*, line: PlanLine, candidates: list[CartItem], taste: dict,
             unverified = unverified or unk  # same keys for every title
     if not eligible:
         return None
-    flag = f"Unverified: {', '.join(unverified)} — " if unverified else ''
+    shown_keys = unverified[:5] + ([f'+{len(unverified) - 5} more'] if len(unverified) > 5 else [])
+    flag = f"Unverified: {', '.join(shown_keys)} — " if unverified else ''
     cheapest = min(eligible, key=lambda c: c.unit_price_paise)  # min keeps input order on ties
     fallback = 'cheapest option that meets your requirements'
     if llm is None:
