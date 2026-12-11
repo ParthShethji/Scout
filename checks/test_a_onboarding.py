@@ -17,8 +17,13 @@ OWNER = 'basket-owner-1'
 
 
 class FakePayments:
+    mock = True
+
     def __init__(self):
-        self.customers, self.intents = [], []
+        self.customers, self.intents, self.saved = [], [], True
+
+    def verify_setup(self, customer_id):
+        return self.saved
 
     def ensure_customer(self, buyer_id, email):
         self.customers.append((buyer_id, email))
@@ -70,6 +75,9 @@ def test_steps_order_and_skips(world):
     assert state['payment']['skippable'] is True
     for name in ('about', 'taste', 'stores', 'payment'):  # flow names are accepted as step names
         svc.skip_step(buyer, name)
+    for name in ('guardrails',):
+        with pytest.raises(ValueError):  # unskippable: the route maps this to 409
+            svc.skip_step(buyer, name)
     state = svc.state(buyer)
     assert state['missing'] == ['guardrails']  # skipping is an answer, but guardrails stay required
     # re-saving overwrites instead of duplicating
@@ -88,7 +96,8 @@ def test_guardrails_are_positive_integer_paise_and_ordered(world):
                 {'per_order_cap_paise': 5000, 'monthly_cap_paise': -1},
                 {'per_order_cap_paise': 200000, 'monthly_cap_paise': 100000},
                 {'per_order_cap_paise': 50.5, 'monthly_cap_paise': 100000},
-                {'per_order_cap_paise': 5000}):  # both caps or neither
+                {'per_order_cap_paise': 5000},  # both caps are required
+                {}):
         with pytest.raises(ValueError):
             svc.save_step(buyer, 'guardrails', {**base, **bad})
     svc.save_step(buyer, 'guardrails', {**base, 'per_order_cap_paise': 100000, 'monthly_cap_paise': 100000})
@@ -129,6 +138,7 @@ def test_expired_store_listed_in_reconnect_only(world):
 
 def test_payment_step_stores_customer_not_card_details(world, db):
     svc, buyer, _, pay, _ = world
+    assert svc.payment_setup(buyer, 'asha@example.test')['mode'] == 'mock'
     first = svc.payment_setup(buyer, 'asha@example.test')
     second = svc.payment_setup(buyer, 'asha@example.test')
     assert first['client_secret'].startswith('seti_') and second['client_secret'] != first['client_secret']
@@ -139,6 +149,10 @@ def test_payment_step_stores_customer_not_card_details(world, db):
     assert 'secret' not in row['taste_profile'] and 'seti_' not in row['taste_profile']
     with pytest.raises(ValueError):  # the client cannot claim a saved card
         svc.save_step(buyer, 'payment', {'method_saved': True})
+    pay.saved = False  # a verifier that finds no succeeded SetupIntent refuses completion
+    with pytest.raises(ValueError, match='no saved card'):
+        svc.payment_complete(buyer)
+    pay.saved = True
     with pytest.raises(ValueError):
         svc.save_step(buyer, 'payment', {'card_number': '4242424242424242'})
     state = svc.payment_complete(buyer)
@@ -198,3 +212,39 @@ def test_taste_routes_and_payment_routes_are_owner_scoped(db):
     bare.include_router(onboarding_router(db, lambda: NOW, service=OnboardingService(db, lambda: NOW, connections=lambda o: {})))
     bare.dependency_overrides[current_user] = lambda: me
     assert TestClient(bare).post(f'/api/onboarding/{me.id}/payment/setup').status_code == 503
+
+
+class RealishPayments:
+    """Stripe-like: not mock, and (optionally) without verify_setup."""
+    def ensure_customer(self, buyer_id, email): return 'cus_real'
+    def create_setup_intent(self, customer_id): return 'seti_real_secret'
+
+
+def test_complete_without_verifier_refused_outside_mock_mode(db, monkeypatch):
+    monkeypatch.setenv('STRIPE_SECRET_KEY', 'sk_test_x')
+    svc = OnboardingService(db, lambda: NOW, connections=lambda o: {}, payment_setup=RealishPayments())
+    buyer = svc.create(f'buyer-a2-{uuid4().hex[:10]}')['buyer_id']
+    assert svc.payment_setup(buyer, 'x@example.test')['mode'] == 'stripe'
+    with pytest.raises(ValueError, match='no saved card'):
+        svc.payment_complete(buyer)
+    monkeypatch.delenv('STRIPE_SECRET_KEY')  # mock payments: no verifier needed
+    assert svc.payment_complete(buyer)['payment']['status'] == 'complete'
+
+
+def test_avoid_items_deduped_and_unknown_dietary_is_422(world):
+    svc, buyer, *_ = world
+    out = svc.propose_taste(buyer, chat=['x'])
+    ids = {s['kind']: s['id'] for s in out['suggestions']}
+    svc.confirm_taste(buyer, [ids['avoids_brand']])
+    out = svc.propose_taste(buyer, chat=['x'])
+    ids = {s['kind']: s['id'] for s in out['suggestions']}
+    state = svc.confirm_taste(buyer, [ids['avoids_brand']])
+    assert [s for s in state['steps'] if s['step'] == 'taste'][0]['data']['avoid_items'] == ['acme']
+    from marketplace.onboarding import InvalidSuggestion
+    class Odd(FakeProposer):
+        def __call__(self, **kw):
+            return [TasteSuggestion(category='cake', kind='dietary', value='keto', evidence='e')]
+    svc.taste_proposer = Odd()
+    odd = svc.propose_taste(buyer, chat=['x'])['suggestions'][0]['id']
+    with pytest.raises(InvalidSuggestion):
+        svc.confirm_taste(buyer, [odd])

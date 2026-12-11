@@ -149,8 +149,8 @@ export const onboardingApi = {
   }) : call<OnboardingState>(`/${enc(buyerId)}/delivery/use-saved`, 'POST', {providers}),
   /** Gets or creates the Stripe customer and a SetupIntent for Stripe Elements. Card details never reach Scout. */
   paymentSetup: (buyerId: string) => MOCK
-    ? later(() => ({client_secret: 'seti_mock_secret_mock', publishable_key: null as string | null}))
-    : call<{client_secret: string; publishable_key: string | null}>(`/${enc(buyerId)}/payment/setup`, 'POST'),
+    ? later(() => ({client_secret: 'seti_mock_secret_mock', publishable_key: null as string | null, mode: 'mock' as 'mock' | 'stripe'}))
+    : call<{client_secret: string; publishable_key: string | null; mode: 'mock' | 'stripe'}>(`/${enc(buyerId)}/payment/setup`, 'POST'),
   /** Tells Scout the card was saved by Stripe. Idempotent. */
   paymentComplete: (buyerId: string) => MOCK ? later(() => {
     mockState.payment.customer = true;

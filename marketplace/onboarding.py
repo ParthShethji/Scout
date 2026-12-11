@@ -13,6 +13,7 @@ store through an explicit basket link (onboarding_delivery).
 """
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from datetime import datetime, timezone
@@ -129,16 +130,14 @@ class Guardrails(StrictModel):
     # Default payment mode only. Real mode still needs a fresh per-run approval (W4 gate).
     payment_mode: Literal['test', 'real'] = 'test'
     # Spending caps enforced by the approval gate (A3). Integer paise; both set or neither.
-    per_order_cap_paise: Optional[int] = Field(default=None, gt=0, strict=True)
-    monthly_cap_paise: Optional[int] = Field(default=None, gt=0, strict=True)
+    per_order_cap_paise: int = Field(gt=0, strict=True)
+    monthly_cap_paise: int = Field(gt=0, strict=True)
 
     @model_validator(mode='after')
     def cap_within_budget(self):
         if self.per_item_cap_paise > self.party_budget_paise:
             raise ValueError('Per-item cap cannot exceed the party budget')
-        if (self.per_order_cap_paise is None) != (self.monthly_cap_paise is None):
-            raise ValueError('Set both the per-order and monthly caps, or neither')
-        if self.per_order_cap_paise is not None and self.per_order_cap_paise > self.monthly_cap_paise:
+        if self.per_order_cap_paise > self.monthly_cap_paise:
             raise ValueError('The per-order cap cannot exceed the monthly cap')
         return self
 
@@ -219,11 +218,9 @@ def guardrails_view(profile) -> dict:
     if data is None:
         raise GuardrailsMissing('Guardrails are not set for this buyer')
     g = Guardrails.model_validate(data)
-    out = {'budget_paise': g.party_budget_paise, 'per_item_cap_paise': g.per_item_cap_paise,
-           'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode}
-    if g.per_order_cap_paise is not None:
-        out |= {'per_order_cap_paise': g.per_order_cap_paise, 'monthly_cap_paise': g.monthly_cap_paise}
-    return out
+    return {'budget_paise': g.party_budget_paise, 'per_item_cap_paise': g.per_item_cap_paise,
+            'approval_mode': g.approval_mode, 'payment_mode': g.payment_mode,
+            'per_order_cap_paise': g.per_order_cap_paise, 'monthly_cap_paise': g.monthly_cap_paise}
 
 
 def usable_connections(connections: Optional[dict]) -> dict[str, str]:
@@ -405,6 +402,10 @@ class PaymentNotConfigured(RuntimeError):
     pass
 
 
+class InvalidSuggestion(ValueError):
+    """A confirmed suggestion has a value Scout cannot save (the API answers 422)."""
+
+
 TASTE_LISTS = {'likes_flavour': 'favourite_flavours', 'likes_brand': 'preferred_brands', 'avoids_brand': 'avoid_items'}
 
 
@@ -510,6 +511,8 @@ class OnboardingService:
         return self._view(buyer_id, profile)
 
     def skip_step(self, buyer_id, step) -> dict:
+        if STEP_FLOW.get(canonical_step(step)) in UNSKIPPABLE:
+            raise ValueError('This step is required and cannot be skipped')
         if canonical_step(step) == 'payment':
             return self._write_payment(buyer_id, 'skipped', 'onboarding.step_skipped')
         return self._write(buyer_id, canonical_step(step), None, 'onboarding.step_skipped')
@@ -531,7 +534,11 @@ class OnboardingService:
             profile.setdefault('onboarding', {'version': 1, 'steps': {}}).setdefault('payment', {})['customer'] = True
             c.execute('UPDATE buyer_agents SET taste_profile=? WHERE buyer_id=?', (dumps(profile), buyer_id))
             stored = c.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
-        return {'client_secret': self.payment_setup_impl.create_setup_intent(stored['stripe_customer_id'])}
+        return {'client_secret': self.payment_setup_impl.create_setup_intent(stored['stripe_customer_id']),
+                'mode': 'mock' if self._mock_payments() else 'stripe'}
+
+    def _mock_payments(self) -> bool:
+        return bool(getattr(self.payment_setup_impl, 'mock', False)) or not os.environ.get('STRIPE_SECRET_KEY')
 
     def payment_complete(self, buyer_id) -> dict:
         """The client confirmed the SetupIntent: record the step (idempotent). Needs a customer first."""
@@ -541,6 +548,12 @@ class OnboardingService:
             raise LookupError('Buyer not found')
         if not row['stripe_customer_id']:
             raise ValueError('Start the payment setup first')
+        verify = getattr(self.payment_setup_impl, 'verify_setup', None)
+        if verify is not None:
+            if not verify(row['stripe_customer_id']):
+                raise ValueError('There is no saved card yet; add one first')
+        elif self.payment_setup_impl is None or not self._mock_payments():
+            raise ValueError('There is no saved card yet; add one first')
         return self._write_payment(buyer_id, 'complete', 'onboarding.step_saved')
 
     def propose_taste(self, buyer_id, chat: list[str], signals: Optional[list[dict]] = None) -> dict:
@@ -572,10 +585,12 @@ class OnboardingService:
                     key = TASTE_LISTS[p['kind']]
                     value = ' '.join(p['value'].split()).lower()
                     taste[key] = [value] + [v for v in taste[key] if v != value] if p['kind'] == 'likes_flavour' \
-                        else [*taste[key], value]
+                        else [*(v for v in taste[key] if v != value), value]
                 elif p['kind'] == 'price_sensitivity' and p['value'].lower() in SENSITIVITY_WEIGHTS:
                     taste['price_sensitivity'] = p['value'].lower()
-                elif p['kind'] == 'dietary' and p['value'].lower() in DIETARY_RULES:
+                elif p['kind'] == 'dietary':
+                    if p['value'].lower() not in DIETARY_RULES:
+                        raise InvalidSuggestion('Scout can only save vegetarian or eggless as a dietary rule')
                     onboarding.setdefault('confirmed_suggestions', []).append(
                         {'attribute': 'dietary', 'value': p['value'].lower(), 'evidence': [], 'confirmed_at': now.isoformat()})
             profile = apply_step(profile, 'taste', taste, now)
@@ -698,7 +713,8 @@ DEMO_ANSWERS = {
                   'dietary': {'vegetarian': False, 'eggless': True, 'allergies': []}},
     'taste': {'favourite_flavours': ['chocolate'], 'price_sensitivity': 'balanced'},
     'guardrails': {'party_budget_paise': 600000, 'per_item_cap_paise': 300000,
-                   'approval_mode': 'approve_final', 'payment_mode': 'test'},
+                   'approval_mode': 'approve_final', 'payment_mode': 'test',
+                   'per_order_cap_paise': 300000, 'monthly_cap_paise': 1200000},
 }
 
 

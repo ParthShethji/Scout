@@ -103,7 +103,7 @@ function Footer({props, step, busy, skip, inline}: {props: StepProps; step: Step
     <>
       {props.onBack ? <button type="button" className="ws-btn" onClick={props.onBack} disabled={!!busy}>Back</button> : <span/>}
       <div className="ob-foot__right">
-        {!done && (
+        {!done && !required && (
           <button type="button" className="ws-btn" onClick={skip} disabled={!!busy} aria-busy={busy === 'skip'}
             aria-describedby={required ? 'ob-skip-note' : undefined}>
             {busy === 'skip' ? 'Skipping…' : 'Skip for now'}
@@ -117,7 +117,7 @@ function Footer({props, step, busy, skip, inline}: {props: StepProps; step: Step
           </button>
         )}
       </div>
-      {required && !done && <p id="ob-skip-note" className="ob-skipnote">You can skip this for now, but Scout can't pay for a cake until it's done.</p>}
+      {required && !done && <p id="ob-skip-note" className="ob-skipnote">Required: Scout can't pay for a cake until this is saved.</p>}
     </>
   );
 }
@@ -327,6 +327,7 @@ export function DeliveryStep(props: StepProps) {
           })}
         </ul>
       )}
+      <p className="ws-small ws-muted"><Check size={13} aria-hidden="true"/> Shopify: ready, no login needed.</p>
       <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Scout stores only a reference to the address you chose, never the address itself.</p>
     </StepFrame>
   );
@@ -353,15 +354,14 @@ export function GuardrailsStep(props: StepProps) {
     const local: Record<string, string> = {};
     if (Number.isNaN(b)) local.party_budget_paise = 'Enter an amount in rupees.';
     if (Number.isNaN(c)) local.per_item_cap_paise = 'Enter an amount in rupees.';
-    const o = orderCap.trim() ? toPaise(orderCap) : null, m = monthCap.trim() ? toPaise(monthCap) : null;
-    if (o !== null && Number.isNaN(o)) local.per_order_cap_paise = 'Enter an amount in rupees.';
-    if (m !== null && Number.isNaN(m)) local.monthly_cap_paise = 'Enter an amount in rupees.';
-    if ((o === null) !== (m === null)) local[o === null ? 'per_order_cap_paise' : 'monthly_cap_paise'] = 'Set both caps, or leave both empty.';
-    else if (o !== null && m !== null && o > m) local.per_order_cap_paise = "The per-order cap can't exceed the monthly cap.";
+    const o = toPaise(orderCap), m = toPaise(monthCap);
+    if (Number.isNaN(o)) local.per_order_cap_paise = 'Enter an amount in rupees.';
+    if (Number.isNaN(m)) local.monthly_cap_paise = 'Enter an amount in rupees.';
+    if (!Number.isNaN(o) && !Number.isNaN(m) && o > m) local.per_order_cap_paise = "The per-order cap can't exceed the monthly cap.";
     if (Object.keys(local).length) { setErr(new OnboardingError('Some answers need another look.', 422, local)); return; }
     run('save', () => onboardingApi.save(props.buyer, 'guardrails',
       {party_budget_paise: b, per_item_cap_paise: c, approval_mode: mode, payment_mode: pay,
-        ...(o !== null && m !== null ? {per_order_cap_paise: o, monthly_cap_paise: m} : {})}), true);
+        per_order_cap_paise: o, monthly_cap_paise: m}), true);
   };
   return (
     <form onSubmit={submit} noValidate>
@@ -379,12 +379,12 @@ export function GuardrailsStep(props: StepProps) {
           </Field>
         </div>
         <div className="ob-grid">
-          <Field id={id + 'o'} label="Most for any one order" hint="Optional. Scout won't pay more than this in one order." error={fields.per_order_cap_paise}>
+          <Field id={id + 'o'} label="Most for any one order" hint="Scout won't pay more than this in one order." error={fields.per_order_cap_paise}>
             <span className="ob-money"><span aria-hidden="true">₹</span>
               <input id={id + 'o'} className="ob-input" inputMode="numeric" value={orderCap} onChange={e => setOrderCap(e.target.value)} placeholder="2500" {...describe(id + 'o', true, fields.per_order_cap_paise)}/>
             </span>
           </Field>
-          <Field id={id + 'mo'} label="Most per month" hint="Optional. Set it together with the order cap." error={fields.monthly_cap_paise}>
+          <Field id={id + 'mo'} label="Most per month" hint="Scout won't spend more than this in a month." error={fields.monthly_cap_paise}>
             <span className="ob-money"><span aria-hidden="true">₹</span>
               <input id={id + 'mo'} className="ob-input" inputMode="numeric" value={monthCap} onChange={e => setMonthCap(e.target.value)} placeholder="10000" {...describe(id + 'mo', true, fields.monthly_cap_paise)}/>
             </span>
@@ -445,7 +445,7 @@ function loadStripeJs(): Promise<void> {
 export function PaymentStep(props: StepProps) {
   const done = props.state.payment.method_saved;
   const {busy, err, setErr, run, skip} = useSave(props, 'payment');
-  const [session, setSession] = useState<{client_secret: string; publishable_key: string | null} | null>(null);
+  const [session, setSession] = useState<{client_secret: string; publishable_key: string | null; mode: 'mock' | 'stripe'} | null>(null);
   const [stripe, setStripe] = useState<{js: StripeJs; elements: StripeElements} | null>(null);
   const mount = useRef<HTMLDivElement>(null);
   const fail = (m: string) => setErr(new OnboardingError(m, 0, {}, m));
@@ -491,8 +491,9 @@ export function PaymentStep(props: StepProps) {
       ) : (
         <div className="ob-panel">
           {session.publishable_key ? <div ref={mount} aria-label="Card details"/>
-            : <p className="ob-hint">Card form unavailable here: this uses a simulated test card.</p>}
-          <button type="button" className="ws-btn ws-btn--primary" onClick={save} disabled={!!busy || (!!session.publishable_key && !stripe)} aria-busy={busy === 'save'}>
+            : session.mode === 'mock' ? <p className="ob-hint">Simulated: no card form in mock mode, so this saves a test card.</p>
+              : <p className="ob-hint" role="alert">Card form unavailable: Stripe isn't configured on this server.</p>}
+          <button type="button" className="ws-btn ws-btn--primary" onClick={save} disabled={!!busy || (!session.publishable_key && session.mode !== 'mock') || (!!session.publishable_key && !stripe)} aria-busy={busy === 'save'}>
             {busy === 'save' && <LoaderCircle size={16} className="ws-spin" aria-hidden="true"/>}Save card
           </button>
           <p className="ob-fine"><Lock size={13} aria-hidden="true"/> Test mode: use card 4242 4242 4242 4242, any future date and any CVC.</p>

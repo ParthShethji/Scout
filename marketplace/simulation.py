@@ -224,7 +224,8 @@ def seed_buyers(db, clock):
                                                   'dietary': {'vegetarian': False, 'eggless': eggless, 'allergies': []}})
         service.save_step(buyer_id, 'taste', {'favourite_flavours': ['chocolate'], 'price_sensitivity': 'balanced'})
         service.save_step(buyer_id, 'guardrails', {'party_budget_paise': budget, 'per_item_cap_paise': cap,
-                                                   'approval_mode': mode, 'payment_mode': 'test'})
+                                                   'approval_mode': mode, 'payment_mode': 'test',
+                                                   'per_order_cap_paise': budget, 'monthly_cap_paise': 2 * budget})
 
 
 # ----- scenario --------------------------------------------------------------------------------------

@@ -85,7 +85,8 @@ def test_guardrails_accessor(client, service, db):
     assert bad.status_code == 422
     client.put(f'/api/onboarding/{buyer}/steps/guardrails', json=DEMO_ANSWERS['guardrails'] | {'payment_mode': 'real'})
     assert service.guardrails(buyer) == {'budget_paise': 600000, 'per_item_cap_paise': 300000,
-                                         'approval_mode': 'approve_final', 'payment_mode': 'real'}
+                                         'approval_mode': 'approve_final', 'payment_mode': 'real',
+                                         'per_order_cap_paise': 300000, 'monthly_cap_paise': 1200000}
     events = payloads(db, buyer)
     assert '600000' not in events and '300000' not in events
 

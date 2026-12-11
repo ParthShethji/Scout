@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
 from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
-from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, PaymentNotConfigured, seed_demo_user
+from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, InvalidSuggestion, PaymentNotConfigured, seed_demo_user
 
 
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
@@ -30,6 +30,8 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
             return fn(*args)
         except PaymentNotConfigured as exc:
             raise HTTPException(503, str(exc)) from None
+        except InvalidSuggestion as exc:
+            raise HTTPException(422, [{'loc': ['ids'], 'msg': str(exc), 'type': 'value_error'}]) from None
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from None
         except ValidationError as exc:

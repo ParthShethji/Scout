@@ -58,8 +58,9 @@ def test_skip_validation_and_errors(client):
 
 
 def _skip_validation_and_errors(client, buyer):
-    for step in ('about_you', 'taste', 'delivery', 'guardrails'):
+    for step in ('about_you', 'taste', 'delivery'):
         assert client.post(f'/api/onboarding/{buyer}/steps/{step}/skip').status_code == 200
+    assert client.post(f'/api/onboarding/{buyer}/steps/guardrails/skip').status_code == 409  # required
     state = client.get(f'/api/onboarding/{buyer}').json()
     assert state['ready_for_payment'] is False and state['missing_for_payment'] == ['guardrails']
     assert client.put(f'/api/onboarding/{buyer}/steps/nope', json={}).status_code == 404
@@ -71,7 +72,8 @@ def test_guardrails_gate_payment(client):
     buyer = client.post('/api/onboarding').json()['buyer_id']
     assert client.get(f'/api/onboarding/{buyer}').json()['ready_for_payment'] is False
     state = client.put(f'/api/onboarding/{buyer}/steps/guardrails',
-                       json={'party_budget_paise': 600000, 'per_item_cap_paise': 250000}).json()
+                       json={'party_budget_paise': 600000, 'per_item_cap_paise': 250000,
+                             'per_order_cap_paise': 250000, 'monthly_cap_paise': 900000}).json()
     assert state['ready_for_payment'] is True and state['missing_for_payment'] == []
 
 

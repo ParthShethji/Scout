@@ -22,8 +22,8 @@ export interface Delivery {
 }
 export interface Guardrails {
   party_budget_paise: number; per_item_cap_paise: number; approval_mode: ApprovalMode; payment_mode: PaymentMode;
-  /** Spending caps in integer paise (both set or neither); the per-order cap never exceeds the monthly cap. */
-  per_order_cap_paise?: number | null; monthly_cap_paise?: number | null;
+  /** Spending caps in integer paise (both required); the per-order cap never exceeds the monthly cap. */
+  per_order_cap_paise: number; monthly_cap_paise: number;
 }
 /** Stripe saves the card; Scout keeps only that one was saved. */
 export interface PaymentData {method_saved: true}
