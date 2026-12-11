@@ -171,7 +171,7 @@ export default function ApproveScreen({taskId, task, loading, onTask}: {
   const busy = phase !== 'idle';
   const budget = task.budget;
   const after = approval.budget_remaining_after_paise ?? budget.remaining_paise - approval.total_paise;
-  const escrowTotal = approval.components.filter(isSeller).reduce((n, c) => n + c.total_paise, 0);
+  const chargeTotal = approval.components.filter(isSeller).reduce((n, c) => n + c.total_paise, 0);
   const label = phase === 'approving' ? 'Approving…' : phase === 'executing' ? 'Charging with Stripe…' : executeOnly || status === 'approved' ? 'Charge with Stripe' : `Approve ${inr(approval.total_paise)}`;
 
   return (
@@ -203,7 +203,7 @@ export default function ApproveScreen({taskId, task, loading, onTask}: {
               <span>{usd(approval.components.reduce((t, c) => t + c.payment.fee_usd_cents, 0))} <SandboxTag/></span></div>
             <div className="ws-spread ws-small"><span className="ws-muted">Budget</span><span>{inr(budget.total_paise)}</span></div>
             <BudgetBar className="ws-budgetbar ws-budgetbar--thin" total={budget.total_paise}
-              parts={[{key: 'local', paise: escrowTotal}, {key: 'quick_commerce', paise: approval.total_paise - escrowTotal}]}
+              parts={[{key: 'local', paise: chargeTotal}, {key: 'quick_commerce', paise: approval.total_paise - chargeTotal}]}
               label={`This approval uses ${inr(approval.total_paise)} of ${inr(budget.total_paise)}`}/>
             <div className="ws-spread ws-strong"><span>Left after this</span><span>{inr(after)}</span></div>
           </div>

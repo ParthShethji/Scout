@@ -92,7 +92,7 @@ function RealSwitch({task, onChange, disabled}: {task: TaskView; onChange: (m: P
         <form method="dialog" className="ws-stack">
           <div className="ws-confirm__icon" aria-hidden="true"><TriangleAlert size={22}/></div>
           <h2 id="ws-real-dlg-h">Turn on real payments?</h2>
-          <p id="ws-real-dlg-p">After your next approval, Scout will hold real money in escrow and place real orders for this task. Test receipts stop.</p>
+          <p id="ws-real-dlg-p">After your next approval, Scout will charge your saved card in the Stripe sandbox and place sandbox orders for this task. Nothing real is charged.</p>
           <div className="ws-confirm__actions">
             <button value="cancel" className="ws-btn" autoFocus>Keep test mode</button>
             <button value="ok" className="ws-btn ws-btn--danger" onClick={() => onChange('real')}>Turn on real payments</button>
@@ -133,9 +133,9 @@ function ApprovalCard({task, busy, actions}: {task: TaskView; busy: string | nul
     return (
       <section className="ws-card ws-rail__card ws-ready" aria-labelledby="ws-ready-h">
         <h2 id="ws-ready-h">Approved</h2>
-        <p className="ws-small ws-muted ws-lh">You approved {inr(a.total_paise)}. Scout is ready to hold the money and place the order.</p>
+        <p className="ws-small ws-muted ws-lh">You approved {inr(a.total_paise)}. Scout is ready to charge Stripe (sandbox) and place the order.</p>
         <button className="ws-btn ws-btn--primary ws-btn--block" disabled={!!busy} aria-busy={busy === 'execute'} onClick={actions.execute}>
-          <Busy on={busy === 'execute'}/>{busy === 'execute' ? 'Working…' : 'Hold money & place order'}
+          <Busy on={busy === 'execute'}/>{busy === 'execute' ? 'Working…' : 'Charge with Stripe (sandbox)'}
         </button>
       </section>
     );

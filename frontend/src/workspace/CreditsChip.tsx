@@ -20,14 +20,16 @@ export default function CreditsChip() {
     setBusy(true); setError(null);
     try {
       const {url} = await billingApi.checkout('starter');
-      window.location.assign(url);
+      const u = new URL(url, window.location.href);
+      if (u.protocol !== 'https:' || u.hostname !== 'checkout.stripe.com') throw new Error('bad checkout url');
+      window.location.assign(u.href);
     } catch { setError('Could not open checkout. Try again.'); } finally { setBusy(false); }
   };
 
   return (
     <div className="ws-credits">
       {credits && (
-        <span className="ws-credits__chip" aria-label={`${credits.balance} credits, ${credits.plan} plan`}>
+        <span className="ws-credits__chip">
           <Coins size={15} aria-hidden="true"/>{credits.balance} credits
           <span className="ws-credits__plan">{credits.plan}</span>
         </span>

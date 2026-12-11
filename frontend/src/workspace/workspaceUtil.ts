@@ -101,7 +101,7 @@ export const LOCAL_STATUS: Record<LocalStatus, {label: string; tone: 'ok' | 'hel
   sourcing: {label: 'Finding sellers', tone: 'held'},
   negotiating: {label: 'Negotiating', tone: 'held'},
   agreed: {label: 'Agreed', tone: 'ok'},
-  held: {label: 'In escrow', tone: 'held'},
+  held: {label: 'Charged via Stripe (sandbox)', tone: 'held'},
   released: {label: 'Paid', tone: 'ok'},
   refunded: {label: 'Refunded', tone: 'neutral'},
   disputed: {label: 'Disputed', tone: 'refused'},

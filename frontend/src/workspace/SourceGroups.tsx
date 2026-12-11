@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState, type KeyboardEvent} from 'react';
 import {ArrowRight, LoaderCircle, ShieldCheck, Store} from 'lucide-react';
 import {inr} from './api';
 import {paths} from './router';
@@ -155,6 +155,14 @@ function ItemCard({p, store, group}: {p: Pick; store: string; group: QuickGroup}
 function QuickSection({task, group, busy, actions}: {task: TaskView; group: QuickGroup; busy: string | null; actions: GroupActions}) {
   const [tab, setTab] = useState<'zepto' | 'instamart'>('zepto');
   const providers: ('zepto' | 'instamart')[] = ['zepto', 'instamart'];
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const i = providers.indexOf(tab);
+    const next = e.key === 'ArrowRight' ? (i + 1) % providers.length : e.key === 'ArrowLeft' ? (i + providers.length - 1) % providers.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? providers.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault(); setTab(providers[next]);
+    document.getElementById('ws-qtab-' + providers[next])?.focus();
+  };
   const pickProvider = (p: Pick) => p.provider ?? group.provider;
   const reconnect = (prov: string) => task.lines.some(l => l.tier === 'quick' && l.provider === prov && l.reconnect);
   const store = tab === 'zepto' ? (group.cart?.store_label || 'Zepto') : 'Instamart';
@@ -185,7 +193,7 @@ function QuickSection({task, group, busy, actions}: {task: TaskView; group: Quic
           <div className="ws-tabs" role="tablist" aria-label="Quick-commerce store">
             {providers.map(prov => (
               <button key={prov} type="button" role="tab" id={'ws-qtab-' + prov} className="ws-tab" aria-selected={tab === prov} aria-controls="ws-qpanel"
-                tabIndex={tab === prov ? 0 : -1} onClick={() => setTab(prov)}>{providerName(prov)} ({count(prov)})</button>
+                tabIndex={tab === prov ? 0 : -1} onKeyDown={onTabKey} onClick={() => setTab(prov)}>{providerName(prov)} ({count(prov)})</button>
             ))}
           </div>
           <div id="ws-qpanel" role="tabpanel" aria-labelledby={'ws-qtab-' + tab} className="ws-stack">

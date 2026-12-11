@@ -7,8 +7,8 @@ import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Skeleton, clock, des
 import './negotiation.css';
 
 const STATUS_LABEL: Record<LocalStatus, string> = {
-  planned: 'Planned', sourcing: 'Getting quotes', negotiating: 'Negotiating', agreed: 'Agreed', held: 'Paid into escrow',
-  released: 'Paid out', refunded: 'Refunded', disputed: 'Disputed',
+  planned: 'Planned', sourcing: 'Getting quotes', negotiating: 'Negotiating', agreed: 'Agreed', held: 'Charged via Stripe (sandbox)',
+  released: 'Paid', refunded: 'Refunded', disputed: 'Disputed',
 };
 
 function localLines(task: TaskView | null): LocalLine[] {
@@ -67,8 +67,8 @@ export default function Negotiation({taskId, lineId, navigate}: DetailProps) {
             <section className="dt-card dt-card-strong">
               <h2 className="ng-h-lg">Deal terms</h2>
               <div className="dt-row"><span>Price</span><span>{inr(view.agreed_paise ?? lastOffer(view.offers)?.price_paise)}</span></div>
-              <div className="dt-row"><span>How</span><span>Held in escrow until delivery</span></div>
-              <div className="dt-row"><span>If it goes wrong</span><span>Dispute keeps money held</span></div>
+              <div className="dt-row"><span>How</span><span>Charged directly by Stripe (sandbox)</span></div>
+              <div className="dt-row"><span>If it goes wrong</span><span>Report a problem to request a refund</span></div>
               {(view.can_negotiate || view.can_accept) && (
                 <div className="ng-actions">
                   {view.can_accept && (

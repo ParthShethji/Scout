@@ -9,7 +9,7 @@ import './stripe.css';
 
 type Filter = 'all' | 'money' | 'check';
 const FILTERS: {value: Filter; label: string}[] = [{value: 'all', label: 'All'}, {value: 'money', label: 'Money'}, {value: 'check', label: 'Checks'}];
-const TONE_LABEL: Record<TimelineEvent['tone'], string> = {ok: 'Done', refused: 'Refused', held: 'Held', pending: 'Pending'};
+const TONE_LABEL: Record<TimelineEvent['tone'], string> = {ok: 'Done', refused: 'Refused', held: 'Pending', pending: 'Pending'};
 
 /** The local line that can be confirmed as delivered or disputed. */
 function heldLine(task: TaskView | null, view: TimelineView | null): LocalLine | null {
@@ -47,7 +47,7 @@ export default function Timeline({taskId, navigate}: DetailProps) {
       const t = kind === 'confirm' ? await tasksApi.confirm(taskId, line.line_id) : await tasksApi.dispute(taskId, line.line_id);
       taskLoad.setData(t);
       setConfirmDispute(false);
-      setDone(kind === 'confirm' ? 'Release requested. The order is marked delivered.' : 'Problem reported. Scout will flag it for a refund review.');
+      setDone(kind === 'confirm' ? 'Marked as delivered. Thanks for confirming.' : 'Problem reported. Scout will flag it for a refund review.');
       void tl.reload(true);
     } catch (e) { setActionError(describeError(e).message); } finally { setBusy(null); }
   };
