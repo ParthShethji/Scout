@@ -15,17 +15,30 @@ XAI_BASE_URL = 'https://api.x.ai/v1'
 DEFAULT_GROK_MODEL = 'grok-4.3'
 
 
+_MAPS = ('properties', '$defs', 'definitions')
+_LITERALS = ('default', 'const', 'enum', 'examples')
+
+
 def _close(node):
-    if isinstance(node, dict):
-        if node.get('type') == 'object' or 'properties' in node:
-            props = node.get('properties', {})
-            node['additionalProperties'] = False
-            node['required'] = list(props)
-        for v in node.values():
-            _close(v)
-    elif isinstance(node, list):
+    """Close schema nodes in place. Maps of schemas are walked by value, not treated as schemas."""
+    if isinstance(node, list):
         for v in node:
             _close(v)
+        return
+    if not isinstance(node, dict):
+        return
+    if node.get('type') == 'object' and isinstance(node.get('properties'), dict):
+        node['required'] = list(node['properties'])
+        if node.get('additionalProperties') in (None, True):
+            node['additionalProperties'] = False
+    for key, value in node.items():
+        if key in _LITERALS:
+            continue
+        if key in _MAPS and isinstance(value, dict):
+            for sub in value.values():
+                _close(sub)
+        else:
+            _close(value)
 
 
 def strict_schema(schema: type[BaseModel]) -> dict:

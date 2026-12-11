@@ -97,3 +97,41 @@ def test_strict_schema_closes_nested_objects():
         assert o['additionalProperties'] is False
         assert o['required'] == list(o['properties'])
     assert set(schema['$defs']['Item']['required']) == {'name', 'note'}
+
+
+class WithProps(BaseModel):
+    properties: str
+    other: int = 1
+
+
+class WithDict(BaseModel):
+    counts: dict[str, int]
+
+
+def test_strict_schema_field_named_properties():
+    schema = strict_schema(WithProps)
+    assert set(schema['properties']) == {'properties', 'other'}
+    assert schema['properties']['properties'] == {'title': 'Properties', 'type': 'string'}
+    assert schema['required'] == ['properties', 'other']
+    assert schema['additionalProperties'] is False
+
+
+def test_strict_schema_keeps_dict_value_schema():
+    counts = strict_schema(WithDict)['properties']['counts']
+    assert counts['additionalProperties'] == {'type': 'integer'}
+    assert 'required' not in counts
+
+
+def test_complete_sends_strict_schema():
+    seen = {}
+
+    def handler(request):
+        seen['body'] = json.loads(request.content)
+        return httpx.Response(200, json=_reply('{"inner": {"name": "a"}, "items": []}'))
+
+    _client(handler).complete(Outer, 's', {})
+    js = seen['body']['response_format']['json_schema']
+    assert js['name'] == 'Outer' and js['strict'] is True
+    assert js['schema'] == strict_schema(Outer)
+    assert js['schema']['additionalProperties'] is False
+    assert js['schema']['$defs']['Item']['required'] == ['name', 'note']
