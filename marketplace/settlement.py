@@ -34,7 +34,7 @@ class MockLedger:
 
 
 def settlement_from_env(env=None):
-    """MockLedger unless SCOUT_SETTLEMENT=stripe (the Stripe adapter is added separately)."""
+    """MockLedger unless SCOUT_SETTLEMENT=stripe (sandbox Stripe direct charges)."""
     env = os.environ if env is None else env
     kind = env.get('SCOUT_SETTLEMENT', 'mock').strip().lower() or 'mock'
     if kind == 'mock': return MockLedger()
@@ -42,4 +42,11 @@ def settlement_from_env(env=None):
     if 'PYTEST_CURRENT_TEST' in env:
         logging.getLogger(__name__).warning('SCOUT_SETTLEMENT=stripe ignored under pytest; using MockLedger')
         return MockLedger()
-    raise NotImplementedError('The Stripe settlement adapter is not implemented yet')
+    from decimal import Decimal
+    from marketplace.db import Database
+    from marketplace.payments.settlement_stripe import StripeSettlement
+    from marketplace.payments.stripe_client import stripe_client
+    from marketplace.payments.wallet import StripeAgentWallet
+    db = Database()
+    wallet = StripeAgentWallet(db, stripe_client(env), inr_per_usd=Decimal(env.get('SCOUT_INR_PER_USD') or '85'))
+    return StripeSettlement(db, wallet)

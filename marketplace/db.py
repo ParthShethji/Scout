@@ -72,6 +72,17 @@ class Database:
             raw.execute('SELECT pg_advisory_xact_lock(%s)', (self.lock_id,))
             yield Connection(raw)
 
+    @contextmanager
+    def durable_tx(self):
+        """Short separate autocommit connection, no advisory lock: writes survive a rollback of the caller's
+        transaction. Only for idempotent stripe_objects inserts (ON CONFLICT DO NOTHING)."""
+        raw = self.connect()
+        try:
+            raw.autocommit = True
+            yield Connection(raw)
+        finally:
+            raw.close()
+
     def initialize(self):
         snapshot = (ROOT / 'schema.sql').read_text()
         snapshot += '\n' + (ROOT / 'basket_schema.sql').read_text()

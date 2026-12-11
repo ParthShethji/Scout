@@ -1,0 +1,89 @@
+"""Stripe webhook: signature-verified, replay-safe, appends stripe.<type> timeline events and grants credits."""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime, timezone
+
+import stripe
+from fastapi import APIRouter, HTTPException, Request
+
+from marketplace.db import event
+from starlette.concurrency import run_in_threadpool
+
+from marketplace.payments.billing import CREDIT_PACKS, _insert_object, grant_credits, set_plan
+from marketplace.payments.stripe_client import SCOUT_ENV
+
+log = logging.getLogger(__name__)
+
+_HANDLED_PREFIXES = ('payment_intent.', 'invoice.')
+_HANDLED = ('checkout.session.completed', 'billing.credit_grant.created',
+            'customer.subscription.updated', 'customer.subscription.deleted')
+
+
+def _handled(kind: str) -> bool:
+    return kind in _HANDLED or kind.startswith(_HANDLED_PREFIXES)
+
+
+def _session_problem(conn, obj: dict, customer: str | None) -> str | None:
+    """Why a completed Checkout Session is not ours, or None. Credits and plans need all four checks."""
+    meta = obj.get('metadata') or {}
+    if meta.get('scout_env') != SCOUT_ENV:
+        return 'wrong scout_env'
+    if not customer or meta.get('customer_id') != customer:
+        return 'customer mismatch'
+    if not conn.one('SELECT 1 AS x FROM buyer_agents WHERE stripe_customer_id=?', (customer,)):
+        return 'unknown customer'
+    if obj.get('mode') == 'payment':
+        pack = meta.get('pack')
+        if pack not in CREDIT_PACKS:
+            return 'unknown pack'
+        if obj.get('amount_total') != CREDIT_PACKS[pack]['cents']:
+            return 'amount mismatch'
+    return None
+
+
+def _process(db, evt: dict) -> dict:
+    kind, obj = evt['type'], evt['data']['object']
+    customer = obj.get('customer')
+    with db.tx() as conn:
+        # Marker, timeline row and grant commit together; a failure rolls the marker back so Stripe retries.
+        if not _insert_object(conn, 'webhook_event', f'webhook:{evt["id"]}', evt['id'], {'type': kind}):
+            return {'received': True, 'duplicate': True}
+        event(conn, customer or obj.get('id') or evt['id'], f'stripe.{kind}',
+              {'stripe_event_id': evt['id'], 'object_id': obj.get('id'), 'customer': customer},
+              datetime.now(timezone.utc))
+        if kind == 'checkout.session.completed':
+            problem = _session_problem(conn, obj, customer)
+            if problem:
+                log.warning('refused credit grant/plan for session %s: %s', obj.get('id'), problem)
+            elif obj.get('mode') == 'payment' and obj.get('payment_status') == 'paid':
+                grant_credits(conn, session_id=obj['id'], customer_id=customer, pack=obj['metadata']['pack'])
+            elif obj.get('mode') == 'subscription' and obj.get('payment_status') in ('paid', 'no_payment_required'):
+                set_plan(conn, customer, 'active')
+        elif kind in ('customer.subscription.updated', 'customer.subscription.deleted') and customer:
+            if conn.one('SELECT 1 AS x FROM buyer_agents WHERE stripe_customer_id=?', (customer,)):
+                status = 'canceled' if kind.endswith('deleted') else obj.get('status') or 'incomplete'
+                set_plan(conn, customer, status, obj.get('current_period_end'))
+    return {'received': True}
+
+
+def webhook_router(db, secret: str | None = None) -> APIRouter:
+    router = APIRouter()
+
+    @router.post('/api/stripe/webhook')
+    async def stripe_webhook(request: Request):
+        key = secret or os.environ.get('STRIPE_WEBHOOK_SECRET')
+        if not key:
+            raise HTTPException(503, 'Webhook secret not configured')
+        payload = await request.body()
+        try:
+            evt = stripe.Webhook.construct_event(payload, request.headers.get('stripe-signature', ''), key)
+        except (ValueError, stripe.SignatureVerificationError):
+            raise HTTPException(400, 'Invalid signature')
+        if not _handled(evt['type']):
+            return {'received': True, 'ignored': True}
+        evt = evt.to_dict() if hasattr(evt, 'to_dict') else evt
+        return await run_in_threadpool(_process, db, evt)  # blocking DB work off the event loop
+
+    return router
