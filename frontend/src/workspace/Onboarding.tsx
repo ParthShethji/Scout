@@ -85,8 +85,12 @@ function summaryLine(state: OnboardingState, id: StepId): string {
     case 'guardrails': {
       const d = stepData(state, 'guardrails');
       if (!d) break;
-      return `${inr(d.party_budget_paise)} per party · ${inr(d.per_item_cap_paise)} per item · ${MODE_PHRASE[d.approval_mode]} · ${d.payment_mode === 'test' ? 'test mode' : 'real payments'}`;
+      const caps = d.per_order_cap_paise && d.monthly_cap_paise ? ` · ${inr(d.per_order_cap_paise)} per order · ${inr(d.monthly_cap_paise)} per month` : '';
+      return `${inr(d.party_budget_paise)} per party · ${inr(d.per_item_cap_paise)} per item${caps} · ${MODE_PHRASE[d.approval_mode]} · ${d.payment_mode === 'test' ? 'test mode' : 'real payments'}`;
     }
+    case 'payment':
+      if (state.payment.method_saved) return 'Card saved with Stripe (test mode)';
+      break;
   }
   return stepStatus(state, id) === 'skipped' ? 'Skipped for now' : 'Not answered yet';
 }
@@ -140,7 +144,7 @@ function Welcome({onStart, busy, error}: {onStart: () => void; busy: boolean; er
       <div className="ob-card__head">
         <div className="ws-eyebrow">WELCOME</div>
         <h1 id="ob-welcome-h" className="ob-card__title">Let's set up Scout</h1>
-        <p className="ob-lede">Four short steps: about you, your taste, delivery and guardrails. Skip anything and come back to it later. Only the guardrails are needed before Scout can pay.</p>
+        <p className="ob-lede">Five short steps: about you, your taste, your stores, guardrails and payment. Connect each once and Scout reuses it. Skip anything and come back to it later. Only the guardrails are needed before Scout can pay.</p>
       </div>
       {error && <p className="ws-note ws-note--refused ob-formerr" role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
       <div className="ob-card__foot">

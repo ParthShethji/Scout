@@ -57,6 +57,14 @@ export function parseError(status: number, data: unknown): OnboardingError {
   return new OnboardingError(message, status, {}, message);
 }
 
+/** The server keeps payment beside the four stored steps; the screens treat it as the fifth. */
+function withPayment(state: OnboardingState): OnboardingState {
+  if (state.steps.some(s => s.step === 'payment')) return state;
+  const p = state.payment;
+  return {...state, steps: [...state.steps, {step: 'payment', status: p.status, required_before_payment: false,
+    skippable: true, data: p.method_saved ? {method_saved: true} : null, updated_at: p.updated_at}]};
+}
+
 async function call<T>(path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch('/api/onboarding' + path, {
     method, headers: {...(body === undefined ? {} : {'Content-Type': 'application/json'}), ...headers},
@@ -64,13 +72,16 @@ async function call<T>(path: string, method = 'GET', body?: unknown, headers: Re
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw parseError(r.status, data);
+  const d = data as {steps?: unknown; state?: OnboardingState};
+  if (d && typeof d === 'object' && 'steps' in d) return withPayment(data as OnboardingState) as T;
+  if (d && typeof d === 'object' && d.state && 'steps' in d.state) return {...d, state: withPayment(d.state)} as T;
   return data as T;
 }
 
 const enc = encodeURIComponent;
 
 // ----- mock -----------------------------------------------------------------------------------------
-let mockState: OnboardingState = structuredClone(fx.onboardingState);
+let mockState: OnboardingState = withPayment(structuredClone(fx.onboardingState));
 const answered = new Set<string>();
 const later = <T,>(fn: () => T) => new Promise<T>((res, rej) => setTimeout(() => {
   try { res(structuredClone(fn())); } catch (e) { rej(e); }
@@ -89,6 +100,10 @@ function derive() {
   const missing = [guard].filter(s => s.status !== 'complete').map(s => s.step as string);
   mockState.missing_for_payment = missing;
   mockState.ready_for_payment = missing.length === 0;
+  const pay = mockStep('payment');
+  mockState.payment = {...mockState.payment, status: pay.status, method_saved: pay.status === 'complete'};
+  const names: Record<string, StepId> = {about: 'about_you', taste: 'taste', stores: 'delivery', guardrails: 'guardrails', payment: 'payment'};
+  mockState.missing = mockState.flow.filter(f => !['complete', 'skipped'].includes(mockStep(names[f]).status) || (f === 'guardrails' && mockStep('guardrails').status !== 'complete'));
 }
 function mockSave(step: StepId, data: Record<string, unknown>): OnboardingState {
   const now = new Date().toISOString();
@@ -132,6 +147,17 @@ export const onboardingApi = {
     mockState.delivery.providers.zepto.address_ref_current = true;
     return mockState;
   }) : call<OnboardingState>(`/${enc(buyerId)}/delivery/use-saved`, 'POST', {providers}),
+  /** Gets or creates the Stripe customer and a SetupIntent for Stripe Elements. Card details never reach Scout. */
+  paymentSetup: (buyerId: string) => MOCK
+    ? later(() => ({client_secret: 'seti_mock_secret_mock', publishable_key: null as string | null}))
+    : call<{client_secret: string; publishable_key: string | null}>(`/${enc(buyerId)}/payment/setup`, 'POST'),
+  /** Tells Scout the card was saved by Stripe. Idempotent. */
+  paymentComplete: (buyerId: string) => MOCK ? later(() => {
+    mockState.payment.customer = true;
+    Object.assign(mockStep('payment'), {status: 'complete', data: {method_saved: true}, updated_at: new Date().toISOString()});
+    derive();
+    return mockState;
+  }) : call<OnboardingState>(`/${enc(buyerId)}/payment/complete`, 'POST'),
   suggestions: (buyerId: string, taskId: string) => MOCK
     ? later<SuggestionsView>(() => answered.has(taskId) ? {task_id: taskId, answered: true, suggestions: []} : fx.suggestions(taskId))
     : call<SuggestionsView>(`/${enc(buyerId)}/suggestions?task_id=${enc(taskId)}`),
