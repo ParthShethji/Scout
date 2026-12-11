@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
 import asyncio
 import logging
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
-from marketplace.db import Database
+from marketplace.auth import (CurrentUser, current_user, deal_guard, need_guard, operator_only, require_owner,
+                              rfq_guard, thread_guard)
+from marketplace.db import Database, dumps
 from marketplace.models import NeedInput, ProfileInput, RFQInput, QuoteInput, Confirmation, Resolution, Offer
 from marketplace.service import Marketplace
 from marketplace.user_graph import GraphNeedInput
@@ -45,43 +47,81 @@ def create_app(db=None, service=None, task_options=None):
         with database.tx() as c:
             return {'sellers':c.one('SELECT count(*) n FROM agents')['n'],'listings':c.one('SELECT count(*) n FROM listings')['n'],'categories':[str(x['path']) for x in c.all('SELECT path FROM categories ORDER BY path')]}
     @app.post('/api/buyers')
-    def buyer(data:ProfileInput): return market.profile(data)
+    def buyer(data:ProfileInput,user:CurrentUser=Depends(current_user)):
+        # The profile is the signed-in user's own (idempotent), never a fresh anonymous id.
+        with database.tx() as c:
+            c.execute('INSERT INTO buyer_agents VALUES (?,?,?) ON CONFLICT (buyer_id) DO NOTHING',(user.id,data.name,dumps(data.model_dump())))
+        return {'buyer_id':user.id}
     @app.post('/api/needs')
-    def need(data:NeedInput): return market.create_need(data)
+    def need(data:NeedInput,user:CurrentUser=Depends(current_user)):
+        require_owner(user,data.buyer_id)
+        return market.create_need(data)
     @app.post('/api/integrated/needs')
-    def integrated_need(data:GraphNeedInput): return market.create_graph_need(data)
+    def integrated_need(data:GraphNeedInput,user:CurrentUser=Depends(current_user)):
+        require_owner(user,data.buyer_id)
+        return market.create_graph_need(data)
     @app.get('/api/needs/{need_id}/discovery')
-    def discovery(need_id:str): return market.discovery(need_id)
+    def discovery(need_id:str,user:CurrentUser=Depends(current_user)):
+        need_guard(database,user,need_id)
+        return market.discovery(need_id)
     @app.post('/api/needs/{need_id}/rfqs')
-    def rfq(need_id:str,data:RFQInput): return market.start_rfq(need_id,**data.model_dump())
+    def rfq(need_id:str,data:RFQInput,user:CurrentUser=Depends(current_user)):
+        need_guard(database,user,need_id)
+        return market.start_rfq(need_id,**data.model_dump())
     @app.get('/api/rfqs/{rfq_id}')
-    def get_rfq(rfq_id:str): return market.rfq(rfq_id)
+    def get_rfq(rfq_id:str,user:CurrentUser=Depends(current_user)):
+        rfq_guard(database,user,rfq_id)
+        return market.rfq(rfq_id)
     @app.post('/api/rfqs/{rfq_id}/mock-quotes')
-    def mock_quotes(rfq_id:str): return market.mock_quotes(rfq_id)
+    def mock_quotes(rfq_id:str,user:CurrentUser=Depends(current_user)):
+        rfq_guard(database,user,rfq_id)
+        return market.mock_quotes(rfq_id)
     @app.post('/api/rfqs/{rfq_id}/quotes')
-    def quote(rfq_id:str,data:QuoteInput): return market.submit_quote(rfq_id,data.listing_id,data.offer)
+    def quote(rfq_id:str,data:QuoteInput,user:CurrentUser=Depends(current_user)):
+        rfq_guard(database,user,rfq_id)
+        return market.submit_quote(rfq_id,data.listing_id,data.offer)
     @app.post('/api/rfqs/{rfq_id}/unseal')
-    def unseal(rfq_id:str): return market.unseal(rfq_id)
+    def unseal(rfq_id:str,user:CurrentUser=Depends(current_user)):
+        rfq_guard(database,user,rfq_id)
+        return market.unseal(rfq_id)
     @app.get('/api/rfqs/{rfq_id}/threads')
-    def threads(rfq_id:str): return market.threads(rfq_id)
+    def threads(rfq_id:str,user:CurrentUser=Depends(current_user)):
+        rfq_guard(database,user,rfq_id)
+        return market.threads(rfq_id)
     @app.post('/api/threads/{thread_id}/negotiate')
-    def negotiate(thread_id:str): return market.negotiate(thread_id)
+    def negotiate(thread_id:str,user:CurrentUser=Depends(current_user)):
+        thread_guard(database,user,thread_id)
+        return market.negotiate(thread_id)
     @app.post('/api/threads/{thread_id}/is-acceptable')
-    def acceptable(thread_id:str,data:Offer): return {'acceptable':market.is_acceptable(thread_id,data)}
+    def acceptable(thread_id:str,data:Offer,user:CurrentUser=Depends(current_user)):
+        thread_guard(database,user,thread_id)
+        return {'acceptable':market.is_acceptable(thread_id,data)}
     @app.post('/api/threads/{thread_id}/accept')
-    def accept(thread_id:str): return market.accept(thread_id)
+    def accept(thread_id:str,user:CurrentUser=Depends(current_user)):
+        thread_guard(database,user,thread_id)
+        return market.accept(thread_id)
     @app.get('/api/deals/{deal_id}')
-    def deal(deal_id:str): return market.deal(deal_id)
+    def deal(deal_id:str,user:CurrentUser=Depends(current_user)):
+        deal_guard(database,user,deal_id)
+        return market.deal(deal_id)
     @app.post('/api/deals/{deal_id}/hold')
-    def hold(deal_id:str,data:Confirmation): return market.hold(deal_id,data.human_approved)
+    def hold(deal_id:str,data:Confirmation,user:CurrentUser=Depends(current_user)):
+        deal_guard(database,user,deal_id)
+        return market.hold(deal_id,data.human_approved)
     @app.post('/api/deals/{deal_id}/confirm')
-    def confirm(deal_id:str): return market.confirm(deal_id)
+    def confirm(deal_id:str,user:CurrentUser=Depends(current_user)):
+        deal_guard(database,user,deal_id)
+        return market.confirm(deal_id)
     @app.post('/api/deals/{deal_id}/dispute')
-    def dispute(deal_id:str): return market.dispute(deal_id)
+    def dispute(deal_id:str,user:CurrentUser=Depends(current_user)):
+        deal_guard(database,user,deal_id)
+        return market.dispute(deal_id)
     @app.post('/api/deals/{deal_id}/resolve')
-    def resolve(deal_id:str,data:Resolution): return market.resolve(deal_id,data.action)
+    def resolve(deal_id:str,data:Resolution,user:CurrentUser=Depends(current_user)):
+        deal_guard(database,user,deal_id)
+        return market.resolve(deal_id,data.action)
     @app.post('/api/deadlines/sweep')
-    def sweep(): return market.expire()
+    def sweep(_=Depends(operator_only)): return market.expire()
     return app
 
 app=create_app()

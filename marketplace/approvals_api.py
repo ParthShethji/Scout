@@ -57,7 +57,7 @@ def approvals_router(database, clock=None, service: Optional[ApprovalService] = 
 
     @router.post('/requests', status_code=201)
     def create(data: RequestIn, user: CurrentUser = Depends(current_user)):
-        party_guard(database, user, data.party_id)
+        party_guard(database, user, data.party_id, strict=True)
         return call(gate.request, data.party_id, data.mode, [c.model_dump() for c in data.components], now(),
                     payment_mode=data.payment_mode, run_id=data.run_id)
 

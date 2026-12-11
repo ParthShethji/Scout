@@ -6,8 +6,8 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
-from marketplace.auth import CurrentUser, buyer_guard, current_user
-from marketplace.onboarding import OnboardingService, seed_demo_user
+from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
+from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, seed_demo_user
 
 
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
@@ -44,7 +44,10 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     def start(user: CurrentUser = Depends(current_user)): return call(service.create, user.id)
 
     @router.post('/demo', status_code=201)
-    def demo(user: CurrentUser = Depends(current_user)): return call(seed_demo_user, service)
+    def demo(user: CurrentUser = Depends(current_user)):
+        # Reseeds the shared demo buyer (resets its guardrails): only the demo user may.
+        require_owner(user, DEMO_BUYER_ID)
+        return call(seed_demo_user, service)
 
     @router.get('/{buyer_id}', dependencies=[Depends(mine)])
     def state(buyer_id: str): return call(service.state, buyer_id)

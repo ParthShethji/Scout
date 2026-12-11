@@ -254,7 +254,10 @@ def test_integrated_api_request_and_rfq(env):
     from fastapi.testclient import TestClient
     from marketplace.api import create_app
     app, now = env
-    with TestClient(create_app(db=app.db, service=app)) as client:
+    from marketplace.auth import CurrentUser, current_user
+    api = create_app(db=app.db, service=app)
+    api.dependency_overrides[current_user] = lambda: CurrentUser(id='buyer-demo', email='demo@example.test')
+    with TestClient(api) as client:
         response = client.post('/api/integrated/needs', json=request(now[0], text='phone').model_dump(mode='json'))
         assert response.status_code == 200
         nid = response.json()['need_id']
