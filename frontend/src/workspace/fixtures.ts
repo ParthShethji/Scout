@@ -1,5 +1,5 @@
 // Mock data for ?mock=1 — mirrors the design screens. Shared by all workspace screens; do not edit per screen.
-import type {NegotiationView, TaskSummary, TaskView, TimelineView} from './types';
+import type {Credits, NegotiationView, TaskSummary, TaskView, TimelineView, Watch} from './types';
 
 const T = 'party-demo0001';
 const at = (min: number) => new Date(Date.UTC(2026, 11, 5, 13, 30 + min)).toISOString();
@@ -25,8 +25,14 @@ export const task: TaskView = {
     {source: 'quick_commerce', provider: 'zepto', lines: [
       {line_id: T + '-decorations', title: 'Decorations', optional: false, budget_share_paise: 57600, planned_paise: 24300, within_budget: true, searched: true,
         picks: [
-          {phrase: 'balloons', title: 'Party Balloons', product_variant_id: 'pv-balloons', store_product_id: 'sp-balloons', quantity: 2, unit_price_paise: 9900, in_cart: true},
-          {phrase: 'candles', title: 'Candles', product_variant_id: 'pv-candles', store_product_id: 'sp-candles', quantity: 1, unit_price_paise: 4500, in_cart: true}],
+          {phrase: 'balloons', title: 'Party Balloons', product_variant_id: 'pv-balloons', store_product_id: 'sp-balloons', quantity: 2, unit_price_paise: 9900, in_cart: true,
+            provider: 'zepto', reason: 'Cheapest 10-pack that fits the party size; 4.6 stars on Zepto.',
+            alternatives: [{provider: 'instamart', title: 'Party Balloons (pack of 10)', unit_price_paise: 11500}]},
+          {phrase: 'candles', title: 'Candles', product_variant_id: 'pv-candles', store_product_id: 'sp-candles', quantity: 1, unit_price_paise: 4500, in_cart: true,
+            provider: 'zepto', reason: 'Matches the eggless-cake request; the only candle pack under the line budget.',
+            alternatives: [{provider: 'instamart', title: 'Birthday Candles', unit_price_paise: 4200}]},
+          {phrase: 'streamers', title: 'Metallic Streamers', product_variant_id: 'pv-streamers', store_product_id: 'sp-streamers', quantity: 1, unit_price_paise: 6800, in_cart: false,
+            provider: 'instamart', reason: 'Zepto has none in stock; Instamart delivers in 12 minutes.', alternatives: []}],
         misses: [{phrase: 'banner', reason: 'no_match'}, {phrase: 'party poppers', reason: 'over_budget'}]},
       {line_id: T + '-snacks', title: 'Snacks & drinks', optional: true, budget_share_paise: 126000, planned_paise: null, within_budget: true, searched: false, picks: [], misses: []}],
       cart: {provider: 'zepto', store_label: 'Demo store', subtotal_paise: 24300, cart_hash: '9f3a…c21e',
@@ -35,13 +41,27 @@ export const task: TaskView = {
           {product_variant_id: 'pv-balloons', store_product_id: 'sp-balloons', name: 'Party Balloons', quantity: 2, unit_price_paise: 9900},
           {product_variant_id: 'pv-candles', store_product_id: 'sp-candles', name: 'Candles', quantity: 1, unit_price_paise: 4500}],
         compare: [{provider: 'instamart', subtotal_paise: 26800}]}},
-    {source: 'ecommerce', lines: [], available: false},
+    {source: 'ecommerce', lines: [], available: true},
   ],
+  lines: [
+    {line_id: T + '-cake', title: '1.5 kg chocolate cake · eggless', tier: 'local', provider: 'scout',
+      reason: 'Only Scout seller with an eggless 1.5 kg slot on Saturday; negotiated from ₹2,400 to ₹2,050.'},
+    {line_id: T + '-decorations', title: 'Decorations', tier: 'quick', provider: 'zepto',
+      reason: 'Balloons and candles are in stock at Zepto within the line budget.'},
+    {line_id: T + '-streamers', title: 'Metallic streamers', tier: 'quick', provider: 'instamart',
+      reason: 'Out of stock at Zepto; Instamart has them.'},
+    {line_id: T + '-banner', title: '“Happy Birthday” banner', tier: 'ecommerce', provider: 'shopify', quantity: 1, unit_price_paise: 34900,
+      reason: 'Ships in 2 days, so it arrives before Saturday; best-reviewed of three Shopify stores.'},
+    {line_id: T + '-lights', title: 'LED fairy lights', tier: 'ecommerce', provider: 'shopify', quantity: 1, unit_price_paise: 52900, reconnect: true,
+      reason: 'Needs a fresh Shopify connection before Scout can check stock.'}],
+  agent: {planner: 'model', negotiator: 'rules'},
   approval: {
     request_id: 'apr_demo', status: 'pending', mode: 'approve_final', payment_mode: 'test',
     components: [
-      {scope: 'cake_deal', title: 'Cake from Crumbs & Co.', detail: '1.5 kg chocolate, eggless · Sat 5–6 pm', total_paise: 205000},
-      {scope: 'zepto_cart', title: 'Zepto cart', detail: 'Balloons ×2, candles ×1', total_paise: 24300}],
+      {scope: 'cake_deal', title: 'Cake from Crumbs & Co.', detail: '1.5 kg chocolate, eggless · Sat 5–6 pm', total_paise: 205000,
+        payment: {kind: 'scout_seller', payee: 'Crumbs & Co. (Scout seller)', amount_inr_paise: 205000, amount_usd_cents: 2412, fee_usd_cents: 24}},
+      {scope: 'zepto_cart', title: 'Zepto cart', detail: 'Balloons ×2, candles ×1', total_paise: 24300,
+        payment: {kind: 'store', payee: 'Zepto (sandbox stand-in)', amount_inr_paise: 24300, amount_usd_cents: 286, fee_usd_cents: 3}}],
     total_paise: 229300, budget_remaining_after_paise: 370700, expires_at: at(18), escalated: false, escalation_reason: null},
   receipts: [], next_actions: ['approve'],
 };
@@ -74,7 +94,18 @@ export const timeline: TimelineView = {
     {event_id: 'e4', at: at(4), kind: 'policy.refused', title: 'Over-cap payment refused', detail: 'Above your per-item cap — no money moved', tone: 'refused', category: 'check', links: []},
     {event_id: 'e5', at: at(5), kind: 'deal.agreed', title: 'Deal agreed at ₹2,050', detail: 'After 4 rounds · saved ₹350', tone: 'ok', category: 'step', links: []},
     {event_id: 'e6', at: at(8), kind: 'approval.approved', title: 'You approved ₹2,293', detail: 'Cake + Zepto cart · fingerprint 9f3a…c21e', tone: 'ok', category: 'check', links: []},
-    {event_id: 'e7', at: at(8), kind: 'settlement.held', title: '₹2,050 held in escrow', detail: 'waiting for delivery', tone: 'held', category: 'money', links: []},
-    {event_id: 'e8', at: at(8), kind: 'zepto.receipt', title: 'Zepto order — dry run', detail: 'Test mode · order not placed', tone: 'pending', category: 'step', links: []}],
-  money: {in_escrow_paise: 205000, paid_out_paise: 0, refunded_paise: 0},
+    {event_id: 'e7', at: at(8), kind: 'settlement.held', title: '₹2,050 charged by Stripe (sandbox)', detail: 'To Crumbs & Co. · $24.12 + $0.24 Scout fee', tone: 'ok', category: 'money',
+      links: [{label: 'Stripe payment', url: 'https://dashboard.stripe.com/test/payments/pi_3Demo0000000000000000001'}]},
+    {event_id: 'e8', at: at(8), kind: 'zepto.receipt', title: 'Zepto order — dry run', detail: 'Test mode · order not placed', tone: 'pending', category: 'step', links: []},
+    {event_id: 'e9', at: at(9), kind: 'stripe.declined', title: 'Zepto stand-in payment declined (sandbox)', detail: 'Card declined: insufficient funds. Nothing was charged.', tone: 'refused', category: 'money',
+      links: [{label: 'Stripe payment', url: 'https://dashboard.stripe.com/test/payments/pi_3Demo0000000000000000002'}]}],
+  money: {in_escrow_paise: 0, paid_out_paise: 205000, refunded_paise: 0},
 };
+
+export const credits: Credits = {balance: 42, plan: 'free'};
+
+export const watches: Watch[] = [
+  {watch_id: 'w1', phrase: 'Sony WH-1000XM5 headphones', provider: 'shopify', target_price_paise: 2400000, restock: false, status: 'watching', last_checked_at: at(6)},
+  {watch_id: 'w2', phrase: 'Amul butter 500 g', provider: 'zepto', restock: true, status: 'hit', last_checked_at: at(7)},
+  {watch_id: 'w3', phrase: 'Lego Botanical Orchid', provider: 'instamart', target_price_paise: 349900, restock: true, status: 'stopped', last_checked_at: at(-400)},
+];

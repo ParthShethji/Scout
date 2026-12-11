@@ -1,0 +1,41 @@
+/* Three tiers, Stripe evidence, credits, watchers. Tokens come from tokens.css. */
+.ws-sandbox{display:inline-flex;align-items:center;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--held-ink);background:var(--held-soft);border-radius:5px;padding:2px 6px;vertical-align:middle;white-space:nowrap}
+.ws-agentbadge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:6px;padding:4px 8px;white-space:nowrap}
+.ws-agentbadge--model{color:var(--primary-ink);background:var(--primary-soft)}
+.ws-agentbadge--fallback{color:var(--ink-2);background:var(--chip)}
+.ws-agentbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px;color:var(--muted)}
+.ws-why{font-size:12px;color:var(--ink-2);line-height:1.45}
+.ws-why strong{font-weight:600;color:var(--muted)}
+.ws-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.ws-tab{min-height:44px;padding:8px 14px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--white);color:var(--ink-2);font-size:14px;font-weight:600}
+.ws-tab[aria-selected="true"]{background:var(--primary);border-color:var(--primary);color:var(--white)}
+.ws-reconnect{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:1px solid var(--warn-border);background:var(--warn-bg);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--held-ink)}
+.ws-reconnect .ws-btn{min-height:44px}
+.ws-compare{font-size:12px;color:var(--muted)}
+.ws-compare .is-cheaper{color:var(--primary-ink);font-weight:600}
+.ws-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.ws-item{border:1px solid var(--track);border-radius:var(--radius-sm);padding:12px 14px;font-size:13px;display:flex;flex-direction:column;gap:4px;background:var(--surface)}
+.ws-item--blocked{border-style:dashed;border-color:var(--warn-border);background:var(--warn-bg)}
+.ws-pay{margin-top:6px;border-top:1px dashed var(--track);padding-top:8px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.45}
+.ws-pay strong{font-size:14px}
+.ws-pay__fee{color:var(--muted)}
+.ws-stripe-link{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600}
+.ws-receipt--declined{color:var(--refused-ink)}
+
+/* credits chip */
+.ws-credits{display:inline-flex;align-items:center;gap:8px}
+.ws-credits__chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-ink);background:var(--primary-soft);border-radius:999px;padding:7px 12px;white-space:nowrap}
+.ws-credits__plan{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.ws-credits__err{font-size:12px;color:var(--refused-ink)}
+
+/* watchers */
+.ws-watch{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.ws-watch__form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.ws-watch__field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.ws-watch__field input[type="text"],.ws-watch__field input[type="number"],.ws-watch__field select{min-height:44px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 12px;font:inherit;font-size:14px;color:var(--ink);background:var(--white)}
+.ws-watch__check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--ink)}
+.ws-watch__check input{width:20px;height:20px}
+.ws-watch__list{display:flex;flex-direction:column;gap:8px}
+.ws-watch__row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border:1px solid var(--track);border-radius:var(--radius-sm);padding:10px 14px}
+.ws-watch__what{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
+.ws-watch__what strong{font-size:14px}

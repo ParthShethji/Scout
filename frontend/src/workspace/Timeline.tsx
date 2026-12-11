@@ -5,18 +5,19 @@ import {inr, tasksApi} from './api';
 import type {LocalLine, TaskView, TimelineEvent, TimelineView} from './types';
 import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Tabs, clock, describeError, useLoad} from './detail-ui';
 import './timeline.css';
+import './stripe.css';
 
 type Filter = 'all' | 'money' | 'check';
 const FILTERS: {value: Filter; label: string}[] = [{value: 'all', label: 'All'}, {value: 'money', label: 'Money'}, {value: 'check', label: 'Checks'}];
-const TONE_LABEL: Record<TimelineEvent['tone'], string> = {ok: 'Done', refused: 'Refused', held: 'Held', pending: 'Pending'};
+const TONE_LABEL: Record<TimelineEvent['tone'], string> = {ok: 'Done', refused: 'Refused', held: 'Pending', pending: 'Pending'};
 
-/** The local line whose money is held in escrow and can be released or disputed. */
+/** The local line that can be confirmed as delivered or disputed. */
 function heldLine(task: TaskView | null, view: TimelineView | null): LocalLine | null {
   const g = task?.groups.find(x => x.source === 'local');
   const lines = g && g.source === 'local' ? g.lines : [];
   return lines.find(l => l.status === 'held')
-    // Fallback: escrow shows money held but the task snapshot lags (e.g. mock data still says "agreed").
-    ?? ((view?.money.in_escrow_paise ?? 0) > 0 ? lines.find(l => l.deal_id && (l.status === 'agreed' || l.status === 'held')) ?? null : null);
+    // Fallback: money moved but the task snapshot lags (e.g. mock data still says "agreed").
+    ?? ((view?.money.paid_out_paise ?? 0) > 0 ? lines.find(l => l.deal_id && (l.status === 'agreed' || l.status === 'held')) ?? null : null);
 }
 
 function shortTitle(line: LocalLine): string {
@@ -46,7 +47,7 @@ export default function Timeline({taskId, navigate}: DetailProps) {
       const t = kind === 'confirm' ? await tasksApi.confirm(taskId, line.line_id) : await tasksApi.dispute(taskId, line.line_id);
       taskLoad.setData(t);
       setConfirmDispute(false);
-      setDone(kind === 'confirm' ? 'Release requested. The seller is paid from escrow.' : 'Problem reported. The money stays held in escrow while it is sorted out.');
+      setDone(kind === 'confirm' ? 'Marked as delivered. Thanks for confirming.' : 'Problem reported. Scout will flag it for a refund review.');
       void tl.reload(true);
     } catch (e) { setActionError(describeError(e).message); } finally { setBusy(null); }
   };
@@ -59,7 +60,7 @@ export default function Timeline({taskId, navigate}: DetailProps) {
           <div className="tl-head">
             <div className="tl-title">
               <h1>Everything Scout did</h1>
-              <span className="dt-muted">Each step is stamped on a public log — amounts and fingerprints only, never your address or budget.</span>
+              <span className="dt-muted">Each payment links to its Stripe sandbox record — amounts only, never your address or budget.</span>
             </div>
             <Tabs<Filter> label="Filter events" idBase="tl" value={filter} onChange={setFilter} options={FILTERS} />
           </div>
@@ -79,7 +80,7 @@ export default function Timeline({taskId, navigate}: DetailProps) {
                     <span className="tl-links">
                       {e.links.map(l => (
                         <a key={l.url + l.label} className="dt-ext" href={l.url} target="_blank" rel="noopener noreferrer">
-                          {l.label} ↗<span className="dt-sr"> for “{e.title}” (opens in a new tab)</span>
+                          {l.url.startsWith('https://dashboard.stripe.com/') ? <>{l.label} <span className="ws-sandbox">sandbox</span> </> : <>{l.label} </>}↗<span className="dt-sr"> for “{e.title}” (opens in a new tab)</span>
                         </a>
                       ))}
                     </span>
@@ -95,8 +96,8 @@ export default function Timeline({taskId, navigate}: DetailProps) {
             <h2 id="tl-money-h">Where the money is</h2>
             {!view ? (tl.loading ? <LoadingCard lines={3} h={100} /> : <p className="dt-small dt-muted">Not available right now.</p>) : (
               <>
-                <div className="dt-row tl-row"><span>In escrow</span><strong>{inr(view.money.in_escrow_paise)}</strong></div>
-                <div className="dt-row tl-row"><span>Paid to sellers</span><span>{inr(view.money.paid_out_paise)}</span></div>
+                <div className="dt-row tl-row"><span>Pending</span><strong>{inr(view.money.in_escrow_paise)}</strong></div>
+                <div className="dt-row tl-row"><span>Charged via Stripe <span className="ws-sandbox">sandbox</span></span><span>{inr(view.money.paid_out_paise)}</span></div>
                 <div className="dt-row tl-row"><span>Refunded</span><span>{inr(view.money.refunded_paise)}</span></div>
               </>
             )}
@@ -106,13 +107,13 @@ export default function Timeline({taskId, navigate}: DetailProps) {
               <div className="tl-actions">
                 <span className="dt-small dt-muted">{line.title}{line.seller ? ` · ${line.seller.name}` : ''}</span>
                 <button type="button" className="dt-btn dt-btn-primary" onClick={() => act('confirm')} disabled={!!busy} aria-busy={busy === 'confirm'}>
-                  {busy === 'confirm' && <LoaderCircle size={16} className="dt-spin" aria-hidden="true" />}{shortTitle(line)} arrived — release
+                  {busy === 'confirm' && <LoaderCircle size={16} className="dt-spin" aria-hidden="true" />}{shortTitle(line)} arrived
                 </button>
                 {!confirmDispute ? (
                   <button type="button" className="dt-btn dt-btn-danger" onClick={() => setConfirmDispute(true)} disabled={!!busy}>Something's wrong</button>
                 ) : (
                   <div className="tl-confirm" role="group" aria-labelledby="tl-dispute-q">
-                    <p id="tl-dispute-q">Report a problem with this order? The {inr(line.agreed_paise)} stays held in escrow — the seller isn't paid until it's resolved.</p>
+                    <p id="tl-dispute-q">Report a problem with this order? Scout will flag the {inr(line.agreed_paise)} payment for a refund review.</p>
                     <div className="tl-confirm-actions">
                       <button type="button" className="dt-btn dt-btn-danger" onClick={() => act('dispute')} disabled={!!busy} aria-busy={busy === 'dispute'} autoFocus>
                         {busy === 'dispute' && <LoaderCircle size={16} className="dt-spin" aria-hidden="true" />}Yes, report a problem</button>
@@ -122,7 +123,7 @@ export default function Timeline({taskId, navigate}: DetailProps) {
                 )}
               </div>
             )}
-            {line?.status === 'disputed' && <p className="dt-notice" role="status">You reported a problem. The money stays held in escrow.</p>}
+            {line?.status === 'disputed' && <p className="dt-notice" role="status">You reported a problem. Scout flagged it for a refund review.</p>}
           </section>
         </aside>
       </div>

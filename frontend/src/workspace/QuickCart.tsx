@@ -5,6 +5,7 @@ import {inr, tasksApi} from './api';
 import type {Cart, Miss, Pick, QuickGroup, QuickLine, TaskView} from './types';
 import {DetailFrame, DetailProps, ErrorBanner, LoadingCard, Tabs, describeError, useLoad} from './detail-ui';
 import './cart.css';
+import './stripe.css';
 
 type View = 'zepto' | 'instamart' | 'compare';
 /** Optional product fields a miss may carry so "Add anyway" can add it (not in types.ts yet — see report). */
@@ -82,6 +83,12 @@ export default function QuickCart({taskId, navigate}: DetailProps) {
   return (
     <DetailFrame taskId={taskId} taskTitle={task?.title ?? null} current="Quick commerce" navigate={navigate} wide>
       {load.error && <ErrorBanner message={load.error} onRetry={() => load.reload()} />}
+      {task?.lines.filter(l => l.tier === 'quick' && l.reconnect).map(l => (
+        <div key={l.line_id} className="ws-reconnect" role="alert">
+          <span>Your {providerName(l.provider)} connection expired. Only {providerName(l.provider)} items are paused.</span>
+          <a className="dt-btn" href="#/onboarding">Reconnect {providerName(l.provider)}</a>
+        </div>
+      ))}
       {actionError && <ActionError err={actionError} onDismiss={() => setActionError(null)} />}
       {load.loading && !task ? <CartSkeleton /> : !task ? null : !group || lines.length === 0 ? (
         <div className="dt-card dt-empty"><ShoppingBasket size={28} aria-hidden="true" /><p>Nothing in this task comes from quick commerce.</p></div>
@@ -187,6 +194,7 @@ function PickRow({p, busy, onQty}: {p: Pick; busy: boolean; onQty: (p: Pick, q: 
       <div className="qc-row-text">
         <strong>{p.title}</strong>
         <span className="dt-muted">For “{p.phrase}” · {inr(p.unit_price_paise)}{p.quantity > 1 ? ' each' : ''}</span>
+        {p.reason && <span className="ws-why"><strong>Why this pick: </strong>{p.reason}</span>}
       </div>
       {p.in_cart && p.quantity > 0 ? (
         <div className="qc-stepper" role="group" aria-label={`Quantity of ${p.title}`}>
@@ -269,7 +277,7 @@ function ComparePanel({cart, provider}: {cart: Cart | null; provider: string | n
     <section className="dt-card" aria-label={provider ? providerName(provider) : 'Compare stores'}>
       {provider && (
         <p className="dt-notice qc-compare-note">
-          {providerName(provider)} is shown for price comparison only. Scout checks out with Zepto; ordering from {providerName(provider)} isn't connected yet.
+          {providerName(provider)} prices are for the same items. Each store is paid separately, to its sandbox stand-in.
         </p>
       )}
       <table className="qc-compare">

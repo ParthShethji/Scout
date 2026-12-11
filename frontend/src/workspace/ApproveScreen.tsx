@@ -3,6 +3,7 @@ import {Check, CircleCheck, LoaderCircle, Package, ShoppingCart, Store, Triangle
 import {inr, tasksApi} from './api';
 import {BudgetBar} from './CheckoutRail';
 import {navigate, paths} from './router';
+import {ReceiptLine, SandboxTag} from './SourceGroups';
 import {ModePill, SubHeader} from './TopBar';
 import type {Approval, ApprovalComponent, TaskView} from './types';
 import {MODE_LABEL, countdown, effectiveExpiry, errorCode, friendlyError, useNow} from './workspaceUtil';
@@ -10,11 +11,12 @@ import {MODE_LABEL, countdown, effectiveExpiry, errorCode, friendlyError, useNow
 type Phase = 'idle' | 'approving' | 'executing' | 'rejecting' | 'requesting' | 'done';
 const FRESH_CODES = new Set(['approval_mismatch', 'approval_expired', 'approval_required']);
 
-const isEscrow = (c: ApprovalComponent) => c.scope === 'cake_deal';
-const isCart = (c: ApprovalComponent) => c.scope === 'zepto_cart';
+const isSeller = (c: ApprovalComponent) => c.payment.kind === 'scout_seller';
+const isStore = (c: ApprovalComponent) => c.payment.kind === 'store';
+const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 function ComponentRow({c}: {c: ApprovalComponent}) {
-  const kind = isEscrow(c) ? 'local' : isCart(c) ? 'cart' : 'other';
+  const kind = isSeller(c) ? 'local' : isStore(c) ? 'cart' : 'other';
   return (
     <li className="ws-comp">
       <div className={'ws-comp__icon ws-comp__icon--' + kind} aria-hidden="true">
@@ -23,25 +25,23 @@ function ComponentRow({c}: {c: ApprovalComponent}) {
       <div className="ws-comp__body">
         <div className="ws-spread"><strong>{c.title}</strong><strong>{inr(c.total_paise)}</strong></div>
         {c.detail && <span className="ws-small ws-muted">{c.detail}</span>}
-        {isEscrow(c) && <span className="ws-tiny ws-muted">Held in escrow · released when you confirm delivery</span>}
-        {isCart(c) && <span className="ws-tiny ws-muted">Delivery fees as Zepto shows them at checkout</span>}
+        <div className="ws-pay">
+          <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/></span>
+          <span className="ws-pay__fee">Plus Scout's fee: {usd(c.payment.fee_usd_cents)} <SandboxTag/></span>
+          {isStore(c) && <span className="ws-tiny ws-muted">The store is a sandbox stand-in: no real order is placed.</span>}
+        </div>
       </div>
     </li>
   );
 }
 
 function summary(a: Approval): string {
-  const escrow = a.components.filter(isEscrow).length;
-  const parts: string[] = [];
-  if (escrow) parts.push(escrow === 1 ? "hold the seller's money in escrow" : "hold the sellers' money in escrow");
-  if (a.components.some(isCart)) parts.push(a.payment_mode === 'real' ? 'place the Zepto order' : 'prepare a test Zepto order (nothing is placed)');
-  const other = a.components.filter(c => !isEscrow(c) && !isCart(c)).length;
-  if (other) parts.push(`go ahead with ${other === 1 ? 'one more item' : other + ' more items'}`);
-  return parts.length ? `Scout will ${parts.join(' and ')} — nothing else.` : 'Scout will act only on what is listed here — nothing else.';
+  const n = a.components.length;
+  const fees = a.components.reduce((t, c) => t + c.payment.fee_usd_cents, 0);
+  return `Stripe will make ${n === 1 ? 'one charge' : n + ' separate charges'} in its sandbox, plus ${usd(fees)} in Scout fees — nothing else.`;
 }
 
 function Result({task, approval}: {task: TaskView; approval: Approval}) {
-  const escrow = approval.components.filter(isEscrow);
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
@@ -49,15 +49,13 @@ function Result({task, approval}: {task: TaskView; approval: Approval}) {
       <div className="ws-result__icon" aria-hidden="true"><CircleCheck size={30}/></div>
       <h2 ref={ref} tabIndex={-1}>Approved — Scout is on it</h2>
       <ul className="ws-result__list">
-        {escrow.map(c => (
-          <li key={c.scope + c.title}><Check size={16} aria-hidden="true"/><span><strong>{inr(c.total_paise)} held in escrow</strong> for {c.title}. Released when you confirm delivery.</span></li>
-        ))}
         {task.receipts.map((r, i) => (
-          <li key={'r' + i}><Check size={16} aria-hidden="true"/><span><strong>Zepto {r.order_placed ? 'order placed' : 'receipt — dry run'}</strong> · {inr(r.subtotal_paise)}. {r.notice}</span></li>
+          <li key={'r' + i}><Check size={16} aria-hidden="true"/><ReceiptLine r={r}/></li>
         ))}
-        {task.receipts.length === 0 && approval.components.some(isCart) && (
-          <li><Check size={16} aria-hidden="true"/><span><strong>Zepto receipt</strong> — {approval.payment_mode === 'test' ? 'dry run, order not placed' : 'on its way'}. It will show up in the timeline.</span></li>
-        )}
+        {task.receipts.length === 0 && approval.components.map(c => (
+          <li key={c.scope + c.title}><Check size={16} aria-hidden="true"/>
+            <span><strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/>. The Stripe link will show up in the timeline.</span></li>
+        ))}
       </ul>
       <div className="ws-dialog__actions">
         <a className="ws-btn ws-btn--primary ws-btn--grow" href={paths.task(task.task_id)}>Back to the task</a>
@@ -173,9 +171,8 @@ export default function ApproveScreen({taskId, task, loading, onTask}: {
   const busy = phase !== 'idle';
   const budget = task.budget;
   const after = approval.budget_remaining_after_paise ?? budget.remaining_paise - approval.total_paise;
-  const escrowTotal = approval.components.filter(isEscrow).reduce((n, c) => n + c.total_paise, 0);
-  const real = approval.payment_mode === 'real';
-  const label = phase === 'approving' ? 'Approving…' : phase === 'executing' ? (real ? 'Holding money & placing order…' : 'Holding money & preparing dry run…') : executeOnly || status === 'approved' ? (real ? 'Hold money & place order' : 'Hold money & run dry run') : `Approve ${inr(approval.total_paise)}`;
+  const chargeTotal = approval.components.filter(isSeller).reduce((n, c) => n + c.total_paise, 0);
+  const label = phase === 'approving' ? 'Approving…' : phase === 'executing' ? 'Charging with Stripe…' : executeOnly || status === 'approved' ? 'Charge with Stripe' : `Approve ${inr(approval.total_paise)}`;
 
   return (
     <div className="ws-focus">{header}
@@ -202,9 +199,11 @@ export default function ApproveScreen({taskId, task, loading, onTask}: {
           </ul>
 
           <div className="ws-dialog__budget">
+            <div className="ws-spread ws-small"><span className="ws-muted">Stripe fees to Scout</span>
+              <span>{usd(approval.components.reduce((t, c) => t + c.payment.fee_usd_cents, 0))} <SandboxTag/></span></div>
             <div className="ws-spread ws-small"><span className="ws-muted">Budget</span><span>{inr(budget.total_paise)}</span></div>
             <BudgetBar className="ws-budgetbar ws-budgetbar--thin" total={budget.total_paise}
-              parts={[{key: 'local', paise: escrowTotal}, {key: 'quick_commerce', paise: approval.total_paise - escrowTotal}]}
+              parts={[{key: 'local', paise: chargeTotal}, {key: 'quick_commerce', paise: approval.total_paise - chargeTotal}]}
               label={`This approval uses ${inr(approval.total_paise)} of ${inr(budget.total_paise)}`}/>
             <div className="ws-spread ws-strong"><span>Left after this</span><span>{inr(after)}</span></div>
           </div>
