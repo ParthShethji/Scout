@@ -8,7 +8,7 @@ _PREFIX = {'accounts': 'acct', 'payment_intents': 'pi', 'refunds': 're', 'custom
 
 class _Resource:
     def __init__(self, fake, name):
-        self._fake, self._name, self._n = fake, name, 0
+        self._fake, self._name, self._n, self.objs = fake, name, 0, {}
 
     def create(self, params=None, options=None):
         key = (options or {}).get('idempotency_key')
@@ -23,6 +23,8 @@ class _Resource:
                                      'payment_intent': {'id': 'pi_fake_declined'}}})
         if self._name == 'payment_intents' and self._fake.conflicts > 0:
             self._fake.conflicts -= 1
+            if self._fake.conflict_as_409:
+                raise stripe.StripeError('A request with this key is still in flight', http_status=409)
             raise stripe.IdempotencyError('Keys for idempotent requests can only be used once in flight.')
         self._n += 1
         obj = {'id': f'{_PREFIX.get(self._name, self._name[:3])}_fake{self._n}', **(params or {})}
@@ -30,7 +32,19 @@ class _Resource:
             obj['status'] = self._fake.intent_status
         if key:
             cache[key] = obj
+        self.objs[obj['id']] = obj
         return obj
+
+    def retrieve(self, obj_id, params=None, options=None):
+        self._fake.calls.append((self._name, 'retrieve', obj_id, None))
+        obj = dict(self.objs[obj_id])
+        obj['status'] = self._fake.retrieve_status.get(obj_id, obj.get('status'))
+        return obj
+
+    def cancel(self, obj_id, params=None, options=None):
+        self._fake.calls.append((self._name, 'cancel', obj_id, None))
+        self.objs[obj_id]['status'] = 'canceled'
+        return self.objs[obj_id]
 
 
 class _Customers(_Resource):
@@ -53,6 +67,8 @@ class FakeStripe:
         self.calls, self.idem = [], {}
         self.payment_methods = {}  # customer_id -> default payment method (default pm_card_visa)
         self.intent_status, self.conflicts = 'succeeded', 0
+        self.conflict_as_409 = False
+        self.retrieve_status = {}  # pi id -> status returned by retrieve (simulates later state)
         self.v1 = _V1(self)
 
     def calls_for(self, name, op='create'):

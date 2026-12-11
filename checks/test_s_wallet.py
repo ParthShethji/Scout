@@ -116,15 +116,46 @@ def test_decline_code_read_from_error_object(env):
     assert p.decline_reason == 'generic_decline' and p.payment_intent_id == 'pi_fake_declined'
 
 
-@pytest.mark.parametrize('status', ['requires_action', 'processing'])
-def test_non_succeeded_intent_recorded_as_declined(env, status):
+def test_non_succeeded_intent_recorded_as_declined(env):
     db, fake, w = env
-    fake.intent_status = status
+    fake.intent_status = 'requires_payment_method'
     p = _pay(w, acct='acct_s1')
-    assert p.status == 'declined' and p.decline_reason == status and p.fee_cents == 0
-    with db.tx() as conn:
-        assert conn.one('SELECT status FROM agent_payments WHERE approval_id=?', ('ap1',))['status'] == 'declined'
+    assert p.status == 'declined' and p.decline_reason == 'requires_payment_method' and p.fee_cents == 0
+    assert not fake.calls_for('payment_intents', 'cancel')
     assert _pay(w) == p
+
+
+def test_requires_action_cancels_intent(env):
+    db, fake, w = env
+    fake.intent_status = 'requires_action'
+    p = _pay(w, acct='acct_s1')
+    assert p.status == 'declined' and p.decline_reason == 'requires_action' and p.fee_cents == 0
+    assert fake.calls_for('payment_intents', 'cancel')[0][2] == p.payment_intent_id
+
+
+def test_processing_stores_nothing_then_reconciles(env):
+    db, fake, w = env
+    fake.intent_status = 'processing'
+    with pytest.raises(ValueError, match='payment processing, reconcile via webhook'):
+        _pay(w, acct='acct_s1')
+    with db.tx() as conn:
+        assert conn.one('SELECT 1 AS x FROM agent_payments WHERE approval_id=?', ('ap1',)) is None
+    # the PI later succeeds; the idempotent replay returns the stale 'processing' object, retrieve tells the truth
+    fake.retrieve_status['pi_fake1'] = 'succeeded'
+    p = _pay(w, acct='acct_s1')
+    assert p.status == 'succeeded' and p.payment_intent_id == 'pi_fake1' and p.fee_cents == 109
+    assert w.refund(p).status == 'refunded'
+
+
+def test_409_stripe_error_treated_as_in_progress(env, monkeypatch):
+    import marketplace.payments.wallet as wmod
+    db, fake, w = env
+    fake.conflicts, fake.conflict_as_409 = 99, True
+    sleeps = []
+    monkeypatch.setattr(wmod, '_sleep', sleeps.append)
+    with pytest.raises(ValueError, match='payment in progress'):
+        _pay(w)
+    assert sleeps == [0.5, 0.5, 0.5]
 
 
 def test_concurrent_in_flight_waits_for_stored_row(env, monkeypatch):

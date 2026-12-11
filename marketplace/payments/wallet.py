@@ -89,15 +89,25 @@ class StripeAgentWallet:
             intent = self.client.v1.payment_intents.create(params=params, options={'idempotency_key': f'pay:{approval_id}'})
             pi_id = _get(intent, 'id')
             intent_status = _get(intent, 'status')
+            if intent_status != 'succeeded':
+                # An idempotent replay returns the original (possibly stale) response: re-evaluate from Stripe.
+                intent_status = _get(self.client.v1.payment_intents.retrieve(pi_id), 'status')
             if intent_status == 'succeeded':
                 status = 'succeeded'
+            elif intent_status == 'processing':
+                # Money may still move: store nothing so the next pay() re-checks this PI.
+                raise ValueError('payment processing, reconcile via webhook')
             else:
+                if intent_status == 'requires_action':
+                    self.client.v1.payment_intents.cancel(pi_id)
                 status, reason, fee_cents = 'declined', intent_status or 'unknown', 0
         except stripe.CardError as e:
             reason = _get(e.error, 'decline_code') or e.code or 'card_declined'
             pi_id = _get(e.error, 'payment_intent', 'id') or f'declined_{approval_id}'
             status, fee_cents = 'declined', 0
-        except stripe.IdempotencyError:
+        except stripe.StripeError as e:
+            if not (isinstance(e, stripe.IdempotencyError) or e.http_status == 409):
+                raise
             # Another caller holds this key in flight: wait for its stored row.
             for _ in range(3):
                 _sleep(0.5)
