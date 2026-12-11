@@ -131,6 +131,10 @@ def test_requires_action_cancels_intent(env):
     p = _pay(w, acct='acct_s1')
     assert p.status == 'declined' and p.decline_reason == 'requires_action' and p.fee_cents == 0
     assert fake.calls_for('payment_intents', 'cancel')[0][2] == p.payment_intent_id
+    with db.tx() as conn:
+        row = conn.one('SELECT status, fee_cents FROM agent_payments WHERE approval_id=?', ('ap1',))
+    assert row['status'] == 'declined' and row['fee_cents'] == 0
+    assert _pay(w, acct='acct_s1') == p and len(fake.calls_for('payment_intents')) == 1
 
 
 def test_processing_stores_nothing_then_reconciles(env):
@@ -144,6 +148,46 @@ def test_processing_stores_nothing_then_reconciles(env):
     fake.retrieve_status['pi_fake1'] = 'succeeded'
     p = _pay(w, acct='acct_s1')
     assert p.status == 'succeeded' and p.payment_intent_id == 'pi_fake1' and p.fee_cents == 109
+    assert w.refund(p).status == 'refunded'
+
+
+def test_pending_pi_id_prevents_second_create(env):
+    db, fake, w = env
+    fake.intent_status = 'processing'
+    with pytest.raises(ValueError, match='payment processing'):
+        _pay(w)
+    with db.tx() as conn:
+        assert conn.one('SELECT object_id FROM stripe_objects WHERE key=?', ('pi:ap1',))['object_id'] == 'pi_fake1'
+    fake.idem.clear()  # the 24h idempotency key expired: a second create would make a new PI
+    fake.retrieve_status['pi_fake1'] = 'succeeded'
+    p = _pay(w)
+    assert p.status == 'succeeded' and p.payment_intent_id == 'pi_fake1'
+    assert len(fake.calls_for('payment_intents')) == 1
+
+
+def test_processing_twice_raises_again_without_row(env):
+    db, fake, w = env
+    fake.intent_status = 'processing'
+    for _ in range(2):
+        with pytest.raises(ValueError, match='payment processing, reconcile via webhook'):
+            _pay(w)
+    with db.tx() as conn:
+        assert conn.one('SELECT 1 AS x FROM agent_payments WHERE approval_id=?', ('ap1',)) is None
+    assert len(fake.calls_for('payment_intents')) == 1
+
+
+def test_cancel_fails_because_succeeded_records_paid(env, monkeypatch):
+    import stripe
+    db, fake, w = env
+    fake.intent_status = 'requires_action'
+
+    def boom(obj_id, params=None, options=None):
+        fake.calls.append(('payment_intents', 'cancel', obj_id, None))
+        fake.retrieve_status[obj_id] = 'succeeded'  # it succeeded meanwhile
+        raise stripe.InvalidRequestError('cannot cancel a succeeded intent', 'id')
+    monkeypatch.setattr(fake.v1.payment_intents, 'cancel', boom)
+    p = _pay(w, acct='acct_s1')
+    assert p.status == 'succeeded' and p.decline_reason is None and p.fee_cents == 109
     assert w.refund(p).status == 'refunded'
 
 
