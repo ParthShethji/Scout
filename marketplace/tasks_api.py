@@ -9,11 +9,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from commerce.discovery.providers import ProviderError
 from marketplace.approvals import ApprovalError
+from marketplace.auth import CurrentUser, buyer_guard, current_user, party_guard
 from marketplace.tasks import PROVIDER_MESSAGES, TaskError, TaskService
 from marketplace.zepto_cart import MAX_LINE_QUANTITY
 
@@ -97,78 +98,84 @@ def tasks_router(database, *, clock=None, env=None, service: Optional[TaskServic
     tasks = service
     router = APIRouter(prefix='/api/tasks', tags=['tasks'])
 
+    def mine(task_id: str, user: CurrentUser = Depends(current_user)) -> str:
+        party_guard(database, user, task_id)
+        return task_id
+
     @router.post('', status_code=201)
-    def create(body: Any = Body(default=None)):
+    def create(body: Any = Body(default=None), user: CurrentUser = Depends(current_user)):
         data = parse(CreateIn, body)
+        buyer_guard(database, user, data.buyer_id)
         return call(tasks.create, data.buyer_id, data.text)
 
     @router.get('')
-    def listing(buyer_id: str):
+    def listing(buyer_id: str, user: CurrentUser = Depends(current_user)):
+        buyer_guard(database, user, buyer_id)
         return call(tasks.list, buyer_id)
 
-    @router.get('/{task_id}')
+    @router.get('/{task_id}', dependencies=[Depends(mine)])
     def get(task_id: str):
         return call(tasks.view, task_id)
 
-    @router.patch('/{task_id}/settings')
+    @router.patch('/{task_id}/settings', dependencies=[Depends(mine)])
     def settings(task_id: str, body: Any = Body(default=None)):
         data = parse(SettingsIn, body)
         return call(tasks.update_settings, task_id, data.approval_mode, data.payment_mode)
 
-    @router.post('/{task_id}/lines/{line_id}/source')
+    @router.post('/{task_id}/lines/{line_id}/source', dependencies=[Depends(mine)])
     def source(task_id: str, line_id: str):
         return call(tasks.source, task_id, line_id)
 
-    @router.get('/{task_id}/lines/{line_id}/negotiation')
+    @router.get('/{task_id}/lines/{line_id}/negotiation', dependencies=[Depends(mine)])
     def negotiation(task_id: str, line_id: str):
         return call(tasks.negotiation, task_id, line_id)
 
-    @router.post('/{task_id}/lines/{line_id}/negotiate')
+    @router.post('/{task_id}/lines/{line_id}/negotiate', dependencies=[Depends(mine)])
     def negotiate(task_id: str, line_id: str):
         return call(tasks.negotiate, task_id, line_id)
 
-    @router.post('/{task_id}/lines/{line_id}/accept')
+    @router.post('/{task_id}/lines/{line_id}/accept', dependencies=[Depends(mine)])
     def accept(task_id: str, line_id: str):
         return call(tasks.accept, task_id, line_id)
 
-    @router.post('/{task_id}/cart/fill')
+    @router.post('/{task_id}/cart/fill', dependencies=[Depends(mine)])
     def fill(task_id: str, body: Any = Body(default=None)):
         return call(tasks.fill, task_id, parse(FillIn, body).provider)
 
-    @router.post('/{task_id}/cart/items')
+    @router.post('/{task_id}/cart/items', dependencies=[Depends(mine)])
     def item(task_id: str, body: Any = Body(default=None)):
         data = parse(ItemIn, body)
         return call(tasks.set_item, task_id, data.product_variant_id, data.store_product_id, data.quantity)
 
-    @router.post('/{task_id}/cart/lines/{line_id}/skip')
+    @router.post('/{task_id}/cart/lines/{line_id}/skip', dependencies=[Depends(mine)])
     def skip(task_id: str, line_id: str, body: Any = Body(default=None)):
         return call(tasks.skip, task_id, line_id, parse(SkipIn, body).phrase)
 
-    @router.post('/{task_id}/approval')
+    @router.post('/{task_id}/approval', dependencies=[Depends(mine)])
     def request_approval(task_id: str):
         return call(tasks.request_approval, task_id)
 
-    @router.post('/{task_id}/approval/approve')
+    @router.post('/{task_id}/approval/approve', dependencies=[Depends(mine)])
     def approve(task_id: str):
         return call(tasks.decide, task_id, True)
 
-    @router.post('/{task_id}/approval/reject')
+    @router.post('/{task_id}/approval/reject', dependencies=[Depends(mine)])
     def reject(task_id: str):
         return call(tasks.decide, task_id, False)
 
-    @router.post('/{task_id}/execute')
+    @router.post('/{task_id}/execute', dependencies=[Depends(mine)])
     def execute(task_id: str):
         return call(tasks.execute, task_id)
 
-    @router.post('/{task_id}/lines/{line_id}/confirm')
+    @router.post('/{task_id}/lines/{line_id}/confirm', dependencies=[Depends(mine)])
     def confirm(task_id: str, line_id: str):
         return call(tasks.confirm, task_id, line_id)
 
-    @router.post('/{task_id}/lines/{line_id}/dispute')
+    @router.post('/{task_id}/lines/{line_id}/dispute', dependencies=[Depends(mine)])
     def dispute(task_id: str, line_id: str):
         return call(tasks.dispute, task_id, line_id)
 
-    @router.get('/{task_id}/timeline')
+    @router.get('/{task_id}/timeline', dependencies=[Depends(mine)])
     def timeline(task_id: str):
         return call(tasks.timeline, task_id)
 

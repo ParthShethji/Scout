@@ -48,7 +48,16 @@ def test_steps_one_and_two_round_trip(client, db):
 
 
 def test_skip_validation_and_errors(client):
-    buyer = client.post('/api/onboarding').json()['buyer_id']
+    from marketplace.auth import CurrentUser, current_user
+    client.app.dependency_overrides[current_user] = lambda: CurrentUser(id='buyer-skip-test', email='skip@example.test')
+    try:
+        buyer = client.post('/api/onboarding').json()['buyer_id']
+        _skip_validation_and_errors(client, buyer)
+    finally:
+        client.app.dependency_overrides.clear()
+
+
+def _skip_validation_and_errors(client, buyer):
     for step in ('about_you', 'taste', 'delivery', 'guardrails'):
         assert client.post(f'/api/onboarding/{buyer}/steps/{step}/skip').status_code == 200
     state = client.get(f'/api/onboarding/{buyer}').json()

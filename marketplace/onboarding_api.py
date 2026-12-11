@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
+from marketplace.auth import CurrentUser, buyer_guard, current_user
 from marketplace.onboarding import OnboardingService, seed_demo_user
 
 
@@ -35,31 +36,35 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 
+    def mine(buyer_id: str, user: CurrentUser = Depends(current_user)) -> str:
+        buyer_guard(database, user, buyer_id)
+        return buyer_id
+
     @router.post('', status_code=201)
-    def start(): return call(service.create)
+    def start(user: CurrentUser = Depends(current_user)): return call(service.create, user.id)
 
     @router.post('/demo', status_code=201)
-    def demo(): return call(seed_demo_user, service)
+    def demo(user: CurrentUser = Depends(current_user)): return call(seed_demo_user, service)
 
-    @router.get('/{buyer_id}')
+    @router.get('/{buyer_id}', dependencies=[Depends(mine)])
     def state(buyer_id: str): return call(service.state, buyer_id)
 
-    @router.put('/{buyer_id}/basket-link')
+    @router.put('/{buyer_id}/basket-link', dependencies=[Depends(mine)])
     def link(buyer_id: str, owner: str = Depends(basket_owner)):
         return call(service.link_basket, buyer_id, owner)
 
-    @router.delete('/{buyer_id}/basket-link')
+    @router.delete('/{buyer_id}/basket-link', dependencies=[Depends(mine)])
     def unlink(buyer_id: str, owner: str = Depends(basket_owner)):
         return call(service.unlink_basket, buyer_id, owner)
 
-    @router.put('/{buyer_id}/steps/{step}')
+    @router.put('/{buyer_id}/steps/{step}', dependencies=[Depends(mine)])
     def save(buyer_id: str, step: str, data: dict[str, Any] = Body(...)):
         return call(service.save_step, buyer_id, step, data)
 
-    @router.post('/{buyer_id}/steps/{step}/skip')
+    @router.post('/{buyer_id}/steps/{step}/skip', dependencies=[Depends(mine)])
     def skip(buyer_id: str, step: str): return call(service.skip_step, buyer_id, step)
 
-    @router.post('/{buyer_id}/delivery/use-saved')
+    @router.post('/{buyer_id}/delivery/use-saved', dependencies=[Depends(mine)])
     def use_saved(buyer_id: str, data: dict[str, Any] = Body(...)):
         # {"providers": ["zepto"]}: stores the address already chosen in the linked basket.
         providers = data.get('providers')
@@ -67,11 +72,11 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
             raise HTTPException(422, [{'loc': ['providers'], 'msg': 'Choose zepto and/or instamart', 'type': 'value_error'}])
         return call(service.use_saved_addresses, buyer_id, providers)
 
-    @router.get('/{buyer_id}/suggestions')
+    @router.get('/{buyer_id}/suggestions', dependencies=[Depends(mine)])
     def suggestions(buyer_id: str, task_id: str = Query(..., min_length=1, max_length=100)):
         return call(service.task_suggestions, buyer_id, task_id)
 
-    @router.post('/{buyer_id}/suggestions')
+    @router.post('/{buyer_id}/suggestions', dependencies=[Depends(mine)])
     def answer(buyer_id: str, data: dict[str, Any] = Body(...)):
         # {"task_id": ..., "ids": ["flavour:chocolate"], "save": true}; save=false is "Not now".
         return call(service.answer_task_suggestions, buyer_id, data)

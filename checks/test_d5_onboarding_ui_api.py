@@ -128,7 +128,12 @@ def test_suggestions_are_scoped_to_the_buyer_and_task(env):
     client, service = env['client'], env['service']
     tid, _ = cake_task(env, 'Birthday party on Saturday for 10 guests with an eggless chocolate cake')
     other = service.create()['buyer_id']
-    assert client.get(f'/api/onboarding/{other}/suggestions', params={'task_id': tid}).status_code == 404
+    from marketplace.auth import CurrentUser, current_user
+    client.app.dependency_overrides[current_user] = lambda: CurrentUser(id=other, email='other@example.test')
+    try:
+        assert client.get(f'/api/onboarding/{other}/suggestions', params={'task_id': tid}).status_code == 404
+    finally:
+        client.app.dependency_overrides.clear()
     assert client.get(f'/api/onboarding/{DEMO_BUYER_ID}/suggestions', params={'task_id': 'party-nope'}).status_code == 404
     assert client.get(f'/api/onboarding/{DEMO_BUYER_ID}/suggestions').status_code == 422
     assert client.post(f'/api/onboarding/{DEMO_BUYER_ID}/suggestions',
@@ -159,6 +164,8 @@ def test_use_saved_basket_address():
         app = FastAPI(); app.include_router(onboarding_router(db, service=service))
         client = TestClient(app)
         buyer = service.create()['buyer_id']
+        from marketplace.auth import CurrentUser, current_user
+        app.dependency_overrides[current_user] = lambda: CurrentUser(id=buyer, email='b@example.test')
         url = f'/api/onboarding/{buyer}/delivery/use-saved'
         assert client.post(url, json={'providers': ['zepto']}).status_code == 409  # not linked yet
         service.link_basket(buyer, 'owner-1')

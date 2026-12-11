@@ -7,9 +7,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from marketplace.auth import CurrentUser, current_user, party_guard, request_guard
 from marketplace.approvals import ApprovalError, ApprovalService
 
 
@@ -50,19 +51,24 @@ def approvals_router(database, clock=None, service: Optional[ApprovalService] = 
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    def own_request(request_id: str, user: CurrentUser = Depends(current_user)) -> str:
+        request_guard(database, user, request_id)
+        return request_id
+
     @router.post('/requests', status_code=201)
-    def create(data: RequestIn):
+    def create(data: RequestIn, user: CurrentUser = Depends(current_user)):
+        party_guard(database, user, data.party_id)
         return call(gate.request, data.party_id, data.mode, [c.model_dump() for c in data.components], now(),
                     payment_mode=data.payment_mode, run_id=data.run_id)
 
-    @router.get('/requests/{request_id}')
+    @router.get('/requests/{request_id}', dependencies=[Depends(own_request)])
     def get(request_id: str): return call(gate.get, request_id, now())
 
-    @router.post('/requests/{request_id}/approve')
+    @router.post('/requests/{request_id}/approve', dependencies=[Depends(own_request)])
     def approve(request_id: str, data: ApproveIn = ApproveIn()):
         return call(gate.approve, request_id, now(), data.approved_by)
 
-    @router.post('/requests/{request_id}/reject')
+    @router.post('/requests/{request_id}/reject', dependencies=[Depends(own_request)])
     def reject(request_id: str): return call(gate.reject, request_id, now())
 
     return router
