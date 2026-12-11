@@ -197,3 +197,31 @@ def test_propose_taste_on_error_sink():
     sink = []
     propose_taste(chat=['hi'], signals=[], llm=FakeLLM(TasteDraft(suggestions=[])), on_error=sink)
     assert sink == []
+
+
+# ---- fix round 2 ----
+@pytest.mark.parametrize('key,value,bad,good', [
+    ('avoid', 'nuts', 'Peanut Butter', 'Plain Rice'),
+    ('nut_free', 'true', 'Hazelnut Spread', 'Plain Rice'),
+    ('nut_free', 'true', 'Nutella Jar', 'Plain Rice'),
+    ('nut_free', 'true', 'Pecan Pie', 'Plain Rice'),
+    ('nut_free', 'true', 'Kaju Katli', 'Plain Rice'),
+    ('allergen', 'milk', 'Buttermilk', 'Plain Rice'),
+    ('allergies', 'milk', 'Milkshake Mix', 'Plain Rice'),
+    ('gluten_free', 'true', 'Maggi Noodles', 'Plain Rice'),
+    ('gluten_free', 'true', 'Suji 500g', 'Plain Rice'),
+])
+def test_allergy_and_avoid_fail_closed(key, value, bad, good):
+    cands = [_item('x', bad, 100), _item('y', good, 900)]
+    assert match_items(line=_line({key: value}), candidates=cands, taste={}, llm=None).product_id == 'y'
+
+
+def test_eggplant_passes_eggless():
+    cands = [_item('x', 'Eggplant 500g', 100), _item('y', 'Brown Bread', 900)]
+    assert match_items(line=_line({'eggless': 'true'}), candidates=cands, taste={}, llm=None).product_id == 'x'
+
+
+def test_prefixes_survive_long_reason():
+    llm = FakeLLM(MatchDraft(chosen_id='zepto:a', reason='r' * 900))
+    got = match_items(line=_line({'halal': 'true'}), candidates=CANDS, taste={}, llm=llm)
+    assert got.reason.startswith('Unverified: halal — ') and len(got.reason) <= 300

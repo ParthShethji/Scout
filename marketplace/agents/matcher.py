@@ -30,12 +30,16 @@ _TERMS = {
     'vegetarian': _VEG,
     'veg': _VEG,
     'vegan': _VEG + ('milk', 'paneer', 'cheese', 'butter', 'ghee', 'curd', 'honey'),
-    'gluten_free': ('wheat', 'maida', 'atta', 'bread', 'biscuit', 'cookie'),
-    'nut_free': ('nut', 'almond', 'cashew', 'peanut', 'walnut', 'pista'),
+    'gluten_free': ('wheat', 'maida', 'atta', 'bread', 'biscuit', 'cookie', 'semolina', 'suji', 'rava',
+                    'barley', 'rye', 'pasta', 'noodle', 'maggi'),
+    'nut_free': ('nut', 'almond', 'cashew', 'peanut', 'walnut', 'pista', 'hazelnut', 'pistachio', 'pecan',
+                 'macadamia', 'nutella', 'badam', 'kaju'),
     'jain': _VEG + ('onion', 'garlic', 'potato'),
     'no_onion_garlic': ('onion', 'garlic'),
 }
 _AVOID_KEYS = ('allergen', 'allergens', 'allergies', 'exclude')
+# Allergy-style checks fail closed: a term anywhere inside a title word blocks (nut -> peanut, coconut).
+_SUBSTRING = ('nut_free',)
 _NEUTRAL = ('scope', 'category', 'tier')  # describe the line, not a restriction
 _OFF = ('false', 'no', '0', '')
 
@@ -70,6 +74,11 @@ def _hits(title_tokens: list[set[str]], term: str) -> bool:
     return bool(parts) and all(any(p & t for t in title_tokens) for p in parts)
 
 
+def _inside(title_tokens: list[set[str]], term: str) -> bool:
+    forms = set().union(*[_variants(w) for w in re.findall(r'[a-z0-9]+', term.lower())] or [set()])
+    return any(f in tok for f in forms for toks in title_tokens for tok in toks)
+
+
 def _norm(key: str) -> str:
     return re.sub(r'[\s-]+', '_', str(key).strip().lower())
 
@@ -85,18 +94,21 @@ def _check(title: str, constraints: dict[str, str]) -> tuple[bool, list[str]]:
         if k == 'dietary' and _norm(v) in _TERMS:
             k, v = _norm(v), 'true'
         if k in _TERMS:
-            if any(_hits(tokens, t) for t in _TERMS[k]):
+            hit = _inside if k in _SUBSTRING else _hits
+            if any(hit(tokens, t) for t in _TERMS[k]):
                 return True, []
         elif k.startswith('avoid') or k in _AVOID_KEYS:
-            if any(_hits(tokens, t) for t in re.split(r'[,;|]', v) if t.strip()):
+            if any(_inside(tokens, t) for t in re.split(r'[,;|]', v) if t.strip()):
                 return True, []
         else:
             unverified.append(str(key))
     return False, unverified
 
 
-def _with_reason(item: CartItem, reason: str) -> CartItem:
-    return item.model_copy(update={'reason': reason[:MAX_REASON]})
+def _with_reason(item: CartItem, body: str, prefix: str = '') -> CartItem:
+    """Truncate the body, never the prefix (Unverified / Model unavailable flags)."""
+    reason = (prefix + body[:max(0, MAX_REASON - len(prefix))])[:MAX_REASON]
+    return item.model_copy(update={'reason': reason})
 
 
 def match_items(*, line: PlanLine, candidates: list[CartItem], taste: dict,
@@ -114,7 +126,7 @@ def match_items(*, line: PlanLine, candidates: list[CartItem], taste: dict,
     cheapest = min(eligible, key=lambda c: c.unit_price_paise)  # min keeps input order on ties
     fallback = 'cheapest option that meets your requirements'
     if llm is None:
-        return _with_reason(cheapest, flag + fallback)
+        return _with_reason(cheapest, fallback, flag)
     shown = eligible[:MAX_CANDIDATES]
     by_id = {_cid(c): c for c in shown}
     data = {'line': {'phrase': line.phrase, 'category': line.category,
@@ -128,7 +140,7 @@ def match_items(*, line: PlanLine, candidates: list[CartItem], taste: dict,
         if chosen is None:
             raise ValueError('model chose an id outside the candidates')
         reason = draft.reason.strip() if isinstance(draft.reason, str) else ''
-        return _with_reason(chosen, flag + (reason or 'best fit chosen by the model'))
+        return _with_reason(chosen, reason or 'best fit chosen by the model', flag)
     except (ValueError, AttributeError, TypeError) as exc:
         log.warning('model matcher unavailable: %s; used the cheapest candidate', str(exc)[:120])
-        return _with_reason(cheapest, flag + 'Model unavailable — ' + fallback)
+        return _with_reason(cheapest, fallback, flag + 'Model unavailable — ')
