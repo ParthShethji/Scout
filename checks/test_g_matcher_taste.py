@@ -50,7 +50,7 @@ def test_empty_candidates_none():
 def test_matcher_returns_only_a_candidate():
     llm = FakeLLM(MatchDraft(chosen_id='zepto:INVENTED', reason='best'))
     got = match_items(line=_line(), candidates=CANDS, taste={}, llm=llm)
-    assert got in CANDS and got.product_id == 'b'
+    assert got.product_id in {c.product_id for c in CANDS} and got.product_id == 'b'
 
 
 def test_model_choice_used_and_reason_truncated():
