@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, Search, SlidersHorizontal} from 'lucide-react';
+import CreditsChip from './CreditsChip';
 import NewTask from './NewTask';
 import {paths} from './router';
 import type {PaymentMode} from './types';
@@ -68,6 +69,7 @@ export function TopBar({buyer, paymentMode, onCreate, creating, setupIncomplete 
       <Brand/>
       <NewTask onCreate={onCreate} busy={creating}/>
       <ProfileLink incomplete={setupIncomplete}/>
+      <CreditsChip/>
       <ModePill mode={paymentMode}/>
       <Account buyer={buyer}/>
     </header>

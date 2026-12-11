@@ -30,9 +30,24 @@ export interface LocalLine {
   deal_id: string | null; thread_id: string | null;
 }
 
+export type Tier = 'quick' | 'ecommerce' | 'local';
+export type Provider = 'zepto' | 'instamart' | 'shopify' | 'scout';
+
+/** One planned line of the task, whichever tier serves it. `reason` is the "why this pick" text. */
+export interface TaskLine {
+  line_id: string; title: string; tier: Tier; provider: Provider;
+  reason?: string; reconnect?: boolean;
+  // Display extras for online-store lines (not part of the shared contract above).
+  quantity?: number; unit_price_paise?: number | null;
+}
+export interface AgentInfo { planner: 'model' | 'template'; negotiator: 'model' | 'rules' }
+
+/** The same item at the other quick-commerce store, for item-level comparison. */
+export interface PickAlternative { provider: 'zepto' | 'instamart'; title: string; unit_price_paise: number | null }
 export interface Pick {
   phrase: string; title: string; product_variant_id: string; store_product_id: string;
   quantity: number; unit_price_paise: number | null; in_cart: boolean;
+  provider?: 'zepto' | 'instamart'; reason?: string; alternatives?: PickAlternative[];
 }
 export interface Miss {
   phrase: string; reason: 'no_match' | 'over_budget' | 'out_of_stock' | 'quantity_limit' | 'skipped' | string;
@@ -53,10 +68,14 @@ export interface Cart {
 
 export interface LocalGroup { source: 'local'; lines: LocalLine[] }
 export interface QuickGroup { source: 'quick_commerce'; provider: 'zepto'; lines: QuickLine[]; cart: Cart | null }
-export interface EcommerceGroup { source: 'ecommerce'; lines: []; available: false }
+export interface EcommerceGroup { source: 'ecommerce'; lines: []; available: boolean }
 export type Group = LocalGroup | QuickGroup | EcommerceGroup;
 
-export interface ApprovalComponent { scope: 'cake_deal' | 'zepto_cart' | string; title: string; detail: string; total_paise: number }
+export interface Payment {
+  kind: 'store' | 'scout_seller'; payee: string;
+  amount_inr_paise: number; amount_usd_cents: number; fee_usd_cents: number;
+}
+export interface ApprovalComponent { scope: 'cake_deal' | 'zepto_cart' | string; title: string; detail: string; total_paise: number; payment: Payment }
 export interface Approval {
   request_id: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'used';
   mode: ApprovalMode; payment_mode: PaymentMode; components: ApprovalComponent[];
@@ -64,11 +83,23 @@ export interface Approval {
   escalation_reason: string | null;
 }
 
-export interface Receipt { provider: 'zepto'; mode: PaymentMode; order_placed: boolean; subtotal_paise: number; notice: string }
+export interface Receipt {
+  kind: 'store' | 'scout_seller'; payment_intent_id: string;
+  status: string; // 'succeeded' | 'declined' | 'processing' ...
+  decline_reason?: string;
+  dashboard_url: string; // https://dashboard.stripe.com/test/...
+}
+
+export interface Credits { balance: number; plan: 'free' | 'plus' }
+export interface Watch {
+  watch_id: string; phrase: string; provider: Provider; target_price_paise?: number; restock: boolean;
+  status: 'watching' | 'hit' | 'stopped'; last_checked_at: string;
+}
 
 export interface TaskView {
   task_id: string; buyer_id: string; title: string; request_text: string; created_at: string;
   stage: Stage; budget: Budget; settings: Settings; groups: Group[];
+  lines: TaskLine[]; agent: AgentInfo;
   approval: Approval | null; receipts: Receipt[]; next_actions: NextAction[];
 }
 

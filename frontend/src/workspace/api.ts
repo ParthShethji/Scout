@@ -1,6 +1,6 @@
 // Typed client for /api/tasks (docs/day4-task-api.md). ?mock=1 answers from fixtures.ts.
 import * as fx from './fixtures';
-import type {ApprovalMode, NegotiationView, PaymentMode, TaskSummary, TaskView, TimelineView} from './types';
+import type {ApprovalMode, Credits, NegotiationView, PaymentMode, Provider, TaskSummary, TaskView, TimelineView, Watch} from './types';
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); }
@@ -43,6 +43,28 @@ export const tasksApi = {
   confirm: (id: string, line: string) => MOCK ? mock(fx.task) : post<TaskView>(`/${id}/lines/${line}/confirm`),
   dispute: (id: string, line: string) => MOCK ? mock(fx.task) : post<TaskView>(`/${id}/lines/${line}/dispute`),
   timeline: (id: string) => MOCK ? mock(fx.timeline) : call<TimelineView>(`/${id}/timeline`),
+};
+
+async function plain<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const r = await fetch(path, {method, headers: body === undefined ? {} : {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const d = data?.detail;
+    throw new ApiError(d?.code ?? 'error', d?.message ?? (typeof d === 'string' ? d : 'Something went wrong'), r.status);
+  }
+  return data as T;
+}
+
+export const billingApi = {
+  credits: () => MOCK ? mock(fx.credits) : plain<Credits>('/api/billing/credits'),
+  checkout: (pack: string) => MOCK ? mock({url: '#buy-credits-mock'}) : plain<{url: string}>('/api/billing/credits/checkout', 'POST', {pack}),
+};
+
+export const watchesApi = {
+  list: () => MOCK ? mock(fx.watches) : plain<Watch[]>('/api/watches'),
+  create: (w: {phrase: string; provider: Provider; target_price_paise?: number; restock: boolean}) =>
+    MOCK ? mock<Watch>({watch_id: 'w' + Date.now(), ...w, status: 'watching', last_checked_at: new Date().toISOString()}) : plain<Watch>('/api/watches', 'POST', w),
+  remove: (id: string) => MOCK ? mock({ok: true}) : plain<unknown>('/api/watches/' + encodeURIComponent(id), 'DELETE'),
 };
 
 export const inr = (paise: number | null | undefined) => paise == null ? '—'

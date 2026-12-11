@@ -2,7 +2,7 @@ import {useRef} from 'react';
 import {ArrowRight, Check, TriangleAlert} from 'lucide-react';
 import {inr} from './api';
 import {paths} from './router';
-import {Busy} from './SourceGroups';
+import {Busy, ReceiptLine, SandboxTag} from './SourceGroups';
 import type {ApprovalMode, PaymentMode, Source, TaskView} from './types';
 import {MODE_HINT, MODE_LABEL, SOURCE_LABEL, countdown, effectiveExpiry, useNow} from './workspaceUtil';
 
@@ -118,7 +118,7 @@ function ApprovalCard({task, busy, actions}: {task: TaskView; busy: string | nul
         {a.escalated && a.escalation_reason && <p className="ws-note ws-note--warn">{a.escalation_reason}</p>}
         <dl className="ws-rows">
           {a.components.map(c => (
-            <div key={c.scope + c.title} className="ws-spread"><dt>{c.title}{c.scope === 'cake_deal' ? ' · escrow hold' : ''}</dt><dd>{inr(c.total_paise)}</dd></div>
+            <div key={c.scope + c.title} className="ws-spread"><dt>{c.title}{c.payment.kind === 'scout_seller' ? ' · Scout seller' : ' · store stand-in'}</dt><dd>{inr(c.total_paise)}</dd></div>
           ))}
           <div className="ws-spread ws-rows__total ws-rows__total--lg"><dt>Total</dt><dd>{inr(a.total_paise)}</dd></div>
         </dl>
@@ -157,12 +157,9 @@ function ApprovalCard({task, busy, actions}: {task: TaskView; busy: string | nul
   if (task.receipts.length > 0 || (a && a.status === 'used')) {
     return (
       <section className="ws-card ws-rail__card" aria-labelledby="ws-ready-h">
-        <h2 id="ws-ready-h"><Check size={16} aria-hidden="true" className="ws-ok"/> Approved and placed</h2>
+        <h2 id="ws-ready-h"><Check size={16} aria-hidden="true" className="ws-ok"/> Approved and charged <SandboxTag/></h2>
         {task.receipts.map((r, i) => (
-          <div key={i} className="ws-receipt">
-            <div className="ws-spread"><span className="ws-strong">{r.provider === 'zepto' ? 'Zepto' : r.provider} · {r.order_placed ? 'order placed' : 'dry run'}</span><span>{inr(r.subtotal_paise)}</span></div>
-            <span className="ws-tiny ws-muted">{r.notice}</span>
-          </div>
+          <div key={i} className="ws-receipt ws-small"><ReceiptLine r={r}/></div>
         ))}
         <a className="ws-link" href={paths.timeline(task.task_id)}>See every step <ArrowRight size={14} aria-hidden="true"/></a>
       </section>
