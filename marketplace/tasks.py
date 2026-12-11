@@ -21,6 +21,16 @@ State is append-only in ``events`` (no schema change). Task-level events carry n
   task.execute_partial     aggregate=task   the cake hold went through but the Zepto step stopped (code only)
 
 Budget, shares, caps and remaining amounts appear only in owner responses built here.
+
+Task flow v2 (I1, ``TaskService(db, llm=, providers=, wallet=, settlement=, meter=, clock=)``): the same
+workspace on the shared contracts. Plan with ``plan_request`` (G2); fill quick lines on Zepto and Instamart and
+online lines on Shopify through ``CartProvider`` adapters (search -> ``match_items`` -> ``set_items``); local
+lines keep the RFQ, negotiated by ``GrokBuyerNegotiator`` / ``GrokSellerAgent``; one approval binds each store
+cart to its adapter's managed-lines ``content_hash`` and the deal to ``deal_content_hash``; execute re-checks the
+CURRENT guardrails inside the charge's own transaction and pays through the Stripe sandbox wallet (store
+stand-in payee or the seller's Connect account). The real store order is never placed. Searches and
+negotiations are metered (``{task_id}:{line_id}:{event}:{n}``) and refused with ``out_of_credits`` before any
+provider or model call. See the v2 section below for its events.
 """
 from __future__ import annotations
 
@@ -31,17 +41,23 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
+import copy
+import re
+from uuid import uuid4
+
 from commerce.discovery.providers import ProviderError
-from marketplace.approvals import MODES, ApprovalError, ApprovalService
+from marketplace.approvals import MODES, POLICY_APPROVER, ApprovalError, ApprovalService
+from marketplace.core.contracts import Cart, CartItem, PlanLine, TaskPlan, paise_to_cents
+from marketplace.core.contracts import ProviderError as StoreError
 from marketplace.db import event, loads
 from marketplace.models import NeedInput
 from marketplace.onboarding import step_data
 from marketplace.party_api import PRIVATE_KIND, PUBLIC_KIND, PartyService
-from marketplace.party_checkout import CAKE_SCOPE, PartyCheckout, zepto_lines
+from marketplace.party_checkout import CAKE_SCOPE, STORE_SCOPE, PartyCheckout, store_component, zepto_lines
 from marketplace.party_planner import PartyPlan
-from marketplace.sellers import SELLERS
+from marketplace.sellers import SELLERS, SellerDesk
 from marketplace.sellers.seed import CAKE_CATEGORY
-from marketplace.service import Marketplace
+from marketplace.service import Marketplace, deal_content_hash
 from marketplace.zepto_approval import SCOPE as ZEPTO_SCOPE
 from marketplace.zepto_cart import ZeptoCart, cart_hash
 from marketplace.zepto_fake import STORE_LABEL, FakeZeptoConnections, FakeZeptoStore, fake_enabled
@@ -186,17 +202,899 @@ class Task:
             raise LookupError('Line not found')
         return line
 
+    @property
+    def task_id(self) -> str:
+        return self.plan.party_id
 
-class TaskService:
+
+@dataclass
+class FlowTask(Task):
+    """A v2 task: ``plan`` is a contracts.TaskPlan (tiers quick / ecommerce / local)."""
+
+    @property
+    def task_id(self) -> str:
+        return self.plan.task_id
+
+
+def _is_local(line) -> bool:
+    return getattr(line, 'tier', None) == 'local' or getattr(line, 'source_tier', None) == 'p2p'
+
+
+# ----- task flow v2 (I1): the shared contracts ----------------------------------------------------
+# Extra events (aggregate=task unless noted). None carries a budget, cap, floor, credit balance or card data:
+#   party.private (v=2)     the TaskPlan and request text (owner-only, like the v1 plan)
+#   task.planned            planner ('model'|'template'), line tiers and phrases
+#   task.metered            line_id, event, n: the per-line counter behind each meter idempotency key
+#   task.searched           line_id, provider, candidates, pick (with its reason), error code
+#   task.cart               provider, the adapter's Cart (managed lines only) after set_items
+#   task.quick_choice       provider the quick-commerce lines are bought from
+#   task.negotiated         line_id, negotiator ('grok'|'rules') for the buyer and the seller
+#   task.agent_warning      source, fixed text (model/provider error text is never stored)
+#   task.approval_refused   scope, guardrail reason codes (at approval)
+#   task.payment            scope, kind, payee, payment_intent_id, status, amounts and fee (receipt)
+#   task.payment_refused    scope, guardrail reason codes (at payment; nothing charged)
+#   task.store_order        provider, order_placed=False (the real store order is never placed)
+#   task.refunded           scope, payment_intent_id, reason code
+#   task.item_rejected / task.item_swapped   line_id (taste signals go to taste_store.record_signal)
+#   cart.managed            aggregate=buyer: provider, seq, the adapter's managed lines and Shopify cart ids
+FLOW_VERSION = 2
+DEFAULT_FEE_BPS = 500
+VIEW_KEYS = ('task_id', 'buyer_id', 'title', 'request_text', 'created_at', 'stage', 'budget', 'settings', 'groups',
+             'lines', 'agent', 'approval', 'receipts', 'next_actions')
+PLANNED_KIND, METERED_KIND, SEARCHED_KIND = 'task.planned', 'task.metered', 'task.searched'
+CART_KIND, CHOICE_KIND, NEGOTIATED_KIND = 'task.cart', 'task.quick_choice', 'task.negotiated'
+WARNING_KIND, APPROVAL_REFUSED_KIND = 'task.agent_warning', 'task.approval_refused'
+PAID_KIND, REFUSED_KIND, STORE_ORDER_KIND, REFUND_KIND = 'task.payment', 'task.payment_refused', 'task.store_order', 'task.refunded'
+REJECT_KIND, SWAP_KIND, MANAGED_KIND = 'task.item_rejected', 'task.item_swapped', 'cart.managed'
+QUICK_STORES, ONLINE_STORES = ('zepto', 'instamart'), ('shopify',)
+STORE_LABELS = {'zepto': 'Zepto', 'instamart': 'Instamart', 'shopify': 'Shopify stores'}
+OUT_OF_CREDITS = 'You are out of credits; buy credits so your agent can keep searching and negotiating'
+PAYMENT_REFUSED = 'Payment refused by your current limits; nothing was charged'
+OVER_LIMITS = 'This is outside your current limits; change the cart or your limits'
+SAFE_WARNINGS = {  # the only warning texts shown anywhere; exception text never leaves the backend
+    'model negotiator unavailable': 'Model negotiator unavailable; used rules',
+    'model planner unavailable': 'Model planner unavailable; used the template',
+    'max rounds reached': 'Max negotiation rounds reached; closing at the current ask',
+    'model price clamped': 'Model price corrected by code',
+    'template planner did not recognise': 'The template planner did not recognise this request',
+    'model unavailable': 'Model unavailable',
+}
+REASON_TEXT = {'over_monthly_cap': 'over your monthly limit', 'over_order_cap': 'over your per-order limit',
+               'over_merchant_cap': 'over your per-store limit', 'blocked_category': 'a category you blocked',
+               'new_merchant': 'a new store needs your approval', 'above_auto_approve': 'needs your approval',
+               'guardrails_missing': 'limits not set'}
+
+
+def safe_warning(text: str) -> str:
+    """Model/provider warnings may embed exception text: show only a fixed sentence for a known kind."""
+    low = str(text).lower()
+    return next((v for k, v in SAFE_WARNINGS.items() if low.startswith(k)), 'Agent note')
+
+
+def dashboard_url(payment_intent_id: str) -> str:
+    return f'https://dashboard.stripe.com/test/payments/{payment_intent_id}'
+
+
+def _item_key(item: CartItem) -> str:
+    """Stores agree on the variant id (Shopify carts report the variant as the product)."""
+    return item.variant_id or item.product_id
+
+
+def _line_title(line) -> str:
+    return getattr(line, 'phrase', None) or str(getattr(line, 'kind', 'Line')).replace('_', ' ').capitalize()
+
+
+class GuardedSettlement:
+    """Settlement wrapper for task deals: right before the charge, inside the hold's own transaction, the approval
+    is tied to this exact deal and the buyer's CURRENT guardrails are re-checked (``ensure_payable``)."""
+
+    def __init__(self, inner, db):
+        self.inner, self.db = inner, db
+        self.context: dict[str, dict] = {}  # deal_id -> approval facts, set by the task for one hold
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def status(self, c, deal_id):
+        return self.inner.status(c, deal_id)
+
+    def release(self, c, deal, now):
+        return self.inner.release(c, deal, now)
+
+    def refund(self, c, deal, now):
+        return self.inner.refund(c, deal, now)
+
+    def hold(self, c, deal, now):
+        from marketplace.guardrails import ensure_payable
+        ctx = self.context.get(deal['deal_id'])
+        if ctx is None:
+            raise ValueError('This deal is paid only through its task approval')
+        if ctx['total_paise'] != int(deal['amount']) or ctx['content_hash'] != deal_content_hash(deal):
+            raise ValueError('The approved amount or seller does not match this charge')
+        seller = c.one('SELECT a.name FROM listings l JOIN agents a ON a.agent_id=l.agent_id WHERE l.listing_id=?',
+                       (deal['listing_id'],))
+        ensure_payable(self.db, ctx['buyer_id'], amount_paise=int(deal['amount']), merchant=seller['name'],
+                       category=ctx.get('category'), now=now, human_approved=ctx['human_approved'], conn=c)
+        return self.inner.hold(c, deal, now)
+
+
+class GrokSellerDesk(SellerDesk):
+    """Simulated sellers answer through GrokSellerAgent (the model words and suggests; the policy floor decides)."""
+
+    def __init__(self, verifier=None, llm=None):
+        super().__init__(verifier)
+        self.llm, self.last = llm, None
+
+    def respond(self, listing, history, current, bid):
+        from marketplace.agents.negotiators import GrokSellerAgent
+        record = self.record(listing['agent_id'])
+        if record is None:
+            return None
+        agent = GrokSellerAgent(self.llm, record.policy, persona=record.name)
+        reply = agent.respond(history, current, bid)
+        self.last = agent
+        return reply
+
+
+def _cart(payload: Optional[dict]) -> Optional[Cart]:
+    return Cart.model_validate(payload['cart']) if payload else None
+
+
+class _FlowV2:
+    """TaskService methods for v2 tasks (``FlowTask``). Mixed into TaskService."""
+
+    # ----- plumbing -------------------------------------------------------------------------------
+    def _store(self, name: str):
+        provider = (self.providers or {}).get(name)
+        if provider is None:
+            raise TaskError('invalid_request', 'That store is not available', 422)
+        return provider
+
+    def _restore(self, name: str, owner: str) -> None:
+        """Load the adapter's managed lines (and Shopify cart ids) for this owner from the event log, so a restart
+        neither orphans Scout's lines nor adopts the user's."""
+        provider = self._store(name)
+        with self.db.tx() as c:
+            rows = c.all("SELECT payload FROM events WHERE aggregate_id=? AND kind=? AND payload->>'provider'=?",
+                         (owner, MANAGED_KIND, name))
+        if not rows:
+            return
+        snap = max((loads(r['payload']) for r in rows), key=lambda p: p['seq'])
+        managed = getattr(provider, 'managed', None)
+        if isinstance(managed, dict) and 'managed' in snap:
+            managed[owner] = set(snap['managed'])
+        carts = getattr(provider, 'carts', None)
+        if isinstance(carts, dict) and 'carts' in snap:
+            for key in [k for k in carts if k[0] == owner]:
+                del carts[key]
+            carts.update({(owner, domain): cid for domain, cid in snap['carts'].items()})
+
+    def _persist(self, name: str, owner: str) -> None:
+        provider = self._store(name)
+        snap = {}
+        if isinstance(getattr(provider, 'managed', None), dict):
+            snap['managed'] = sorted(provider.managed.get(owner, set()))
+        if isinstance(getattr(provider, 'carts', None), dict):
+            snap['carts'] = {k[1]: v for k, v in sorted(provider.carts.items()) if k[0] == owner}
+        if not snap:
+            return
+        with self.db.tx() as c:
+            rows = c.all("SELECT payload FROM events WHERE aggregate_id=? AND kind=? AND payload->>'provider'=?",
+                         (owner, MANAGED_KIND, name))
+            last = max((loads(r['payload']) for r in rows), key=lambda p: p['seq'], default=None)
+            if last is not None and {k: last.get(k) for k in snap} == snap:
+                return
+            event(c, owner, MANAGED_KIND, {'provider': name, 'seq': (last or {}).get('seq', 0) + 1, **snap},
+                  self.clock())
+
+    def _cart_call(self, name: str, owner: str, call):
+        """Run one cart call with the adapter's persisted state loaded first and saved after (even on failure:
+        the adapters record the intended managed set before writing)."""
+        self._restore(name, owner)
+        try:
+            return self._run(call(self._store(name)))
+        finally:
+            self._persist(name, owner)
+
+    def _customer(self, buyer_id: str) -> Optional[str]:
+        with self.db.tx() as c:
+            row = c.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+        return (row or {}).get('stripe_customer_id')
+
+    def _gate(self, buyer_id: str, meter_event: str, units: int = 1) -> None:
+        """Refuse a paid action before any provider or model call when the credits cannot cover it."""
+        from marketplace.payments.billing import EVENT_CREDITS, has_credits, plan_for
+        cost = EVENT_CREDITS[meter_event] * units
+        if meter_event == 'consumer_search' and plan_for(buyer_id, db=self.db) == 'plus':
+            cost = 0  # Plus includes searches (Stripe meters the overage)
+        if cost and not has_credits(buyer_id, cost, db=self.db):
+            raise TaskError('out_of_credits', OUT_OF_CREDITS, 402)
+
+    def _meter(self, task: 'FlowTask', line_id: str, meter_event: str, customer: Optional[str], **extra) -> str:
+        """Record one metered action. The key comes from the action: ``{task_id}:{line_id}:{event}:{n}``, n being
+        this line's deterministic counter for the event (kept in task.metered, assigned under the tx lock)."""
+        with self.db.tx() as c:
+            n = c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind=? AND payload->>'line_id'=? "
+                      "AND payload->>'event'=?", (task.task_id, METERED_KIND, line_id, meter_event))['n'] + 1
+            event(c, task.task_id, METERED_KIND, {'line_id': line_id, 'event': meter_event, 'n': n, **extra},
+                  self.clock())
+        key = f'{task.task_id}:{line_id}:{meter_event}:{n}'
+        if customer:
+            self.meter.record(stripe_customer_id=customer, event=meter_event, idempotency_key=key)
+        return key
+
+    def _seller_customer(self, agent_id: str, task_id: str) -> Optional[str]:
+        """The business's Stripe customer (business_reach and deal_closed are billed to the business)."""
+        import json as _json
+        from marketplace.payments.stripe_client import SCOUT_ENV
+        key = f'seller_cus:{agent_id}'
+        with self.db.tx() as c:
+            row = c.one('SELECT object_id FROM stripe_objects WHERE key=?', (key,))
+            agent = c.one('SELECT name FROM agents WHERE agent_id=?', (agent_id,))
+        if row:
+            return row['object_id']
+        if self.stripe is None or agent is None:
+            return None
+        customer = self.stripe.v1.customers.create(
+            params={'name': agent['name'], 'metadata': {'seller_id': agent_id, 'scout_env': SCOUT_ENV, 'task_id': task_id}},
+            options={'idempotency_key': key})
+        cid = customer['id'] if isinstance(customer, dict) else customer.id
+        with self.db.durable_tx() as c:
+            c.execute('INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) '
+                      'ON CONFLICT(key) DO NOTHING', ('customer', key, cid, _json.dumps({'seller_id': agent_id})))
+        return cid
+
+    def _warn(self, task_id: str, source: str, warnings) -> None:
+        texts = list(dict.fromkeys(safe_warning(w) for w in warnings or []))
+        if texts:
+            with self.db.tx() as c:
+                for text in texts:
+                    event(c, task_id, WARNING_KIND, {'source': source, 'text': text}, self.clock())
+
+    def _taste(self, buyer_id: str, line: PlanLine) -> dict:
+        from marketplace.taste_store import load_taste, taste_for_line
+        with self.db.tx() as c:
+            return taste_for_line(load_taste(c, buyer_id), line)
+
+    # ----- create ---------------------------------------------------------------------------------
+    def _v2_create(self, buyer_id: str, text: str) -> dict:
+        from marketplace.agents.planner import plan_request
+        task_id = 'task-' + uuid4().hex[:16]
+        probe = PlanLine(line_id=f'{task_id}:plan', phrase='plan', tier='quick', quantity=1)
+        taste = self._taste(buyer_id, probe)  # the only taste a model sees: taste_for_line output
+        hard = {d: 'true' for d in taste.get('dietary', [])}
+        if taste.get('allergens'):
+            hard['allergens'] = ','.join(taste['allergens'])
+        plan = plan_request(task_id=task_id, buyer_id=buyer_id, text=text, taste=taste, hard_constraints=hard,
+                            llm=self.llm)
+        if not plan.lines:
+            raise TaskError('invalid_request', 'Scout could not plan this request; say what you want to buy', 422)
+        now = self.clock()
+        with self.db.tx() as c:
+            event(c, task_id, PRIVATE_KIND, {'v': FLOW_VERSION, 'plan': plan.model_dump(mode='json'), 'text': text}, now)
+            event(c, task_id, PLANNED_KIND, {'planner': plan.planner, 'lines': [
+                {'line_id': l.line_id, 'tier': l.tier, 'phrase': l.phrase, 'quantity': l.quantity} for l in plan.lines]},
+                  now)
+        self._warn(task_id, 'planner', plan.warnings)
+        return self.view(task_id)
+
+    # ----- fill (quick + online stores) -----------------------------------------------------------
+    @staticmethod
+    def _stores_for(line: PlanLine) -> tuple[str, ...]:
+        return QUICK_STORES if line.tier == 'quick' else ONLINE_STORES if line.tier == 'ecommerce' else ()
+
+    @staticmethod
+    def _rejected(task: 'FlowTask') -> set[str]:
+        return {p['line_id'] for p in task.all(REJECT_KIND)}
+
+    @staticmethod
+    def _searched(task: 'FlowTask') -> dict[tuple[str, str], dict]:
+        return {(p['line_id'], p['provider']): p for p in task.all(SEARCHED_KIND)}
+
+    @staticmethod
+    def _carts(task: 'FlowTask') -> dict[str, Cart]:
+        out = {}
+        for p in task.all(CART_KIND):
+            out[p['provider']] = Cart.model_validate(p['cart'])
+        return out
+
+    def _picks_for(self, task: 'FlowTask', name: str) -> list[CartItem]:
+        searched, rejected = self._searched(task), self._rejected(task)
+        out = []
+        for line in task.plan.lines:
+            rec = searched.get((line.line_id, name))
+            if line.line_id not in rejected and rec and rec.get('pick'):
+                out.append(CartItem.model_validate(rec['pick']))
+        return out
+
+    def _set_cart(self, task: 'FlowTask', name: str) -> Cart:
+        items = self._picks_for(task, name)
+        cart = self._cart_call(name, task.plan.buyer_id, lambda p: p.set_items(task.plan.buyer_id, items))
+        with self.db.tx() as c:
+            event(c, task.task_id, CART_KIND, {'provider': name, 'cart': cart.model_dump(mode='json')}, self.clock())
+        return cart
+
+    def _v2_fill(self, task: 'FlowTask', provider: Optional[str]) -> dict:
+        from marketplace.agents.matcher import match_items
+        buyer, rejected = task.plan.buyer_id, self._rejected(task)
+        names = [n for n in QUICK_STORES + ONLINE_STORES if n in (self.providers or {}) and provider in (None, n)]
+        work = [(n, [l for l in task.plan.lines if n in self._stores_for(l) and l.line_id not in rejected])
+                for n in names]
+        work = [(n, lines) for n, lines in work if lines]
+        if not work:
+            raise TaskError('invalid_state', 'There are no store lines to fill')
+        self._gate(buyer, 'consumer_search', sum(len(lines) for _, lines in work))  # before any provider call
+        customer = self._customer(buyer)
+        for name, lines in work:
+            store, failed = self._store(name), None
+            for line in lines:
+                self._gate(buyer, 'consumer_search')
+                try:
+                    candidates = self._run(store.search(buyer, line.phrase))
+                except StoreError as error:  # only this store's lines are marked; the others continue
+                    failed = error.code
+                    with self.db.tx() as c:
+                        event(c, task.task_id, SEARCHED_KIND, {'line_id': line.line_id, 'provider': name,
+                                                               'candidates': [], 'pick': None, 'error': error.code},
+                              self.clock())
+                    break
+                self._meter(task, line.line_id, 'consumer_search', customer, provider=name)
+                pick = match_items(line=line, candidates=candidates, taste=self._taste(buyer, line), llm=self.llm)
+                if pick is not None:
+                    pick = pick.model_copy(update={'quantity': line.quantity})
+                with self.db.tx() as c:
+                    event(c, task.task_id, SEARCHED_KIND, {
+                        'line_id': line.line_id, 'provider': name, 'error': None,
+                        'candidates': [x.model_dump(mode='json') for x in candidates[:10]],
+                        'pick': pick.model_dump(mode='json') if pick else None}, self.clock())
+            if failed is None:
+                try:
+                    self._set_cart(self.load(task.task_id), name)
+                except StoreError as error:
+                    with self.db.tx() as c:
+                        event(c, task.task_id, SEARCHED_KIND, {'line_id': lines[0].line_id, 'provider': name,
+                                                               'candidates': [], 'pick': None, 'error': error.code},
+                              self.clock())
+        return self.view(task.task_id)
+
+    def choose_store(self, task_id: str, provider: str) -> dict:
+        task = self.load(task_id)
+        if not isinstance(task, FlowTask) or provider not in QUICK_STORES or provider not in self._carts(task):
+            raise TaskError('invalid_state', 'That store has no cart for this task')
+        with self.db.tx() as c:
+            event(c, task_id, CHOICE_KIND, {'provider': provider}, self.clock())
+        return self.view(task_id)
+
+    def _quick_choice(self, task: 'FlowTask') -> Optional[str]:
+        carts = {n: c for n, c in self._carts(task).items() if n in QUICK_STORES and c.items}
+        chosen = (task.latest(CHOICE_KIND) or {}).get('provider')
+        if chosen in carts:
+            return chosen
+        if not carts:
+            return None
+        covered = {n: len(self._picks_for(task, n)) for n in carts}
+        return min(carts, key=lambda n: (-covered[n], carts[n].subtotal_paise, QUICK_STORES.index(n)))
+
+    def _line_of(self, task: 'FlowTask', name: str, item: CartItem) -> Optional[PlanLine]:
+        for (line_id, provider), rec in self._searched(task).items():
+            pick = rec.get('pick')
+            if provider == name and pick and _item_key(CartItem.model_validate(pick)) == _item_key(item):
+                return task.line(line_id)
+        return None
+
+    def _signal(self, buyer_id: str, kind: str, item: CartItem, line: PlanLine) -> None:
+        from marketplace.taste_store import record_signal
+        with self.db.tx() as c:
+            record_signal(c, buyer_id, kind=kind, item=item, line=line, now=self.clock())
+
+    def reject_item(self, task_id: str, line_id: str) -> dict:
+        task = self.load(task_id)
+        if not isinstance(task, FlowTask):
+            raise TaskError('invalid_state', 'This task has no item picks')
+        line = task.line(line_id)
+        if line.tier == 'local' or line_id in self._rejected(task):
+            raise TaskError('invalid_state', 'This line has no item to remove')
+        picks = [(n, rec['pick']) for (lid, n), rec in self._searched(task).items() if lid == line_id and rec.get('pick')]
+        with self.db.tx() as c:
+            event(c, task_id, REJECT_KIND, {'line_id': line_id}, self.clock())
+        for name, pick in picks:
+            self._signal(task.plan.buyer_id, 'rejected', CartItem.model_validate(pick), line)
+        task = self.load(task_id)
+        for name in {n for n, _ in picks if n in self._carts(task)}:
+            self._set_cart(task, name)
+        return self.view(task_id)
+
+    def swap_item(self, task_id: str, line_id: str, provider: str, product_id: str, variant_id: Optional[str]) -> dict:
+        task = self.load(task_id)
+        if not isinstance(task, FlowTask):
+            raise TaskError('invalid_state', 'This task has no item picks')
+        line = task.line(line_id)
+        rec = self._searched(task).get((line_id, provider))
+        new = next((CartItem.model_validate(x) for x in (rec or {}).get('candidates', [])
+                    if (x['product_id'], x['variant_id']) == (product_id, variant_id)), None)
+        if new is None:
+            raise LookupError('Item not found for this line')
+        new = new.model_copy(update={'quantity': line.quantity, 'reason': 'you chose this item'})
+        old = CartItem.model_validate(rec['pick']) if rec.get('pick') else None
+        with self.db.tx() as c:
+            event(c, task_id, SWAP_KIND, {'line_id': line_id, 'provider': provider}, self.clock())
+            event(c, task_id, SEARCHED_KIND, {**rec, 'pick': new.model_dump(mode='json')}, self.clock())
+        if old is not None and (old.product_id, old.variant_id) != (product_id, variant_id):
+            self._signal(task.plan.buyer_id, 'swapped', old, line)
+        self._set_cart(self.load(task_id), provider)
+        return self.view(task_id)
+
+    def taste_suggestions(self, task_id: str) -> list[dict]:
+        """Taste proposals from this task's request and the buyer's signals (never saved here). A model failure
+        is recorded on the task timeline as a fixed, non-sensitive note."""
+        from marketplace.agents.taste import propose_taste
+        task = self.load(task_id)
+        with self.db.tx() as c:
+            profile = loads((c.one('SELECT taste_profile FROM buyer_agents WHERE buyer_id=?',
+                                   (task.plan.buyer_id,)) or {}).get('taste_profile') or '{}')
+        signals = [{'category': r.get('category'), 'value': r.get('value'), 'counts': r.get('counts')}
+                   for r in profile.get('taste_signals') or []]
+        errors: list[str] = []
+        out = propose_taste(chat=[task.text], signals=signals, llm=self.llm, on_error=errors)
+        self._warn(task_id, 'taste', errors)
+        return [s.model_dump() for s in out]
+
+    # ----- local lines ----------------------------------------------------------------------------
+    def _local_need(self, task: 'FlowTask', line: PlanLine, cap: int, now: datetime) -> NeedInput:
+        """Cake need from code-side extraction (flavour, guests, date, city); the model never sets these."""
+        from marketplace.onboarding import CITY_ALIASES
+        from marketplace.party_planner import DEFAULT_GUESTS, delivery_slot, extract_event_at, extract_guests
+        from marketplace.sellers.cake_menu import CRUMBS_MENU
+        text, phrase = task.text, line.phrase.lower()
+        profile = self._profile(task.plan.buyer_id)
+        flavours = sorted(CRUMBS_MENU.flavours, key=len, reverse=True)
+        liked = (step_data(profile, 'taste') or {}).get('favourite_flavours') or []
+        flavour = next((f for f in flavours if f in phrase), None) or next((f for f in flavours if f in text.lower()), None) \
+            or next((f for f in liked if f in CRUMBS_MENU.flavours), 'chocolate')
+        eggless = 'eggless' in phrase or str(line.hard_constraints.get('eggless', '')).lower() == 'true'
+        guests = extract_guests(text) or DEFAULT_GUESTS
+        event_at = extract_event_at(text, now)
+        slot, window = delivery_slot(event_at)
+        word = next((c for c in sorted(CITY_ALIASES, key=len, reverse=True) if re.search(rf'\b{c}\b', text.lower())), None)
+        about = step_data(profile, 'about_you') or {}
+        city = CITY_ALIASES.get(word) if word else CITY_ALIASES.get(str(about.get('city', '')).lower(), 'Bengaluru')
+        hard = {'flavour': flavour, **({'eggless': 'true'} if eggless else {})}
+        kind = LOCAL_KINDS['cake']
+        return NeedInput(buyer_id=task.plan.buyer_id, city=city if city in ('Mumbai', 'Bengaluru', 'Delhi') else 'Bengaluru',
+                         category_path=kind.category, local_only=True, text=f'Custom {line.phrase}'[:200],
+                         attributes={'guests': str(guests), 'delivery_date': slot.isoformat(), 'delivery_window': window},
+                         hard_attributes=hard,
+                         limits=dict(max_amount=cap, allowed_rails=list(kind.rails),
+                                     expires_at=max(event_at, now + timedelta(hours=1))))
+
+    def _guardrails(self, buyer_id: str):
+        from marketplace.guardrails import load as load_guardrails
+        from marketplace.onboarding import GuardrailsMissing
+        try:
+            with self.db.tx() as c:
+                return load_guardrails(c, buyer_id)
+        except GuardrailsMissing:
+            raise TaskError('guardrails_missing', 'Set your spending limits in onboarding first') from None
+
+    def _v2_source(self, task: 'FlowTask', line_id: str) -> dict:
+        line = task.line(line_id)
+        if line.tier != 'local':
+            raise TaskError('invalid_state', 'This line is not sourced from local sellers')
+        if (line.category or '').lower() not in ('cake', 'cakes', 'bakery') and 'cake' not in line.phrase.lower():
+            raise TaskError('no_sellers', 'No local seller on Scout covers this line yet')
+        rec = task.sourced().get(line_id)
+        if rec is not None:
+            with self.db.tx() as c:
+                s = self._local_state(c, rec)
+            if self._local_status(rec, s) != 'planned':
+                self._open_if_due(s['rfq'])
+                return self.view(task.task_id)
+        cap = self._guardrails(task.plan.buyer_id).per_order_cap_paise  # the buyer's private ceiling (code only)
+        now = self.clock()
+        need_id = self.market.create_need(self._local_need(task, line, cap, now))['need_id']
+        found = self.market.discovery(need_id)
+        with self.db.tx() as c:
+            for row in found['rfq_candidates']:
+                if row.get('identity'):
+                    self._identity_event(c, need_id, row['listing_id'], row['identity'], [])
+            for row in found['rejected_sellers']:
+                self._identity_event(c, need_id, row['listing_id'], row.get('identity') or {}, row['reasons'])
+        window = int(self.env.get(QUOTE_WINDOW_ENV) or DEFAULT_QUOTE_WINDOW)
+        try:
+            rfq = self.market.start_rfq(need_id, deadline_seconds=window, min_quotes=1)
+        except ValueError:
+            raise TaskError('no_sellers', 'No verified local seller can take this line') from None
+        with self.db.tx() as c:
+            event(c, task.task_id, SOURCED_KIND, {'line_id': line_id, 'need_id': need_id, 'rfq_id': rfq['rfq_id']}, now)
+            sellers = [r['agent_id'] for r in c.all('SELECT DISTINCT l.agent_id FROM rfq_candidates r JOIN listings l '
+                                                    'ON l.listing_id=r.listing_id WHERE r.rfq_id=? ORDER BY l.agent_id',
+                                                    (rfq['rfq_id'],))]
+        for agent_id in sellers:  # Scout reached this business on the buyer's behalf: billed to the business
+            self._meter(task, line_id, 'business_reach', self._seller_customer(agent_id, task.task_id), seller=agent_id)
+        self.market.mock_quotes(rfq['rfq_id'])
+        wait = (_dt(rfq['deadline']) - self.clock()).total_seconds()
+        if wait > 0:
+            self.sleep(wait)
+        with self.db.tx() as c:
+            current = c.one('SELECT * FROM rfqs WHERE rfq_id=?', (rfq['rfq_id'],))
+        self._open_if_due(current)
+        return self.view(task.task_id)
+
+    def _v2_negotiate(self, task: 'FlowTask', line_id: str, thread: dict) -> None:
+        from marketplace.agents.negotiators import GrokBuyerNegotiator
+        buyer_id = task.plan.buyer_id
+        self._gate(buyer_id, 'consumer_negotiation')  # before any model call
+        g = self._guardrails(buyer_id)
+        buyer = GrokBuyerNegotiator(self.llm, max_rounds=g.max_negotiation_rounds, max_price=g.per_order_cap_paise)
+        desk = self.market.sellers
+        if isinstance(desk, GrokSellerDesk):
+            desk.last = None
+        self.market.negotiate(thread['thread_id'], buyer=buyer)
+        seller = desk.last if isinstance(desk, GrokSellerDesk) else None
+        self._meter(task, line_id, 'consumer_negotiation', self._customer(buyer_id))
+        with self.db.tx() as c:
+            event(c, task.task_id, NEGOTIATED_KIND, {'line_id': line_id, 'negotiator': buyer.negotiator,
+                                                     'seller_negotiator': getattr(seller, 'negotiator', 'rules')},
+                  self.clock())
+        # Warnings may embed exception text: only fixed sentences reach the timeline, never the counterparty.
+        self._warn(task.task_id, 'negotiator', list(buyer.warnings) + list(getattr(seller, 'warnings', []) or []))
+
+    def _v2_deal_closed(self, task: 'FlowTask', line_id: str, deal: dict) -> None:
+        with self.db.tx() as c:
+            row = c.one('SELECT agent_id FROM listings WHERE listing_id=?', (deal['listing_id'],))
+        self._meter(task, line_id, 'deal_closed', self._seller_customer(row['agent_id'], task.task_id) if row else None)
+
+    # ----- approval -------------------------------------------------------------------------------
+    def _paid(self, task: 'FlowTask') -> set[tuple[str, str]]:
+        return {(p['scope'], p['content_hash']) for p in task.all(PAID_KIND) if p['status'] == 'succeeded'}
+
+    def _store_names(self, task: 'FlowTask') -> list[str]:
+        quick = self._quick_choice(task)
+        online = [n for n in ONLINE_STORES if (c := self._carts(task).get(n)) is not None and c.items]
+        return ([quick] if quick else []) + online
+
+    def _categories(self, task: 'FlowTask', name: str, cart: Cart) -> list[Optional[str]]:
+        cats = {getattr(self._line_of(task, name, i), 'category', None) for i in cart.items}
+        return sorted({c for c in cats if c}) or [None]
+
+    def _merchant(self, scope: str, deal_id: Optional[str] = None) -> str:
+        from marketplace.payments.settlement_stripe import PAYEE_NAMES
+        if scope.startswith(STORE_SCOPE):
+            return PAYEE_NAMES[scope[len(STORE_SCOPE):]]
+        with self.db.tx() as c:
+            row = c.one('SELECT a.name FROM deals d JOIN listings l ON l.listing_id=d.listing_id '
+                        'JOIN agents a ON a.agent_id=l.agent_id WHERE d.deal_id=?', (deal_id,))
+        return row['name'] if row else 'Seller'
+
+    def _v2_parts(self, task: 'FlowTask', live: bool = True) -> list[dict]:
+        """Every unpaid payable part: store carts (managed lines, read live) and the agreed local deal."""
+        parts, paid = [], self._paid(task)
+        for name in self._store_names(task):
+            cart = self._cart_call(name, task.plan.buyer_id, lambda p: p.view(task.plan.buyer_id)) if live \
+                else self._carts(task)[name]
+            scope = STORE_SCOPE + name
+            if cart.items and (scope, cart.content_hash) not in paid:
+                parts.append({'scope': scope, 'provider': name, 'cart': cart, 'total_paise': cart.subtotal_paise,
+                              'content_hash': cart.content_hash, 'categories': self._categories(task, name, cart)})
+        for line, rec, s in self._local_lines(task):
+            d = s['deal']
+            if d and d['state'] == 'AGREED' and s['settlement'] == 'NONE':
+                parts.append({'scope': CAKE_SCOPE, 'deal_id': d['deal_id'], 'line_id': line.line_id,
+                              'total_paise': int(d['amount']), 'content_hash': deal_content_hash(d),
+                              'categories': [line.category]})
+                break  # one local deal per approval (the cake_deal scope)
+        return parts
+
+    def _v2_request_approval(self, task: 'FlowTask') -> dict:
+        from marketplace.guardrails import HARD, check
+        parts, now = self._v2_parts(task), self.clock()
+        if not parts:
+            raise TaskError('invalid_state', 'Nothing is ready for approval yet')
+        comps = []
+        for part in parts:  # A3 evaluate per component, then the existing approval gate
+            merchant = self._merchant(part['scope'], part.get('deal_id'))
+            with self.db.tx() as c:
+                reasons = sorted({r for cat in part['categories'] for r in check(
+                    c, task.plan.buyer_id, amount_paise=part['total_paise'], merchant=merchant, category=cat,
+                    now=now).reasons if r in HARD})
+            if reasons:
+                with self.db.tx() as c:
+                    event(c, task.task_id, APPROVAL_REFUSED_KIND, {'scope': part['scope'], 'reasons': reasons}, now)
+                raise TaskError('over_limits', OVER_LIMITS)
+            if part['scope'] == CAKE_SCOPE:
+                comp = self.checkout.components(part['deal_id'], None)[0]
+                seller = self._merchant(CAKE_SCOPE, part['deal_id'])
+                comp['summary'].update({'title': f'{_line_title(task.line(part["line_id"])).capitalize()} from {seller}',
+                                        'detail': 'Paid to the seller through Scout'})
+            else:
+                names = [f'{i.title} ×{i.quantity}' for i in part['cart'].items]
+                comp = store_component(part['provider'], part['cart'], {
+                    'title': f"{STORE_LABELS[part['provider']]} cart",
+                    'detail': ', '.join(names[:6]) + (' …' if len(names) > 6 else '')})
+            comps.append(comp)
+        settings = self.settings(task)
+        req = self.approvals.request(task.task_id, settings['approval_mode'], comps, now,
+                                     payment_mode=settings['payment_mode'])
+        with self.db.tx() as c:
+            event(c, task.task_id, APPROVAL_KIND, {'request_id': req['request_id'],
+                                                   'escalation_reason': req.get('escalation_reason')}, now)
+        return self.view(task.task_id)
+
+    # ----- execute --------------------------------------------------------------------------------
+    def _bound_wallet(self, c):
+        """The wallet reading and writing inside the caller's transaction (a second tx would deadlock)."""
+        from marketplace.payments.settlement_stripe import _BoundDb
+        if not hasattr(self.wallet, 'db'):
+            return self.wallet
+        bound = copy.copy(self.wallet)
+        bound.db = _BoundDb(c, self.db)
+        return bound
+
+    def _refused(self, task: 'FlowTask', scope: str, reasons: list[str]) -> None:
+        with self.db.tx() as c:
+            event(c, task.task_id, REFUSED_KIND, {'scope': scope, 'reasons': list(reasons)}, self.clock())
+
+    def _receipt(self, task: 'FlowTask', scope: str, kind: str, payee: str, content_hash: str, payment) -> None:
+        with self.db.tx() as c:
+            event(c, task.task_id, PAID_KIND, {
+                'scope': scope, 'kind': kind, 'payee': payee, 'content_hash': content_hash,
+                'payment_intent_id': payment.payment_intent_id, 'approval_id': payment.approval_id,
+                'status': payment.status, 'decline_reason': payment.decline_reason, 'amount_paise': payment.amount_paise,
+                'amount_cents': payment.amount_cents, 'fee_cents': payment.fee_cents}, self.clock())
+
+    def _v2_execute(self, task: 'FlowTask') -> dict:
+        from marketplace.guardrails import GuardrailsRefused, ensure_payable
+        if self._latest_request(task) is None:
+            raise TaskError('approval_required', 'Request an approval first')
+        buyer, now = task.plan.buyer_id, self.clock()
+        parts = self._v2_parts(task)
+        if not parts:
+            raise TaskError('invalid_state', 'Nothing is ready to pay for')
+        # 1. Every part must be covered by a live approval for exactly this content and amount, and allowed by the
+        #    CURRENT guardrails, before any money moves.
+        for part in parts:
+            part['approval'] = self.approvals.require(party_id=task.task_id, scope=part['scope'],
+                                                      content_hash=part['content_hash'],
+                                                      total_paise=part['total_paise'], now=now)
+            part['merchant'] = self._merchant(part['scope'], part.get('deal_id'))
+            part['human'] = part['approval'].approved_by != POLICY_APPROVER
+            try:
+                for cat in part['categories']:
+                    ensure_payable(self.db, buyer, amount_paise=part['total_paise'], merchant=part['merchant'],
+                                   category=cat, now=now, human_approved=part['human'])
+            except GuardrailsRefused as refused:
+                self._refused(task, part['scope'], refused.reasons)
+                raise TaskError('payment_refused', PAYMENT_REFUSED) from None
+        # 2. Pay each part; the guardrails are checked again inside the charge's own transaction.
+        refused_any = False
+        for part in parts:
+            ok = self._pay_deal(task, part) if part['scope'] == CAKE_SCOPE else self._pay_store(task, part)
+            refused_any = refused_any or not ok
+        if refused_any:
+            raise TaskError('payment_refused', PAYMENT_REFUSED)
+        return self.view(task.task_id)
+
+    def _pay_store(self, task: 'FlowTask', part: dict) -> bool:
+        from marketplace.guardrails import GuardrailsRefused, ensure_payable
+        from marketplace.payments.settlement_stripe import store_payee
+        approval, buyer, now = part['approval'], task.plan.buyer_id, self.clock()
+        # The approval is bound to this store's scope, its managed-lines hash and this exact total.
+        if approval.scope != part['scope'] or approval.total_paise != part['total_paise'] \
+                or approval.content_hash != part['content_hash']:
+            raise ApprovalError('approval_mismatch')
+        account = store_payee(part['provider'], db=self.db, client=self.stripe)
+        self.approvals.consume(approval.approval_id, now=now)
+        try:
+            with self.db.tx() as c:
+                for cat in part['categories']:
+                    ensure_payable(self.db, buyer, amount_paise=part['total_paise'], merchant=part['merchant'],
+                                   category=cat, now=now, human_approved=part['human'], conn=c)
+                payment = self._bound_wallet(c).pay(
+                    buyer_id=buyer, approval_id=approval.approval_id, amount_paise=part['total_paise'],
+                    merchant=part['merchant'], merchant_account_id=account, fee_bps=self.fee_bps, task_id=task.task_id)
+        except GuardrailsRefused as refused:
+            self.approvals.void(approval.approval_id, now=now)
+            self._refused(task, part['scope'], refused.reasons)
+            return False
+        except Exception:
+            self.approvals.void(approval.approval_id, now=now)
+            raise
+        self._receipt(task, part['scope'], 'store', part['merchant'], part['content_hash'], payment)
+        if payment.status != 'succeeded':  # a declined approval is final: approve again to retry
+            self.approvals.void(approval.approval_id, now=now)
+            return True
+        # The store step: Scout paid the stand-in; the real store order is never placed. If the store side fails
+        # after payment (session lost, cart changed), the payment is refunded.
+        try:
+            live = self._cart_call(part['provider'], buyer, lambda p: p.view(buyer))
+            if live.content_hash != part['content_hash']:
+                raise StoreError('unavailable', 'cart changed after payment')
+        except StoreError as error:
+            refunded = self.wallet.refund(payment)
+            with self.db.tx() as c:
+                event(c, task.task_id, REFUND_KIND, {'scope': part['scope'], 'reason': error.code,
+                                                     'payment_intent_id': refunded.payment_intent_id}, self.clock())
+            return True
+        with self.db.tx() as c:
+            event(c, task.task_id, STORE_ORDER_KIND, {'provider': part['provider'], 'order_placed': False,
+                                                      'mode': 'test', 'count': len(part['cart'].items)}, self.clock())
+        for item in part['cart'].items:
+            line = self._line_of(task, part['provider'], item)
+            if line is not None:
+                self._signal(buyer, 'accepted', item, line)
+        return True
+
+    def _pay_deal(self, task: 'FlowTask', part: dict) -> bool:
+        from marketplace.guardrails import GuardrailsRefused
+        approval, deal_id = part['approval'], part['deal_id']
+        self.guarded.context[deal_id] = {'buyer_id': task.plan.buyer_id, 'human_approved': part['human'],
+                                         'total_paise': approval.total_paise, 'content_hash': approval.content_hash,
+                                         'category': part['categories'][0]}
+        try:
+            self.market.hold(deal_id, party_id=task.task_id)  # require + consume, then the guarded charge
+        except GuardrailsRefused as refused:
+            self._refused(task, CAKE_SCOPE, refused.reasons)
+            return False
+        finally:
+            self.guarded.context.pop(deal_id, None)
+        from marketplace.core.contracts import AgentPayment
+        with self.db.tx() as c:
+            row = c.one('SELECT * FROM agent_payments WHERE approval_id=?', (f'deal:{deal_id}',))
+        if row:
+            payment = AgentPayment(payment_intent_id=row['payment_intent_id'], approval_id=row['approval_id'],
+                                   merchant=row['merchant'], merchant_account_id=row['merchant_account_id'],
+                                   amount_cents=row['amount_cents'], amount_paise=row['amount_paise'],
+                                   fee_cents=row['fee_cents'], status=row['status'])
+            self._receipt(task, CAKE_SCOPE, 'scout_seller', part['merchant'], part['content_hash'], payment)
+        return True
+
+    # ----- view -----------------------------------------------------------------------------------
+    def _rate(self) -> 'Decimal':
+        from decimal import Decimal
+        rate = getattr(self.wallet, 'inr_per_usd', None)
+        return Decimal(str(rate if rate is not None else self.env.get('SCOUT_INR_PER_USD') or '85'))
+
+    def _payment_preview(self, scope: str, total: int, deal_id: Optional[str]) -> dict:
+        cents = paise_to_cents(total, self._rate()) if total > 0 else 0
+        return {'kind': 'store' if scope.startswith(STORE_SCOPE) else 'scout_seller',
+                'payee': self._merchant(scope, deal_id), 'amount_inr_paise': total, 'amount_usd_cents': cents,
+                'fee_usd_cents': -(-cents * self.fee_bps // 10000)}
+
+    def _v2_local_view(self, line, rec, s) -> dict:
+        first = next((m['offer']['price'] for m in s['messages'] if m['role'] == 'seller' and m['offer']), None)
+        deal = s['deal']
+        return {'line_id': line.line_id, 'title': line.phrase, 'detail': '', 'status': self._local_status(rec, s),
+                'budget_share_paise': 0, 'seller': self._seller(s), 'quote_paise': first,
+                'agreed_paise': int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None,
+                'deal_id': deal['deal_id'] if deal else None,
+                'thread_id': s['thread']['thread_id'] if s['thread'] else None}
+
+    def _v2_view(self, task: 'FlowTask') -> dict:
+        plan, buyer = task.plan, task.plan.buyer_id
+        searched, carts, rejected = self._searched(task), self._carts(task), self._rejected(task)
+        quick = self._quick_choice(task)
+        locals_ = self._local_lines(task)
+        local_lines = [self._v2_local_view(l, r, s) for l, r, s in locals_]
+
+        def pick_view(line, name):
+            rec = searched.get((line.line_id, name)) or {}
+            return CartItem.model_validate(rec['pick']) if rec.get('pick') else None
+
+        quick_lines, lines = [], []
+        for line in plan.lines:
+            stores = self._stores_for(line)
+            errors = {n: (searched.get((line.line_id, n)) or {}).get('error') for n in stores}
+            if line.tier == 'local':
+                lv = next(l for l in local_lines if l['line_id'] == line.line_id)
+                lines.append({'line_id': line.line_id, 'title': line.phrase, 'tier': 'local', 'provider': 'scout',
+                              'reason': f"Negotiated with {lv['seller']['name']}" if lv['seller'] else None,
+                              'reconnect': False, 'quantity': line.quantity, 'unit_price_paise': lv['agreed_paise']})
+                continue
+            name = quick if line.tier == 'quick' and quick else stores[0] if stores else 'scout'
+            pick = None if line.line_id in rejected else pick_view(line, name)
+            lines.append({'line_id': line.line_id, 'title': line.phrase, 'tier': line.tier, 'provider': name,
+                          'reason': pick.reason if pick else None,
+                          'reconnect': any(e == 'reconnect_required' for e in errors.values()),
+                          'quantity': line.quantity, 'unit_price_paise': pick.unit_price_paise if pick else None})
+            if line.tier != 'quick':
+                continue
+            cart = carts.get(name)
+            in_cart = {_item_key(i) for i in (cart.items if cart else [])}
+            picks, misses = [], []
+            if line.line_id in rejected:
+                misses.append({'phrase': line.phrase, 'reason': 'skipped'})
+            elif pick is not None:
+                alternatives = [{'provider': n, 'title': alt.title, 'unit_price_paise': alt.unit_price_paise}
+                                for n in QUICK_STORES if n != name and (alt := pick_view(line, n)) is not None]
+                picks.append({'phrase': line.phrase, 'title': pick.title, 'product_variant_id': pick.variant_id or '',
+                              'store_product_id': pick.product_id, 'quantity': pick.quantity,
+                              'unit_price_paise': pick.unit_price_paise,
+                              'in_cart': _item_key(pick) in in_cart, 'provider': name,
+                              'reason': pick.reason, 'alternatives': alternatives})
+            elif (line.line_id, name) in searched:
+                misses.append({'phrase': line.phrase, 'reason': errors.get(name) or 'no_match'})
+            planned = sum(p['unit_price_paise'] * p['quantity'] for p in picks) if picks else None
+            quick_lines.append({'line_id': line.line_id, 'title': line.phrase, 'optional': False,
+                                'budget_share_paise': 0, 'planned_paise': planned, 'within_budget': True,
+                                'picks': picks, 'misses': misses,
+                                'searched': any((line.line_id, n) in searched for n in stores)})
+        online_lines = [{'searched': any((l.line_id, n) in searched for n in ONLINE_STORES)}
+                        for l in plan.lines if l.tier == 'ecommerce']
+        cart = carts.get(quick) if quick else None
+        cart_view = None if cart is None else {
+            'provider': quick, 'store_label': STORE_LABELS[quick],
+            'items': [{'product_variant_id': i.variant_id or '', 'store_product_id': i.product_id, 'name': i.title,
+                       'quantity': i.quantity, 'unit_price_paise': i.unit_price_paise} for i in cart.items],
+            'subtotal_paise': cart.subtotal_paise, 'cart_hash': cart.content_hash, 'fees_note': FEES_NOTE,
+            'compare': [{'provider': n, 'subtotal_paise': carts[n].subtotal_paise} for n in QUICK_STORES if n in carts],
+            'delivery_note': None}
+        approval = self._approval_view(task, locals_)
+        if approval is not None:  # what Stripe will charge, to whom, with Scout's fee (sandbox)
+            deal_id = next((s['deal']['deal_id'] for _, _, s in locals_ if s['deal']), None)
+            for comp in approval['components']:
+                comp['payment'] = self._payment_preview(comp['scope'], comp['total_paise'], deal_id)
+        refunded = {p.get('payment_intent_id') for p in task.all(REFUND_KIND)}
+        receipts = [{'kind': p['kind'], 'payment_intent_id': p['payment_intent_id'],
+                     'status': 'refunded' if p['payment_intent_id'] in refunded else p['status'],
+                     **({'decline_reason': p['decline_reason']} if p.get('decline_reason') else {}),
+                     'dashboard_url': dashboard_url(p['payment_intent_id'])} for p in task.all(PAID_KIND)]
+        local_paise = sum(int(s['deal']['amount']) for _, _, s in locals_ if s['deal'] and s['deal']['state'] in LIVE_DEAL_STATES)
+        quick_paise = cart.subtotal_paise if cart else 0
+        online_paise = sum(carts[n].subtotal_paise for n in ONLINE_STORES if n in carts)
+        committed = local_paise + quick_paise + online_paise
+        try:
+            total = self._guardrails(buyer).monthly_cap_paise
+        except TaskError:
+            total = 0
+        parts = self._v2_parts(task, live=False)
+        negotiated = task.latest(NEGOTIATED_KIND)
+        view = {'task_id': task.task_id, 'buyer_id': buyer, 'title': plan.request_text[:60] or 'Task',
+                'request_text': task.text, 'created_at': task.created_at,
+                'budget': {'total_paise': total, 'committed_paise': committed, 'remaining_paise': total - committed,
+                           'by_source': {'local': local_paise, 'quick_commerce': quick_paise, 'ecommerce': online_paise}},
+                'settings': self.settings(task),
+                'groups': [{'source': 'local', 'lines': local_lines},
+                           {'source': 'quick_commerce', 'provider': quick or 'zepto', 'lines': quick_lines,
+                            'cart': cart_view},
+                           {'source': 'ecommerce', 'lines': [], 'available': any(n in (self.providers or {})
+                                                                                   for n in ONLINE_STORES)}],
+                'lines': lines,
+                'agent': {'planner': plan.planner,
+                          'negotiator': 'model' if (negotiated or {}).get('negotiator') == 'grok' else 'rules'},
+                'approval': approval, 'receipts': receipts}
+        view['stage'], view['next_actions'] = _stage(local_lines, quick_lines + online_lines, approval, receipts,
+                                                     bool(parts))
+        return {k: view[k] for k in VIEW_KEYS}
+
+
+class TaskService(_FlowV2):
     def __init__(self, db, *, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), env=None,
                  market: Optional[Marketplace] = None, approvals: Optional[ApprovalService] = None,
                  planner_client=None, seller_verifier=None, zepto=None,
-                 sleep: Callable[[float], None] = time.sleep, fake_store: Optional[FakeZeptoStore] = None):
+                 sleep: Callable[[float], None] = time.sleep, fake_store: Optional[FakeZeptoStore] = None,
+                 llm=None, providers: Optional[dict] = None, wallet=None, settlement=None, meter=None,
+                 stripe=None, fee_bps: Optional[int] = None):
         """``zepto(task) -> ZeptoAccess`` overrides Zepto access (tests); otherwise SCOUT_ZEPTO_FAKE=1 uses
-        the in-process fake store and anything else the buyer's linked basket account."""
+        the in-process fake store and anything else the buyer's linked basket account.
+
+        Passing ``providers`` (name -> CartProvider) selects the v2 task flow for new tasks; it then needs
+        ``wallet`` (AgentWallet), ``settlement`` (Settlement, e.g. StripeSettlement) and ``meter`` (UsageMeter).
+        ``stripe`` is the sandbox client for store payees and seller customers (default: ``wallet.client``)."""
         self.db, self.clock = db, clock
         self.env = os.environ if env is None else env
         self.approvals = approvals or ApprovalService(db, env=self.env)
+        self.llm, self.providers, self.wallet, self.meter = llm, providers, wallet, meter
+        self.guarded = None
+        if providers is not None:
+            if wallet is None or settlement is None or meter is None:
+                raise ValueError('The task flow needs a wallet, a settlement and a meter')
+            self.stripe = stripe if stripe is not None else getattr(wallet, 'client', None)
+            self.fee_bps = fee_bps if fee_bps is not None else getattr(settlement, 'fee_bps', DEFAULT_FEE_BPS)
+            self.guarded = GuardedSettlement(settlement, db)
+            if market is None:
+                market = Marketplace(db, clock=clock, approvals=self.approvals, settlement=self.guarded,
+                                     seller_verifier=seller_verifier)
+                market.sellers = GrokSellerDesk(seller_verifier, llm)
         self.market = market or Marketplace(db, clock=clock, approvals=self.approvals,
                                             seller_verifier=seller_verifier)
         self.parties = PartyService(db, clock, planner_client)
@@ -223,6 +1121,9 @@ class TaskService:
         if private is None:
             raise LookupError('Task not found')
         created = next((r['created_at'] for r in rows if r['kind'] == PUBLIC_KIND), private['created_at'])
+        if private['payload'].get('v') == FLOW_VERSION:
+            return FlowTask(TaskPlan.model_validate(private['payload']['plan']), private['payload'].get('text', ''),
+                            created, rows)
         return Task(PartyPlan.model_validate(private['payload']['plan']), private['payload'].get('text', ''),
                     created, rows)
 
@@ -265,6 +1166,8 @@ class TaskService:
 
     # ----- create / list ------------------------------------------------------------------------
     def create(self, buyer_id: str, text: str) -> dict:
+        if self.providers is not None:
+            return self._v2_create(buyer_id, text)
         plan = self.parties.create(buyer_id, text)
         return self.view(plan.party_id)
 
@@ -346,7 +1249,7 @@ class TaskService:
         out = []
         with self.db.tx() as c:
             for line in task.plan.lines:
-                if line.source_tier != 'p2p':
+                if not _is_local(line):
                     continue
                 rec = sourced.get(line.line_id)
                 out.append((line, rec, self._local_state(c, rec)))
@@ -365,6 +1268,8 @@ class TaskService:
 
     def source(self, task_id: str, line_id: str) -> dict:
         task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            return self._v2_source(task, line_id)
         line = task.line(line_id)
         kind = LOCAL_KINDS.get(line.kind)
         if line.source_tier != 'p2p' or kind is None:
@@ -423,7 +1328,7 @@ class TaskService:
     def _local(self, task_id: str, line_id: str):
         task = self.load(task_id)
         line = task.line(line_id)
-        if line.source_tier != 'p2p':
+        if not _is_local(line):
             raise TaskError('invalid_state', 'This line is not sourced from local sellers')
         rec = task.sourced().get(line_id)
         with self.db.tx() as c:
@@ -436,7 +1341,7 @@ class TaskService:
 
     def negotiation(self, task_id: str, line_id: str) -> dict:
         task, line, rec, s = self._local(task_id, line_id)
-        kind = LOCAL_KINDS.get(line.kind)
+        kind = LOCAL_KINDS.get(getattr(line, 'kind', None))
         deal, thread, status = s['deal'], s['thread'], self._local_status(rec, s)
         offers, messages = [], []
         for m in s['messages']:
@@ -454,7 +1359,7 @@ class TaskService:
         first = next((o['price_paise'] for o in offers if o['by'] == 'seller'), None)
         agreed = int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None
         open_thread = thread is not None and deal is None and thread['status'] in ('NEGOTIATING', 'EXHAUSTED')
-        return {'task_id': task_id, 'line_id': line_id, 'title': kind.title(line) if kind else line.kind,
+        return {'task_id': task_id, 'line_id': line_id, 'title': kind.title(line) if kind else _line_title(line),
                 'detail': kind.detail(line) if kind else '', 'status': status,
                 'sellers': self._sellers_checked(line, s),
                 'first_quote_paise': first, 'agreed_paise': agreed,
@@ -464,7 +1369,7 @@ class TaskService:
                 'can_accept': open_thread, 'deal_id': deal['deal_id'] if deal else None}
 
     def _sellers_checked(self, line, s) -> list[dict]:
-        kind = LOCAL_KINDS.get(line.kind)
+        kind = LOCAL_KINDS.get(getattr(line, 'kind', None))
         chosen = (s['deal'] or {}).get('listing_id') or (s['thread'] or {}).get('listing_id')
         quoted = {t['listing_id'] for t in s['threads']}
         refused = {q['listing_id']: q.get('reasons') or [] for q in s['quote_rejections']}
@@ -487,9 +1392,12 @@ class TaskService:
         return sorted(out, key=lambda x: ('chosen', 'considered', 'rejected').index(x['status']))
 
     def negotiate(self, task_id: str, line_id: str) -> dict:
-        _, _, rec, s = self._local(task_id, line_id)
+        task, _, rec, s = self._local(task_id, line_id)
         if s['deal'] is not None or s['thread'] is None:
             raise TaskError('invalid_state', 'There is no open negotiation for this line')
+        if isinstance(task, FlowTask):
+            self._v2_negotiate(task, line_id, s['thread'])
+            return self.negotiation(task_id, line_id)
         self.market.negotiate(s['thread']['thread_id'])
         return self.negotiation(task_id, line_id)
 
@@ -508,11 +1416,25 @@ class TaskService:
         return s['deal']
 
     def confirm(self, task_id: str, line_id: str) -> dict:
-        self.market.confirm(self._deal_for(task_id, line_id)['deal_id'])
+        deal = self._deal_for(task_id, line_id)
+        self.market.confirm(deal['deal_id'])
+        task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            self._v2_deal_closed(task, line_id, deal)
         return self.view(task_id)
 
     def dispute(self, task_id: str, line_id: str) -> dict:
-        self.market.dispute(self._deal_for(task_id, line_id)['deal_id'])
+        deal = self._deal_for(task_id, line_id)
+        self.market.dispute(deal['deal_id'])
+        task = self.load(task_id)
+        if isinstance(task, FlowTask):  # direct charges: a dispute refunds through the wallet
+            self.market.resolve(deal['deal_id'], 'refund')
+            with self.db.tx() as c:
+                row = c.one('SELECT payment_intent_id FROM agent_payments WHERE approval_id=?',
+                            (f"deal:{deal['deal_id']}",))
+                event(c, task_id, REFUND_KIND, {'scope': CAKE_SCOPE, 'line_id': line_id, 'reason': 'dispute',
+                                               'payment_intent_id': row['payment_intent_id'] if row else None},
+                      self.clock())
         return self.view(task_id)
 
     # ----- quick commerce -----------------------------------------------------------------------
@@ -558,7 +1480,11 @@ class TaskService:
                 pass
         return {'items': filled['items'], 'subtotal_paise': filled['subtotal_paise']}
 
-    def fill(self, task_id: str, provider: str = 'zepto') -> dict:
+    def fill(self, task_id: str, provider: Optional[str] = 'zepto') -> dict:
+        task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            return self._v2_fill(task, provider)
+        provider = provider or 'zepto'
         if provider != 'zepto':
             raise TaskError('invalid_request', 'Only Zepto is available for quick commerce', 422)
         task = self.load(task_id)
@@ -582,6 +1508,8 @@ class TaskService:
 
     def set_item(self, task_id: str, product_variant_id: str, store_product_id: str, quantity: int) -> dict:
         task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            raise TaskError('invalid_state', 'Swap or remove items on this task instead')
         access = self.zepto(task)
         cart = self._run(access.cart.update(access.owner, [dict(product_variant_id=product_variant_id,
                                                                 store_product_id=store_product_id,
@@ -599,6 +1527,8 @@ class TaskService:
 
     def skip(self, task_id: str, line_id: str, phrase: str) -> dict:
         task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            return self.reject_item(task_id, line_id)
         line = task.line(line_id)
         if line.source_tier != 'quick_commerce' or phrase not in {i.phrase for i in line.items}:
             raise LookupError('Item not found on this line')
@@ -688,6 +1618,8 @@ class TaskService:
 
     def request_approval(self, task_id: str) -> dict:
         task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            return self._v2_request_approval(task)
         locals_ = self._local_lines(task)
         cart = self._live_cart(task)
         deal_id, ready_cart = self._ready(task, locals_, cart)
@@ -742,6 +1674,8 @@ class TaskService:
         if self.settings(task)['payment_mode'] != 'test':  # never stored today; defensive
             _, code = self._real_status()
             raise TaskError(code, REAL_REASONS[code])
+        if isinstance(task, FlowTask):
+            return self._v2_execute(task)
         locals_ = self._local_lines(task)
         access = self.zepto(task) if task.latest(FILLED_KIND) else None
         cart = self._run(access.cart.view(access.owner)) if access else None
@@ -794,15 +1728,18 @@ class TaskService:
             summary = comp.get('summary') or {}
             comps.append({'scope': comp['scope'], 'title': summary.get('title', comp['scope']),
                           'detail': summary.get('detail', ''), 'total_paise': comp['total_paise']})
+        budget = getattr(task.plan, 'budget_paise', None)
         return {'request_id': req['request_id'], 'status': status, 'mode': req['mode'],
                 'payment_mode': req['payment_mode'], 'components': comps, 'total_paise': req['total_paise'],
-                'budget_remaining_after_paise': task.plan.budget_paise - req['total_paise'],
+                'budget_remaining_after_paise': None if budget is None else budget - req['total_paise'],
                 'expires_at': req['expires_at'], 'escalated': bool(req.get('escalated')),
                 'escalation_reason': link.get('escalation_reason')}
 
     # ----- view ---------------------------------------------------------------------------------
     def view(self, task_id: str, live: bool = True) -> dict:
         task = self.load(task_id)
+        if isinstance(task, FlowTask):
+            return self._v2_view(task)
         locals_ = self._local_lines(task)
         local_lines = [self._local_view(l, r, s) for l, r, s in locals_]
         cart = self._live_cart(task, live)
@@ -828,12 +1765,17 @@ class TaskService:
                 'approval': approval, 'receipts': receipts}
         view['stage'], view['next_actions'] = _stage(local_lines, quick_lines, approval, receipts,
                                                      deal_id is not None or ready_cart is not None)
-        return {k: view[k] for k in ('task_id', 'buyer_id', 'title', 'request_text', 'created_at', 'stage', 'budget',
-                                     'settings', 'groups', 'approval', 'receipts', 'next_actions')}
+        # The flat ``lines`` list and ``agent`` badge the UI reads beside ``groups`` (TaskView, F1).
+        view['lines'] = [{'line_id': l['line_id'], 'title': l['title'], 'tier': 'local', 'provider': 'scout'}
+                         for l in local_lines] + \
+                        [{'line_id': l['line_id'], 'title': l['title'], 'tier': 'quick', 'provider': 'zepto'}
+                         for l in quick_lines]
+        view['agent'] = {'planner': task.plan.planner, 'negotiator': 'rules'}
+        return {k: view[k] for k in VIEW_KEYS}
 
     # ----- timeline -----------------------------------------------------------------------------
     def _aggregates(self, c, task: Task) -> list[str]:
-        ids = [task.plan.party_id]
+        ids = [task.task_id]
         for rec in task.sourced().values():
             ids += [rec['need_id'], rec['rfq_id']]
             ids += [t['thread_id'] for t in c.all('SELECT thread_id FROM threads WHERE rfq_id=?', (rec['rfq_id'],))]
@@ -841,7 +1783,7 @@ class TaskService:
         for link in task.all(APPROVAL_KIND):
             ids.append(link['request_id'])
         ids += [r['aggregate_id'] for r in c.all("SELECT aggregate_id FROM events WHERE kind='approval.granted' "
-                                                 "AND payload->>'party_id'=?", (task.plan.party_id,))]
+                                                 "AND payload->>'party_id'=?", (task.task_id,))]
         return ids
 
     def timeline(self, task_id: str) -> dict:
@@ -1028,8 +1970,50 @@ def _describe(r: dict, ctx: dict):
     if kind == 'policy.cap_refused':
         return 'Over-cap charge refused', 'The charge was above the approved amount; nothing moved', 'refused', 'check', []
     if kind == 'settlement.hold':
+        links = [{'label': 'Stripe payment', 'url': dashboard_url(p['payment_intent_id'])}] \
+            if p.get('payment_intent_id') else []
         return f'{amount} held in escrow', 'waiting for delivery' + (' · test ledger' if p.get('test_mode') else ''), \
-            'held', 'money', []
+            'held', 'money', links
+    if kind == PLANNED_KIND:
+        tiers = [l['tier'] for l in p.get('lines', [])]
+        return 'Plan made', (f"{tiers.count('local')} local, {tiers.count('quick')} quick commerce, "
+                             f"{tiers.count('ecommerce')} online · {p.get('planner')} planner"), 'ok', 'step', []
+    if kind == CART_KIND:
+        cart = p.get('cart') or {}
+        return (f"{STORE_LABELS.get(p.get('provider'), 'Store')} cart filled",
+                f"{len(cart.get('items', []))} items · {_rupees(cart.get('subtotal_paise'))}"
+                + (f" · {len(cart['missing'])} not carted" if cart.get('missing') else ''), 'ok', 'step', [])
+    if kind == SEARCHED_KIND:
+        if p.get('error') == 'reconnect_required':
+            return f"Reconnect {STORE_LABELS.get(p.get('provider'), 'the store')}", 'Your store session expired', \
+                'refused', 'check', []
+        return None
+    if kind == CHOICE_KIND:
+        return f"Buying quick commerce from {STORE_LABELS.get(p.get('provider'), 'the store')}", '', 'ok', 'step', []
+    if kind == WARNING_KIND:
+        return 'Agent note', str(p.get('text', '')), 'pending', 'check', []
+    if kind == APPROVAL_REFUSED_KIND:
+        return 'Approval refused', 'Outside your limits: ' + ', '.join(REASON_TEXT.get(r, r) for r in p.get('reasons', [])), \
+            'refused', 'check', []
+    if kind == REFUSED_KIND:
+        return 'Payment refused', ', '.join(REASON_TEXT.get(r, r) for r in p.get('reasons', [])).capitalize() \
+            + ' · nothing was charged', 'refused', 'check', []
+    if kind == PAID_KIND:
+        link = [{'label': 'Stripe payment (sandbox)', 'url': dashboard_url(p['payment_intent_id'])}]
+        fee = f" · Scout fee ${p.get('fee_cents', 0) / 100:.2f}" if p.get('fee_cents') else ''
+        if p.get('status') != 'succeeded':
+            return f"Payment to {p.get('payee')} declined", str(p.get('decline_reason') or p.get('status')), \
+                'refused', 'money', link
+        return (f"{_rupees(p.get('amount_paise'))} paid to {p.get('payee')}",
+                f"Stripe sandbox · ${p.get('amount_cents', 0) / 100:.2f}{fee}", 'ok', 'money', link)
+    if kind == REFUND_KIND:
+        link = [{'label': 'Stripe payment (sandbox)', 'url': dashboard_url(p['payment_intent_id'])}] \
+            if p.get('payment_intent_id') else []
+        return 'Payment refunded', {'dispute': 'Delivery disputed'}.get(p.get('reason'), 'The store step failed'), \
+            'ok', 'money', link
+    if kind == STORE_ORDER_KIND:
+        return (f"{STORE_LABELS.get(p.get('provider'), 'Store')} order not placed (sandbox)",
+                "Scout paid the store's sandbox stand-in; no real order was placed", 'pending', 'step', [])
     if kind == 'settlement.release':
         return f'{amount} paid to the seller', 'Escrow released', 'ok', 'money', []
     if kind == 'settlement.refund':

@@ -306,7 +306,9 @@ class Marketplace:
                 row['messages']=c.all('SELECT role,text,offer,acceptable,created_at FROM messages WHERE thread_id=? ORDER BY created_at,message_id',(row['thread_id'],))
                 for msg in row['messages']: msg['offer']=loads(msg['offer'])
             return rows
-    def negotiate(self,thread_id):
+    def negotiate(self,thread_id,buyer=None):
+        """``buyer`` overrides the buyer negotiator for this one turn (the task flow passes a per-buyer
+        GrokBuyerNegotiator carrying that buyer's private ceiling)."""
         with self.db.tx() as c:
             t=require(c.one('SELECT * FROM threads WHERE thread_id=?',(thread_id,)))
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(t['rfq_id'],)))
@@ -317,7 +319,7 @@ class Marketplace:
             row=self._valid(c,t['listing_id'],current,need,limits)
             history=c.all('SELECT role,text,offer FROM messages WHERE thread_id=? ORDER BY created_at,message_id',(thread_id,))
             for msg in history: msg['offer']=loads(msg['offer'])
-            buyer=self.simulated_seller_negotiator if self.sellers.record(row['agent_id']) is not None else self.negotiator
+            buyer=buyer or (self.simulated_seller_negotiator if self.sellers.record(row['agent_id']) is not None else self.negotiator)
             proposal=buyer.propose(history,current)
             # Enforce buyer limits before any proposed action is sent.
             acceptable=True

@@ -28,7 +28,7 @@ PRIVATE_WORDS = ('budget', 'cap', 'floor', 'limit', 'share')
 
 # Key sets from frontend/src/workspace/types.ts (contract) plus the optional fields added on Day 4.
 TASK_VIEW = {'task_id', 'buyer_id', 'title', 'request_text', 'created_at', 'stage', 'budget', 'settings', 'groups',
-             'approval', 'receipts', 'next_actions'}
+             'lines', 'agent', 'approval', 'receipts', 'next_actions'}
 SUMMARY = {'task_id', 'title', 'stage', 'status_text', 'progress', 'updated_at'}
 BUDGET = {'total_paise', 'committed_paise', 'remaining_paise', 'by_source'}
 SETTINGS = {'approval_mode', 'payment_mode', 'real_available', 'real_unavailable_reason'}

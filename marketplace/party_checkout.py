@@ -18,6 +18,16 @@ from marketplace.zepto_cart import cart_hash
 from marketplace.zepto_order_gate import execute as zepto_execute
 
 CAKE_SCOPE = 'cake_deal'
+STORE_SCOPE = 'store:'  # + provider name: one component per store cart (task flow v2)
+
+
+def store_component(provider: str, cart, summary: Optional[dict] = None) -> dict:
+    """Approval component for a store adapter's ``Cart`` (marketplace.core.contracts). It binds to the
+    adapter's ``content_hash``, which covers only the lines Scout manages: the user's own lines in the same
+    store cart neither invalidate the approval nor get charged. The scope names the store, so the approval
+    also fixes the payee (that store's sandbox stand-in)."""
+    return dict(scope=STORE_SCOPE + provider, content_hash=cart.content_hash, total_paise=int(cart.subtotal_paise),
+                summary={'provider': provider, 'items': len(cart.items), **(summary or {})})
 
 
 def zepto_lines(plan) -> list[dict]:
@@ -42,7 +52,9 @@ class PartyCheckout:
             deal = self.market.deal(deal_id)
             out.append(dict(scope=CAKE_SCOPE, content_hash=deal_content_hash(deal), total_paise=int(deal['amount']),
                             summary={'seller': deal['listing_id'], 'rail': deal['rail']}))
-        if cart is not None:
+        if cart is not None and not isinstance(cart, dict):  # a contracts.Cart: managed lines only
+            out.append(store_component(cart.provider, cart))
+        elif cart is not None:
             if cart['subtotal_paise'] is None:
                 from commerce.discovery.providers import ProviderError
                 raise ProviderError('cart_not_approvable')
