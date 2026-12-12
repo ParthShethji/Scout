@@ -1570,6 +1570,18 @@ class TaskService(_FlowV2):
                         'status': status, 'reason': reason, 'checks': checks, 'verified': verified})
         return sorted(out, key=lambda x: ('chosen', 'considered', 'rejected').index(x['status']))
 
+    def a2a(self, task_id: str, line_id: str) -> dict:
+        """The line's agent-to-agent negotiation as A2A agent cards and messages (public values only)."""
+        from marketplace.agents.a2a import thread_as_a2a
+        task, _, _, s = self._local(task_id, line_id)
+        if s['thread'] is None:
+            raise LookupError('Negotiation not found')
+        buyer_id = task.plan.buyer_id
+        with self.db.tx() as c:
+            row = c.one('SELECT name FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+        return thread_as_a2a(self.db, s['thread']['thread_id'], buyer_name=f"{row['name'] if row else 'Your'}'s agent",
+                             buyer_id=buyer_id)
+
     def negotiate(self, task_id: str, line_id: str) -> dict:
         task, _, rec, s = self._local(task_id, line_id)
         if s['deal'] is not None or s['thread'] is None:

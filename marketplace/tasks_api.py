@@ -210,6 +210,10 @@ def tasks_router(database, *, clock=None, env=None, service: Optional[TaskServic
     def negotiation(task_id: str, line_id: str):
         return call(tasks.negotiation, task_id, line_id)
 
+    @router.get('/{task_id}/lines/{line_id}/a2a', dependencies=[Depends(mine)])
+    def a2a(task_id: str, line_id: str):
+        return call(tasks.a2a, task_id, line_id)
+
     @router.post('/{task_id}/lines/{line_id}/negotiate', dependencies=[Depends(mine)])
     def negotiate(task_id: str, line_id: str):
         return call(tasks.negotiate, task_id, line_id)
