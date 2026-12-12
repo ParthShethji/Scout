@@ -308,7 +308,10 @@ class Marketplace:
             return rows
     def negotiate(self,thread_id,buyer=None):
         """``buyer`` overrides the buyer negotiator for this one turn (the task flow passes a per-buyer
-        GrokBuyerNegotiator carrying that buyer's private ceiling)."""
+        GrokBuyerNegotiator carrying that buyer's private ceiling).
+
+        The buyer and seller models run with no transaction (and so no schema lock) held: one short tx reads the
+        thread, the models run, and a second tx writes the turn only if the thread is unchanged since the read."""
         with self.db.tx() as c:
             t=require(c.one('SELECT * FROM threads WHERE thread_id=?',(thread_id,)))
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(t['rfq_id'],)))
@@ -320,14 +323,31 @@ class Marketplace:
             history=c.all('SELECT role,text,offer FROM messages WHERE thread_id=? ORDER BY created_at,message_id',(thread_id,))
             for msg in history: msg['offer']=loads(msg['offer'])
             buyer=buyer or (self.simulated_seller_negotiator if self.sellers.record(row['agent_id']) is not None else self.negotiator)
-            proposal=buyer.propose(history,current)
+        proposal=buyer.propose(history,current)  # model call: no lock held
+        # A buyer that walks away (its private ceiling is below the ask) sends no counter at all.
+        walked=bool(getattr(buyer,'walked_away',False))
+        acceptable=not walked
+        if acceptable:
             # Enforce buyer limits before any proposed action is sent.
-            acceptable=True
-            try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
-            except ValueError: acceptable=False
-            self._message(c,thread_id,'buyer',proposal.text if acceptable else 'Proposed counter blocked by policy.',proposal.offer if acceptable else None,acceptable)
-            reply=self.sellers.respond(row,history,current,proposal.offer) if acceptable else None
-            if reply is not None:
+            with self.db.tx() as c:
+                try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
+                except ValueError: acceptable=False
+        reply=self.sellers.respond(row,history,current,proposal.offer) if acceptable else None  # model call: no lock
+        with self.db.tx() as c:
+            fresh=require(c.one('SELECT status,turns,current_offer FROM threads WHERE thread_id=?',(thread_id,)))
+            if (fresh['status'],fresh['turns'],loads(fresh['current_offer']))!=(t['status'],t['turns'],loads(t['current_offer'])):
+                raise ValueError('Thread changed during this turn; try again')
+            if acceptable:  # limits re-checked under the write transaction (they may have changed meanwhile)
+                need,_,limits,_=self._need(c,rfq['need_id'])
+                try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
+                except ValueError: acceptable,reply=False,None
+            if walked:
+                self._message(c,thread_id,'buyer',proposal.text,None,None)  # no counter: nothing to accept or block
+            else:
+                self._message(c,thread_id,'buyer',proposal.text if acceptable else 'Proposed counter blocked by policy.',proposal.offer if acceptable else None,acceptable)
+            if walked:
+                pass
+            elif reply is not None:
                 current=reply.offer
                 self._message(c,thread_id,'seller',reply.text,current,True)
             elif acceptable:
@@ -336,8 +356,8 @@ class Marketplace:
             else:
                 self._message(c,thread_id,'seller','Current quote remains available.',current,True)
             turns=t['turns']+1
-            c.execute('UPDATE threads SET turns=?,current_offer=?,status=? WHERE thread_id=?',(turns,dumps(current.model_dump(mode='json')),'EXHAUSTED' if turns>=6 else 'NEGOTIATING',thread_id))
-            event(c,thread_id,'negotiation.turn',{'turn':turns,'acceptable':acceptable,**({'seller_action':reply.action,'price':current.price} if reply else {})},self.clock())
+            c.execute('UPDATE threads SET turns=?,current_offer=?,status=? WHERE thread_id=?',(turns,dumps(current.model_dump(mode='json')),'EXHAUSTED' if turns>=6 or walked else 'NEGOTIATING',thread_id))
+            event(c,thread_id,'negotiation.turn',{'turn':turns,'acceptable':acceptable,**({'walked_away':True} if walked else {}),**({'seller_action':reply.action,'price':current.price} if reply else {})},self.clock())
         return {'thread_id':thread_id,'acceptable':acceptable,'turns':turns}
     def _consume_policy_check(self,c,thread_id):
         count=c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind='policy.probe'",(thread_id,))['n']

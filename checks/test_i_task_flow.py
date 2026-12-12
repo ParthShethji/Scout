@@ -35,6 +35,7 @@ from marketplace.payments.billing import StripeUsageMeter, grant_credits
 from marketplace.payments.settlement_stripe import StripeSettlement
 from marketplace.payments.wallet import StripeAgentWallet
 from marketplace.seed import seed
+from marketplace.sellers.cake_menu import rupees
 from marketplace.sellers.seed import seed_cake_shops
 from marketplace.sellers.verification import fake_verifier
 from marketplace.tasks import TaskService
@@ -261,6 +262,8 @@ def test_groceries_and_local_deal_end_to_end(world):
     assert len(w.fake.calls_for('payment_intents')) == 3
     # No real store order: no order or checkout tool reached any store.
     assert not ORDER_TOOLS & set(w.zdouble.names()) and not CHECKOUT_TOOLS & set(w.shop.calls)
+    # Scout's lines in the store the user did not choose are cleared (and the cleared map persisted).
+    assert w.instamart.cart == {} and w.instamart.managed[BUYER] == set()
     # Accepted items became taste signals (A4).
     with w.db.tx() as c:
         assert c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind='taste.signal'", (BUYER,))['n'] == 3
@@ -397,3 +400,112 @@ def test_billing_routes_use_the_signed_in_user_and_profile_is_public():
                 422, 'invalid_request')
         profile = ok(client.get('/.well-known/ucp'))
         assert 'dev.ucp.shopping.cart' in profile['ucp']['capabilities'] and 'checkout' not in str(profile['ucp'])
+
+
+def pi_keys(fake):
+    return [o['idempotency_key'] for *_, o in fake.calls_for('payment_intents')]
+
+
+def events_of(db, tid, kind):
+    from marketplace.db import loads
+    with db.tx() as c:
+        return [loads(r['payload']) for r in c.all('SELECT payload FROM events WHERE aggregate_id=? AND kind=? '
+                                                   'ORDER BY created_at', (tid, kind))]
+
+
+def test_failure_after_create_does_not_double_charge(world):
+    w = world
+    give_credits(w.db)
+    tid = ok(w.client.post('/api/tasks', json={'text': REQUEST}), 201)['task_id']
+    ok(w.client.post(f'/api/tasks/{tid}/cart/fill', json={'provider': 'zepto'}))
+    ok(w.client.post(f'/api/tasks/{tid}/approval'))
+    ok(w.client.post(f'/api/tasks/{tid}/approval/approve'))
+    # Stripe creates the PI, then the outcome is ambiguous (still processing when re-read).
+    w.fake.intent_status = 'processing'
+    refused(w.client.post(f'/api/tasks/{tid}/execute'), 409, 'payment_pending')
+    (key,) = pi_keys(w.fake)
+    assert key.startswith(f'pay:store:{tid}:zepto:')
+    (pending,) = events_of(w.db, tid, 'task.payment_pending')
+    assert pending['scope'] == 'store:zepto' and 'payment_intent_id' in pending
+    # The money settles; the user approves again and Scout re-checks the SAME PI instead of charging again.
+    w.fake.retrieve_status[pending['payment_intent_id']] = 'succeeded'
+    ok(w.client.post(f'/api/tasks/{tid}/approval'))
+    ok(w.client.post(f'/api/tasks/{tid}/approval/approve'))
+    view = ok(w.client.post(f'/api/tasks/{tid}/execute'))
+    assert pi_keys(w.fake) == [key]  # exactly one PaymentIntent create
+    assert [(r['status'], r['payment_intent_id']) for r in view['receipts']] == [
+        ('succeeded', pending['payment_intent_id'])]
+    assert events_of(w.db, tid, 'task.store_order')
+
+
+def test_store_step_failure_after_payment_refunds(world):
+    w = world
+    give_credits(w.db)
+    tid = ok(w.client.post('/api/tasks', json={'text': REQUEST}), 201)['task_id']
+    ok(w.client.post(f'/api/tasks/{tid}/cart/fill', json={'provider': 'instamart'}))
+    ok(w.client.post(f'/api/tasks/{tid}/approval'))
+    ok(w.client.post(f'/api/tasks/{tid}/approval/approve'))
+    view = w.instamart.view
+
+    async def broken(owner):  # any failure in the store step once money moved, not only a store error
+        if w.fake.calls_for('payment_intents'):
+            raise RuntimeError('store session crashed')
+        return await view(owner)
+
+    w.instamart.view = broken
+    ok(w.client.post(f'/api/tasks/{tid}/execute'))
+    assert len(w.fake.calls_for('payment_intents')) == 1
+    (_, _, params, _), = w.fake.calls_for('refunds')
+    (refund,) = events_of(w.db, tid, 'task.refunded')
+    assert refund['scope'] == 'store:instamart' and refund['reason'] == 'store_failed'
+    assert not events_of(w.db, tid, 'task.store_order')
+
+
+class CapProbeLLM(FakeLLM):
+    """The buyer model first bids below the private cap, then above it; the seller always asks above the cap."""
+
+    def __init__(self):
+        super().__init__()
+        self.first_bid = None
+
+    def complete(self, schema, system, data):
+        if schema is BuyerDraft and not any(n == 'BuyerDraft' for n, _ in self.calls):
+            self.calls.append((schema.__name__, data))
+            return BuyerDraft(price=self.first_bid, message='Could you do a little better?')
+        return super().complete(schema, system, data)
+
+
+def test_cap_never_appears_in_thread(world):
+    w = world
+    give_credits(w.db)
+    llm = CapProbeLLM()
+    svc = w.service()
+    svc.llm = llm
+    for attr in ('seller_desk', 'sellers'):
+        desk = getattr(svc.market, attr, None)
+        if desk is not None and hasattr(desk, 'llm'):
+            desk.llm = llm
+    client = w.new_client(svc)
+    view = ok(client.post('/api/tasks', json={'text': REQUEST}), 201)
+    tid = view['task_id']
+    cake = next(l['line_id'] for l in view['lines'] if l['tier'] == 'local')
+    view = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/source'))
+    quote = view['groups'][0]['lines'][0]['quote_paise']
+    cap = quote // 3 + 37  # far below the seller's floor: every seller ask stays above it
+    llm.first_bid = cap - 5000
+    OnboardingService(w.db).save_step(BUYER, 'guardrails', {**DEMO_ANSWERS['guardrails'], 'per_order_cap_paise': cap})
+    w.now[0] += timedelta(seconds=1)
+    neg = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/negotiate'))
+    w.now[0] += timedelta(seconds=1)
+    neg = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/negotiate'))
+    buyer = [m for m in neg['messages'] if m['role'] == 'buyer']
+    assert buyer[-1]['text'] == "That's more than I can do for this one." and buyer[-1]['offer_paise'] is None
+    sellers = [m['offer_paise'] for m in neg['messages'] if m['role'] == 'seller' and m['offer_paise']]
+    assert sellers and min(sellers) > cap
+    forms = {str(cap), f'{cap / 100:.2f}', f'{cap // 100:,}', rupees(cap), f'{cap // 100}'}
+    seller_inputs = [str(d) for n, d in llm.calls if n == 'SellerDraft']
+    assert seller_inputs
+    with w.db.tx() as c:  # every message of every thread, not only the one shown
+        stored = [str(m) for m in c.all('SELECT role, text, offer FROM messages')]
+    for text in [str(m) for m in neg['messages']] + stored + seller_inputs:
+        assert not [f for f in forms if f in text], (text, forms)

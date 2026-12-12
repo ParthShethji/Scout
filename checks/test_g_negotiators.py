@@ -1,7 +1,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 
-from marketplace.agents.negotiators import BuyerDraft, GrokBuyerNegotiator, GrokSellerAgent, SellerDraft
+from marketplace.agents.negotiators import BuyerDraft, GrokBuyerNegotiator, GrokSellerAgent, SellerDraft, WALK_AWAY
 from marketplace.models import Offer
 from marketplace.sellers.negotiation import AnchoredBuyerNegotiator, ConcessionPolicy
 
@@ -71,7 +71,10 @@ def test_injection_in_history_cannot_raise_accept_price():
 
 def test_buyer_never_exceeds_private_max_or_lowers():
     b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='x')), max_rounds=4, max_price=200000)
-    assert b.propose(thread(240000), offer(240000)).offer.price == 200000
+    p = b.propose(thread(240000), offer(240000))  # never bids the ceiling: walks away instead
+    assert b.walked_away and p.text == WALK_AWAY and not any(c.isdigit() for c in p.text)
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=190000, message='x')), max_rounds=4, max_price=200000)
+    assert b.propose(thread(240000), offer(240000)).offer.price == 190000 and not b.walked_away
     b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=100, message='x')), max_rounds=4)
     assert b.propose(thread(240000, 180000, 220000), offer(220000)).offer.price == 180000
 
@@ -154,14 +157,23 @@ def test_unclamped_seller_keeps_model_text_without_warning():
 
 
 def test_clamped_buyer_price_uses_code_text_and_warns():
-    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='Rs 2,300?')), max_rounds=4, max_price=200000)
-    p = b.propose(thread(240000), offer(240000))
-    assert p.offer.price == 200000 and '2,300' not in p.text and '2,000' in p.text
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=100, message='Rs 1?')), max_rounds=4, max_price=200000)
+    p = b.propose(thread(240000, 180000, 220000), offer(220000))  # never lowers below its own last bid
+    assert p.offer.price == 180000 and 'Rs 1?' not in p.text and '1,800' in p.text
     assert b.warnings == ['model price clamped']
     assert not any(c.isdigit() for w in b.warnings for c in w)
 
 
-def test_max_round_text_states_the_real_capped_price():
+def test_max_round_above_ceiling_walks_away_without_an_amount():
     b = GrokBuyerNegotiator(FakeLLM(), max_rounds=1, max_price=200000)
     p = b.propose(thread(240000, 150000, 240000), offer(240000))
-    assert p.offer.price == 200000 and '2,000' in p.text and 'current price' not in p.text
+    assert b.walked_away and p.text == WALK_AWAY and '2,000' not in p.text and '200000' not in str(p)
+    b = GrokBuyerNegotiator(FakeLLM(), max_rounds=1, max_price=250000)
+    p = b.propose(thread(240000, 150000, 240000), offer(240000))
+    assert not b.walked_away and p.offer.price == 240000 and 'current price' in p.text
+
+
+def test_rules_fallback_walks_away_at_the_ceiling():
+    b = GrokBuyerNegotiator(None, max_rounds=4, max_price=150000)
+    p = b.propose(thread(240000), offer(240000))  # the rules anchor (180000) is above the ceiling
+    assert b.walked_away and p.text == WALK_AWAY

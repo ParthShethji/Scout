@@ -52,7 +52,7 @@ class GrokClient:
     def __init__(self, api_key: str, model: str, *, http_client: httpx.Client | None = None):
         self.model = model
         self._client = openai.OpenAI(base_url=XAI_BASE_URL, api_key=api_key, http_client=http_client,
-                                     timeout=30, max_retries=1)
+                                     timeout=20, max_retries=1)
 
     def complete(self, schema: type[T], system: str, data: dict) -> T:
         try:

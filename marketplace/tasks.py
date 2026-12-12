@@ -246,10 +246,13 @@ CART_KIND, CHOICE_KIND, NEGOTIATED_KIND = 'task.cart', 'task.quick_choice', 'tas
 WARNING_KIND, APPROVAL_REFUSED_KIND = 'task.agent_warning', 'task.approval_refused'
 PAID_KIND, REFUSED_KIND, STORE_ORDER_KIND, REFUND_KIND = 'task.payment', 'task.payment_refused', 'task.store_order', 'task.refunded'
 REJECT_KIND, SWAP_KIND, MANAGED_KIND = 'task.item_rejected', 'task.item_swapped', 'cart.managed'
+PENDING_KIND = 'task.payment_pending'
 QUICK_STORES, ONLINE_STORES = ('zepto', 'instamart'), ('shopify',)
 STORE_LABELS = {'zepto': 'Zepto', 'instamart': 'Instamart', 'shopify': 'Shopify stores'}
 OUT_OF_CREDITS = 'You are out of credits; buy credits so your agent can keep searching and negotiating'
 PAYMENT_REFUSED = 'Payment refused by your current limits; nothing was charged'
+PAYMENT_PENDING = ('The payment is still being confirmed. Approve again to retry; '
+                   'Scout re-checks the same payment and never charges twice')
 OVER_LIMITS = 'This is outside your current limits; change the cart or your limits'
 SAFE_WARNINGS = {  # the only warning texts shown anywhere; exception text never leaves the backend
     'model negotiator unavailable': 'Model negotiator unavailable; used rules',
@@ -258,6 +261,8 @@ SAFE_WARNINGS = {  # the only warning texts shown anywhere; exception text never
     'model price clamped': 'Model price corrected by code',
     'template planner did not recognise': 'The template planner did not recognise this request',
     'model unavailable': 'Model unavailable',
+    'walked away': 'The ask stayed above your limit, so your agent walked away',
+    'unchosen store not cleared': "Scout's items in the store you did not choose could not be removed",
 }
 REASON_TEXT = {'over_monthly_cap': 'over your monthly limit', 'over_order_cap': 'over your per-order limit',
                'over_merchant_cap': 'over your per-store limit', 'blocked_category': 'a category you blocked',
@@ -874,6 +879,15 @@ class _FlowV2:
             raise TaskError('payment_refused', PAYMENT_REFUSED)
         return self.view(task.task_id)
 
+    def _store_wallet_key(self, task: 'FlowTask', part: dict) -> str:
+        """Stable wallet key for one store part: the same task, store and cart always reuse one Stripe idempotency
+        key (pay:store:...) and one durable pi: record, so a retry after an ambiguous failure re-checks the PI it
+        already created instead of charging again. A final decline is the only thing that starts a new key."""
+        base = f"store:{task.task_id}:{part['provider']}:{part['content_hash'][:24]}"
+        declined = sum(1 for p in task.all(PAID_KIND) if p['scope'] == part['scope']
+                       and p['content_hash'] == part['content_hash'] and p['status'] != 'succeeded')
+        return f'{base}:{declined}' if declined else base
+
     def _pay_store(self, task: 'FlowTask', part: dict) -> bool:
         from marketplace.guardrails import GuardrailsRefused, ensure_payable
         from marketplace.payments.settlement_stripe import store_payee
@@ -883,36 +897,47 @@ class _FlowV2:
                 or approval.content_hash != part['content_hash']:
             raise ApprovalError('approval_mismatch')
         account = store_payee(part['provider'], db=self.db, client=self.stripe)
-        self.approvals.consume(approval.approval_id, now=now)
+        key = self._store_wallet_key(task, part)
+        self.approvals.consume(approval.approval_id, now=now)  # the human approval is still single use
         try:
             with self.db.tx() as c:
                 for cat in part['categories']:
                     ensure_payable(self.db, buyer, amount_paise=part['total_paise'], merchant=part['merchant'],
                                    category=cat, now=now, human_approved=part['human'], conn=c)
                 payment = self._bound_wallet(c).pay(
-                    buyer_id=buyer, approval_id=approval.approval_id, amount_paise=part['total_paise'],
+                    buyer_id=buyer, approval_id=key, amount_paise=part['total_paise'],
                     merchant=part['merchant'], merchant_account_id=account, fee_bps=self.fee_bps, task_id=task.task_id)
         except GuardrailsRefused as refused:
             self.approvals.void(approval.approval_id, now=now)
             self._refused(task, part['scope'], refused.reasons)
             return False
         except Exception:
-            self.approvals.void(approval.approval_id, now=now)
-            raise
+            with self.db.tx() as c:
+                created = c.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{key}',))
+            if created is None:  # no PaymentIntent exists: nothing can have been charged
+                self.approvals.void(approval.approval_id, now=now)
+                raise
+            # A PI exists but its outcome is unknown: never void into a fresh charge. The next approved execute
+            # calls the wallet with the same key, which re-reads this PI.
+            with self.db.tx() as c:
+                event(c, task.task_id, PENDING_KIND, {'scope': part['scope'], 'content_hash': part['content_hash'],
+                                                      'payment_intent_id': created['object_id']}, self.clock())
+            raise TaskError('payment_pending', PAYMENT_PENDING) from None
         self._receipt(task, part['scope'], 'store', part['merchant'], part['content_hash'], payment)
         if payment.status != 'succeeded':  # a declined approval is final: approve again to retry
             self.approvals.void(approval.approval_id, now=now)
             return True
-        # The store step: Scout paid the stand-in; the real store order is never placed. If the store side fails
-        # after payment (session lost, cart changed), the payment is refunded.
+        # The store step: Scout paid the stand-in; the real store order is never placed. If anything in the store
+        # step fails after payment (session lost, cart changed, adapter crash), the payment is refunded.
         try:
             live = self._cart_call(part['provider'], buyer, lambda p: p.view(buyer))
             if live.content_hash != part['content_hash']:
                 raise StoreError('unavailable', 'cart changed after payment')
-        except StoreError as error:
+        except Exception as error:
             refunded = self.wallet.refund(payment)
+            reason = error.code if isinstance(error, StoreError) else 'store_failed'
             with self.db.tx() as c:
-                event(c, task.task_id, REFUND_KIND, {'scope': part['scope'], 'reason': error.code,
+                event(c, task.task_id, REFUND_KIND, {'scope': part['scope'], 'reason': reason,
                                                      'payment_intent_id': refunded.payment_intent_id}, self.clock())
             return True
         with self.db.tx() as c:
@@ -922,7 +947,28 @@ class _FlowV2:
             line = self._line_of(task, part['provider'], item)
             if line is not None:
                 self._signal(buyer, 'accepted', item, line)
+        if part['provider'] in QUICK_STORES:
+            self._clear_unchosen(task, part['provider'])
         return True
+
+    def _clear_unchosen(self, task: 'FlowTask', chosen: str) -> None:
+        """After paying the chosen quick store, remove Scout's lines from the other quick store (the user's own
+        lines there stay) and persist the now-empty managed map."""
+        buyer, carts = task.plan.buyer_id, self._carts(task)
+        for name in QUICK_STORES:
+            if name == chosen or name not in (self.providers or {}):
+                continue
+            cart = carts.get(name)
+            if cart is None or not cart.items:
+                continue
+            try:
+                cleared = self._cart_call(name, buyer, lambda p: p.set_items(buyer, []))
+            except Exception:  # the payment already succeeded; a leftover line is a warning, not a failure
+                self._warn(task.task_id, 'cart', ['unchosen store not cleared'])
+                continue
+            with self.db.tx() as c:
+                event(c, task.task_id, CART_KIND, {'provider': name, 'cart': cleared.model_dump(mode='json')},
+                      self.clock())
 
     def _pay_deal(self, task: 'FlowTask', part: dict) -> bool:
         from marketplace.guardrails import GuardrailsRefused
@@ -1519,6 +1565,8 @@ class TaskService(_FlowV2):
 
     def _record_cart(self, task: Task, access: ZeptoAccess, cart: dict):
         """Keep the last known cart beside the last fill (lines unchanged) so views can fall back to it."""
+        # v1 (legacy) flow: kept for the legacy tests only. No money moves on this path (v1 has no wallet charge);
+        # V1 deployments set SCOUT_TASK_FLOW=v2, which runs the FlowTask path with the bound, single-use approvals.
         filled = task.latest(FILLED_KIND) or {'provider': 'zepto', 'lines': []}
         with self.db.tx() as c:
             event(c, task.plan.party_id, FILLED_KIND,
@@ -2006,6 +2054,10 @@ def _describe(r: dict, ctx: dict):
                 'refused', 'money', link
         return (f"{_rupees(p.get('amount_paise'))} paid to {p.get('payee')}",
                 f"Stripe sandbox · ${p.get('amount_cents', 0) / 100:.2f}{fee}", 'ok', 'money', link)
+    if kind == PENDING_KIND:
+        link = [{'label': 'Stripe payment (sandbox)', 'url': dashboard_url(p['payment_intent_id'])}]
+        return 'Payment being confirmed', 'Approve again to retry; the same payment is re-checked, never repeated', \
+            'pending', 'money', link
     if kind == REFUND_KIND:
         link = [{'label': 'Stripe payment (sandbox)', 'url': dashboard_url(p['payment_intent_id'])}] \
             if p.get('payment_intent_id') else []
