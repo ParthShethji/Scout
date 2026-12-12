@@ -72,8 +72,11 @@ export interface EcommerceGroup { source: 'ecommerce'; lines: []; available: boo
 export type Group = LocalGroup | QuickGroup | EcommerceGroup;
 
 export interface Payment {
-  kind: 'store' | 'scout_seller'; payee: string;
-  amount_inr_paise: number; amount_usd_cents: number; fee_usd_cents: number;
+  kind: 'store' | 'scout_seller'; payee: string; amount_inr_paise: number;
+  /** Connect payout mode: a USD destination charge plus Scout's application fee. */
+  amount_usd_cents?: number; fee_usd_cents?: number;
+  /** Ledger payout mode: an INR charge to Scout; Scout's fee comes out of it and the payee's payout is pending. */
+  currency?: 'inr'; fee_inr_paise?: number; payee_net_inr_paise?: number; payout?: 'pending';
 }
 export interface ApprovalComponent { scope: 'cake_deal' | 'zepto_cart' | string; title: string; detail: string; total_paise: number; payment: Payment }
 export interface Approval {
@@ -88,6 +91,10 @@ export interface Receipt {
   status: string; // 'succeeded' | 'declined' | 'processing' ...
   decline_reason?: string;
   dashboard_url: string; // https://dashboard.stripe.com/test/...
+  /** Ledger payout mode only: the recorded split. The payee's payout is pending; never paid out yet. */
+  currency?: 'inr'; gross_paise?: number; fee_paise?: number; net_paise?: number; payee_name?: string;
+  payout_status?: 'pending' | 'reversed';
+  summary?: string; // "Paid ₹X to Scout · ₹Y to {payee} (payout pending) · Scout fee ₹Z"
 }
 
 export interface Wallet { balance_paise: number; currency: 'INR'; min_topup_paise: number; max_topup_paise: number }

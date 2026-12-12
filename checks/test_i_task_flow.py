@@ -7,6 +7,7 @@ and taste store (A), and the TaskView shape the UI reads (F). No live Grok, Stri
 """
 import asyncio
 import re
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
@@ -118,8 +119,9 @@ def zepto_setup():
     return conn, double, cart
 
 
-@pytest.fixture
-def world():
+@contextmanager
+def make_world(payout_mode):
+    """The offline task-flow world; ``payout_mode`` ('connect' or 'ledger') is always chosen explicitly."""
     with isolated_database() as db:
         seed(db)
         seed_cake_shops(db)
@@ -133,7 +135,8 @@ def world():
         instamart = MemoryStore(IM_CATALOG)
         shop = Store()
         transport = httpx.MockTransport(shop.handler)
-        wallet = StripeAgentWallet(db, fake, inr_per_usd=Decimal('85'), enforce_balance=False)  # legacy: pays without a top-up
+        wallet = StripeAgentWallet(db, fake, inr_per_usd=Decimal('85'), enforce_balance=False,  # legacy: no top-up
+                                   payout_mode=payout_mode)
 
         def providers():  # fresh adapter instances = a restarted server (no in-memory managed maps)
             return {'zepto': ZeptoCartProvider(zconn, transport=zdouble.transport(), connection_for=lambda u: 'alice'),
@@ -156,6 +159,14 @@ def world():
 
         yield SimpleNamespace(db=db, now=now, fake=fake, llm=llm, zdouble=zdouble, zcart=zcart, instamart=instamart,
                               shop=shop, service=service, client=client(), new_client=client)
+
+
+@pytest.fixture
+def world():
+    # These tests cover the Connect payout path (destination charges, application fees); ledger mode is
+    # covered by checks/test_p_ledger_payouts.py.
+    with make_world('connect') as w:
+        yield w
 
 
 def ok(response, status=200):

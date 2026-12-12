@@ -42,7 +42,9 @@ def env():
     with isolated_database() as db:
         fake = FakeStripe()
         deal = _seed_deal(db)
-        yield db, fake, deal, StripeSettlement(db, StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False))
+        # Connect payout path, selected explicitly (ledger mode is covered by checks/test_p_ledger_payouts.py).
+        wallet = StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False, payout_mode='connect')
+        yield db, fake, deal, StripeSettlement(db, wallet)
 
 
 def _hold(db, s, deal):
@@ -121,8 +123,8 @@ def test_store_payees_seeded_once():
                            'shopify': 'Shopify stores (sandbox stand-in)'}
     with isolated_database() as db:
         fake = FakeStripe()
-        ids = seed_payees(db, fake)
-        assert seed_payees(db, fake) == ids and len(set(ids.values())) == 3
+        ids = seed_payees(db, fake, payout_mode='connect')
+        assert seed_payees(db, fake, payout_mode='connect') == ids and len(set(ids.values())) == 3
         assert len(fake.calls_for('accounts')) == 3
         for provider, name in PAYEE_NAMES.items():
             assert store_payee(provider, db=db, client=fake) == ids[provider]
@@ -156,7 +158,9 @@ def test_live_sandbox_seller_charge():
         deal = _seed_deal(db, deal_id='live-' + uuid.uuid4().hex[:8])
         with db.tx() as c:
             c.execute("UPDATE buyer_agents SET stripe_customer_id=? WHERE buyer_id='b1'", (cus.id,))
-        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False))
+        # Pinned: the India sandbox supports only ledger-mode platform charges (no Connect).
+        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False,
+                                                   payout_mode='ledger'))
         with db.tx() as c:
             assert s.hold(c, deal, NOW)['status'] == 'HELD'
         with db.tx() as c:

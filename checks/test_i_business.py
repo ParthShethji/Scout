@@ -34,10 +34,13 @@ CSV = ('title,category,price_inr,floor_inr,stock\n'
 
 
 class Harness:
-    def __init__(self, db, user=OWNER, base_url='https://scout.example'):
+    def __init__(self, db, user=OWNER, base_url='https://scout.example', payout_mode='connect'):
+        # The payout tests here cover the Connect path, so they select it explicitly; ledger mode (the default)
+        # is covered by checks/test_p_ledger_payouts.py.
         self.db, self.fake = db, FakeStripe()
         self.app = FastAPI()
-        self.app.include_router(business_router(db, client=self.fake, base_url=base_url))
+        self.app.include_router(business_router(db, client=self.fake, base_url=base_url,
+                                                env={'SCOUT_PAYOUT_MODE': payout_mode}))
         self.user = user
         self.app.dependency_overrides[current_user] = lambda: self.user
         self.http = TestClient(self.app)
@@ -278,7 +281,8 @@ def test_payout_without_a_sandbox_key_is_refused_cleanly():
     with isolated_database() as db:
         seed(db)
         app = FastAPI()
-        app.include_router(business_router(db, client=None, base_url='https://scout.example', env={}))
+        app.include_router(business_router(db, client=None, base_url='https://scout.example',
+                                           env={'SCOUT_PAYOUT_MODE': 'connect'}))
         app.dependency_overrides[current_user] = lambda: OWNER
         http = TestClient(app)
         http.post('/api/business', json={'name': 'X', 'city': 'Bengaluru'})
@@ -388,8 +392,8 @@ def test_seed_sellers_is_idempotent_and_sugar_rush_is_on_probation():
     with isolated_database() as db:
         seed(db)
         fake = FakeStripe()
-        first = seed_sellers(db, fake)
-        second = seed_sellers(db, fake)
+        first = seed_sellers(db, fake, payout_mode='connect')
+        second = seed_sellers(db, fake, payout_mode='connect')
         assert first == second and 3 <= len(first) <= 4 and 'crumbs' in first
         assert len(fake.calls_for('accounts')) == len(first)
         with db.tx() as c:
@@ -399,7 +403,7 @@ def test_seed_sellers_is_idempotent_and_sugar_rush_is_on_probation():
             assert n >= 3
             for sid in first:
                 assert c.one('SELECT stripe_account_id FROM agents WHERE agent_id=?', (sid,))['stripe_account_id'].startswith('acct_')
-        third = seed_sellers(db, fake)
+        third = seed_sellers(db, fake, payout_mode='connect')
         with db.tx() as c:
             assert c.one("SELECT count(*) n FROM listings WHERE agent_id='crumbs'")['n'] == n
         assert third == first

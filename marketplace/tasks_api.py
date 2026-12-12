@@ -129,7 +129,10 @@ def flow_options(database, env=None) -> dict:
     from marketplace.payments.stripe_client import stripe_client
     from marketplace.payments.wallet import StripeAgentWallet
     client = stripe_client(env)
-    wallet = StripeAgentWallet(database, client, inr_per_usd=Decimal(env.get('SCOUT_INR_PER_USD') or '85'))
+    from marketplace.payments.payouts import payout_mode
+    # SCOUT_PAYOUT_MODE: 'ledger' (default; platform INR charges, split recorded) or 'connect' (destination charges).
+    wallet = StripeAgentWallet(database, client, inr_per_usd=Decimal(env.get('SCOUT_INR_PER_USD') or '85'),
+                               payout_mode=payout_mode(env))
     onboarding = OnboardingService(database)
 
     def connection(provider):
