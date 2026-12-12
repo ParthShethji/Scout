@@ -45,6 +45,7 @@ def create_app(db=None, service=None, task_options=None):
     # Billing for the signed-in user, the public signature-verified Stripe webhook, Scout's UCP agent profile.
     from marketplace.billing_api import agent_profile_router, billing_router; app.include_router(billing_router(database))
     app.include_router(agent_profile_router())
+    from marketplace.watchers_api import watchers_router; app.include_router(watchers_router(database))
     from marketplace.payments.webhooks import webhook_router; app.include_router(webhook_router(database))
     @app.get('/api/health')
     def health(): return {'status':'ok','database':'postgresql','payments':'mock','agents':type(market.negotiator).__name__}
