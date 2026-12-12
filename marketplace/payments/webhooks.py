@@ -18,7 +18,8 @@ from marketplace.payments.topup import TOPUP_KIND, credit_topup, topup_problem
 log = logging.getLogger(__name__)
 
 _HANDLED_PREFIXES = ('payment_intent.', 'invoice.')
-_HANDLED = ('account.updated', 'checkout.session.completed', 'billing.credit_grant.created',
+_HANDLED = ('account.updated', 'checkout.session.completed', 'checkout.session.async_payment_succeeded',
+            'checkout.session.async_payment_failed', 'billing.credit_grant.created',
             'customer.subscription.updated', 'customer.subscription.deleted')
 
 
@@ -60,7 +61,9 @@ def _process(db, evt: dict) -> dict:
             if (obj.get('metadata') or {}).get('scout_env') == SCOUT_ENV and obj.get('charges_enabled') is True:
                 from marketplace.business import promote_account
                 promote_account(conn, obj['id'])  # probation business -> active; nothing else is ever reactivated
-        elif kind == 'checkout.session.completed':
+        elif kind == 'checkout.session.async_payment_failed':
+            log.warning('async payment failed for session %s; nothing credited', obj.get('id'))
+        elif kind in ('checkout.session.completed', 'checkout.session.async_payment_succeeded'):
             problem = _session_problem(conn, obj, customer)
             if problem:
                 log.warning('refused credit grant/plan for session %s: %s', obj.get('id'), problem)

@@ -40,7 +40,7 @@ def create_topup(customer_id: str, amount_paise: int, *, client, env=os.environ)
     ok, cancel = _urls(env)
     meta = {'kind': TOPUP_KIND, 'scout_env': SCOUT_ENV, 'customer_id': customer_id, 'task_id': TOPUP_TASK_ID}
     session = client.v1.checkout.sessions.create(params={
-        'mode': 'payment', 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
+        'mode': 'payment', 'payment_method_types': ['card'], 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
         'line_items': [{'quantity': 1, 'price_data': {
             'currency': 'inr', 'unit_amount': amount_paise, 'product_data': {'name': 'Scout wallet top-up'}}}],
         'metadata': dict(meta),
@@ -75,4 +75,12 @@ def wallet_balance(conn, buyer_id: str) -> int:
     spent = conn.one(
         "SELECT COALESCE(SUM(amount_paise),0)::bigint AS n FROM agent_payments WHERE buyer_id=? AND status='succeeded'",
         (buyer_id,))['n']
-    return int(topups) - int(spent)
+    # A created PaymentIntent with no payment row yet (processing) may still succeed: hold its amount until the row
+    # exists (succeeded debits, declined/refunded stop counting). Its own re-check skips the balance check.
+    held = conn.one(
+        "SELECT COALESCE(SUM((o.payload->>'amount_paise')::bigint),0)::bigint AS n FROM stripe_objects o "
+        "WHERE o.kind='payment_intent' AND left(o.key,3)='pi:' "
+        "AND o.payload->>'amount_paise' IS NOT NULL AND o.payload->>'buyer_id'=? "
+        "AND NOT EXISTS (SELECT 1 FROM agent_payments p WHERE p.approval_id=o.payload->>'approval_id')",
+        (buyer_id,))['n']
+    return int(topups) - int(spent) - int(held)

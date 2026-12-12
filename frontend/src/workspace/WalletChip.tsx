@@ -1,6 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {LoaderCircle, Wallet as WalletIcon} from 'lucide-react';
-import {billingApi, inr} from './api';
+import {MOCK, billingApi, inr} from './api';
 import type {Wallet} from './types';
 import './stripe.css';
 
@@ -60,6 +60,7 @@ export default function WalletChip() {
     setBusy(true); setError(null);
     try {
       const {url} = await billingApi.topup(parsed.paise);
+      if (MOCK && url.startsWith('#')) { setOpen(false); setBusy(false); return; } // ?mock=1: no real checkout
       const u = new URL(url, window.location.href);
       if (u.protocol !== 'https:' || u.hostname !== 'checkout.stripe.com') throw new Error('bad checkout url');
       window.location.assign(u.href);
@@ -68,8 +69,8 @@ export default function WalletChip() {
 
   return (
     <div className="ws-wallet" ref={root}>
-      {wallet && <span className="ws-wallet__chip" aria-label={'Wallet balance ' + inr(wallet.balance_paise)}>
-        <WalletIcon size={15} aria-hidden="true"/>{inr(wallet.balance_paise)}</span>}
+      {wallet && <span className="ws-wallet__chip" aria-label={'Wallet balance ' + inr(Math.max(0, wallet.balance_paise))}>
+        <WalletIcon size={15} aria-hidden="true"/>{inr(Math.max(0, wallet.balance_paise))}</span>}
       <button type="button" className="ws-btn" aria-expanded={open} aria-controls="ws-topup" onClick={() => { setOpen(o => !o); setError(null); }}>
         Add money
       </button>

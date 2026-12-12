@@ -95,6 +95,7 @@ def test_create_topup_builds_an_inr_payment_session(env):
     assert url.startswith('https://checkout.stripe.test/')
     (_, _, params, _), = fake.calls_for('sessions')
     assert params['mode'] == 'payment' and params['customer'] == 'cus_1'
+    assert params['payment_method_types'] == ['card']  # no async methods (UPI, netbanking) that complete later
     (line,) = params['line_items']
     assert line['quantity'] == 1 and line['price_data']['currency'] == 'inr' and line['price_data']['unit_amount'] == 50000
     assert params['metadata'] == {'kind': 'wallet_topup', 'scout_env': SCOUT_ENV, 'customer_id': 'cus_1',
@@ -251,7 +252,9 @@ def test_check_runs_on_the_callers_connection(env):
             credit_topup(conn, session_id='cs_in_tx', buyer_id='b1', amount_paise=10000)
             seen.append(_pay(bound).status)  # sees the same-transaction credit
             _pay(bound, approval='ap2', paise=100)  # and the first debit: the balance is now 0
-    assert seen == ['succeeded'] and _balance(db) == 0  # the refused payment rolled the whole transaction back
+    # The refused payment rolled the transaction back (top-up and payment row gone), but the durable PI record of the
+    # first charge survives and is held as pending until a payment row exists: the hold is never lost.
+    assert seen == ['succeeded'] and _balance(db) == -10000
 
 
 def test_enforcement_defaults_on_and_can_be_switched_off_explicitly(env):
@@ -267,6 +270,63 @@ def test_settlement_wallet_copy_keeps_enforcement(env):
     with db.tx() as conn:
         assert StripeSettlement(db, _wallet(db, fake))._wallet(conn).enforce_balance is True
         assert StripeSettlement(db, _wallet(db, fake, enforce_balance=False))._wallet(conn).enforce_balance is False
+
+
+def test_processing_payment_holds_balance(env):
+    from marketplace.payments.wallet import InsufficientWalletBalance
+    db, fake = env
+    w = _wallet(db, fake)
+    _fund(db, 20000)
+    fake.intent_status = 'processing'
+    with pytest.raises(ValueError, match='processing'):
+        _pay(w, paise=15000)  # no payment row yet, but the money may be moving
+    assert _balance(db) == 5000
+    with pytest.raises(InsufficientWalletBalance):
+        _pay(w, approval='ap2', paise=10000)  # a second payment cannot spend the held amount
+    # The re-check of the same approval does not count against itself, and settles to one debit.
+    fake.retrieve_status['pi_fake1'] = 'succeeded'
+    assert _pay(w, paise=15000).status == 'succeeded' and _balance(db) == 5000
+    assert len(fake.calls_for('payment_intents')) == 1
+
+
+def test_processing_payment_that_fails_releases_the_hold(env):
+    db, fake = env
+    w = _wallet(db, fake)
+    _fund(db, 20000)
+    fake.intent_status = 'processing'
+    with pytest.raises(ValueError):
+        _pay(w, paise=15000)
+    assert _balance(db) == 5000
+    fake.retrieve_status['pi_fake1'] = 'canceled'
+    assert _pay(w, paise=15000).status == 'declined' and _balance(db) == 20000
+
+
+def test_async_payment_succeeded_credits_once(env):
+    db, _ = env
+    c = _client(db)
+    _post(c, _topup_event(eid='evt_c', paid='unpaid'))  # completed, not yet paid: nothing
+    assert _balance(db) == 0
+    late = _topup_event(eid='evt_s1')
+    late['type'] = 'checkout.session.async_payment_succeeded'
+    _post(c, late)
+    assert _balance(db) == 50000
+    again = _topup_event(eid='evt_s2')
+    again['type'] = 'checkout.session.async_payment_succeeded'
+    _post(c, again)
+    _post(c, _topup_event(eid='evt_c2'))  # a later completed event for the same session
+    assert _balance(db) == 50000
+    bad = _topup_event(eid='evt_s3', session='cs_other', env_tag='elsewhere')
+    bad['type'] = 'checkout.session.async_payment_succeeded'
+    _post(c, bad)
+    assert _balance(db) == 50000  # the same ownership checks apply
+
+
+def test_async_payment_failed_credits_nothing(env):
+    db, _ = env
+    failed = _topup_event(eid='evt_f', paid='unpaid')
+    failed['type'] = 'checkout.session.async_payment_failed'
+    assert _post(_client(db), failed).status_code == 200
+    assert _balance(db) == 0
 
 
 # ----- Routes -----------------------------------------------------------------------------------------------

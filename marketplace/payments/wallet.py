@@ -134,7 +134,7 @@ class StripeAgentWallet:
                 with self.db.durable_tx() as conn:
                     conn.execute(
                         'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
-                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id})))
+                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id, 'buyer_id': buyer_id, 'amount_paise': amount_paise})))
                 # A replayed create can be stale, so always re-read the PI.
                 status, reason = settle(pi_id)
                 if status == 'declined':
