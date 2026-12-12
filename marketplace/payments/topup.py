@@ -40,11 +40,11 @@ def create_topup(customer_id: str, amount_paise: int, *, client, env=os.environ)
     ok, cancel = _urls(env)
     meta = {'kind': TOPUP_KIND, 'scout_env': SCOUT_ENV, 'customer_id': customer_id, 'task_id': TOPUP_TASK_ID}
     session = client.v1.checkout.sessions.create(params={
-        'mode': 'payment', 'payment_method_types': ['card'], 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
+        'mode': 'payment', 'allowed_payment_method_types': ['card'], 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
         'line_items': [{'quantity': 1, 'price_data': {
             'currency': 'inr', 'unit_amount': amount_paise, 'product_data': {'name': 'Scout wallet top-up'}}}],
         'metadata': dict(meta),
-        'payment_intent_data': {'metadata': dict(meta)},
+        'payment_intent_data': {'metadata': dict(meta), 'description': 'Scout wallet top-up'},  # Indian rules: charges carry a description
     })
     return _get(session, 'url')
 

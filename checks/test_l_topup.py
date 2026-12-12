@@ -95,7 +95,8 @@ def test_create_topup_builds_an_inr_payment_session(env):
     assert url.startswith('https://checkout.stripe.test/')
     (_, _, params, _), = fake.calls_for('sessions')
     assert params['mode'] == 'payment' and params['customer'] == 'cus_1'
-    assert params['payment_method_types'] == ['card']  # no async methods (UPI, netbanking) that complete later
+    assert params['allowed_payment_method_types'] == ['card'] and 'payment_method_types' not in params
+    assert params['payment_intent_data']['description'] == 'Scout wallet top-up'  # no async methods (UPI, netbanking) that complete later
     (line,) = params['line_items']
     assert line['quantity'] == 1 and line['price_data']['currency'] == 'inr' and line['price_data']['unit_amount'] == 50000
     assert params['metadata'] == {'kind': 'wallet_topup', 'scout_env': SCOUT_ENV, 'customer_id': 'cus_1',

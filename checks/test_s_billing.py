@@ -194,6 +194,7 @@ def test_payment_setup(env):
     secret = ps.create_setup_intent(a)
     assert 'secret' in secret
     assert fake.calls_for('setup_intents')[0][2]['customer'] == a
+    assert fake.calls_for('setup_intents')[0][2]['allowed_payment_method_types'] == ['card']  # payment_method_types is retired
 
 
 def test_billing_routes(env):

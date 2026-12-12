@@ -118,7 +118,7 @@ class StripePaymentSetup:
 
     def create_setup_intent(self, customer_id: str) -> str:
         intent = self.client.v1.setup_intents.create(params={
-            'customer': customer_id, 'usage': 'off_session', 'payment_method_types': ['card'], 'metadata': _meta()})
+            'customer': customer_id, 'usage': 'off_session', 'allowed_payment_method_types': ['card'], 'metadata': _meta()})
         return _get(intent, 'client_secret')
 
     def verify_setup(self, customer_id: str) -> bool:
