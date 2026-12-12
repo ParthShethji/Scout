@@ -142,6 +142,7 @@ def extract_event_at(text: str, now: datetime) -> datetime:
     now, low = now.astimezone(IST), text.lower()
     today = now.date()
     day: Optional[date] = None
+    weekday = False  # a weekday name is relative: said on that day after its time, it means next week
     if m := re.search(r'\b(\d{4})-(\d{2})-(\d{2})\b', low):
         day = date(int(m[1]), int(m[2]), int(m[3]))
     elif re.search(r'\b(?:today|tonight)\b', low):
@@ -153,6 +154,7 @@ def extract_event_at(text: str, now: datetime) -> datetime:
     elif m := re.search(r'\b(?:(this|next|on|coming)\s+)?(' + '|'.join(WEEKDAYS) + r')\b', low):
         ahead = (WEEKDAYS.index(m[2]) - today.weekday()) % 7
         day = today + timedelta(days=ahead + (7 if m[1] == 'next' else 0))
+        weekday = True
     hour, minute = DEFAULT_HOUR, 0
     if m := re.search(r'\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b', low):
         hour, minute = int(m[1]) % 12 + (12 if m[3] == 'pm' else 0), int(m[2] or 0)
@@ -161,6 +163,8 @@ def extract_event_at(text: str, now: datetime) -> datetime:
     at = datetime.combine(day or today, time(hour, minute), IST)
     if day is None and at <= now:
         at += timedelta(days=1)
+    elif weekday and at <= now:
+        at += timedelta(days=7)
     if at <= now:
         raise ValueError('The party time is in the past')
     return at

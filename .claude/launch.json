@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "scout-api",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": ["SCOUT_TASK_FLOW=v2", "SCOUT_PAYOUT_MODE=ledger", "SCOUT_ZEPTO_FAKE=1", "PYTHONPATH=.:agentic_commerce",
+                      ".venv/bin/python", "scripts/dev/workspace_server.py", "--port", "8000", "--demo-schema", "scout_demo_e2e"],
+      "port": 8000
+    },
+    {
+      "name": "scout-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend", "run", "dev", "--", "--port", "5173"],
+      "port": 5173
+    }
+  ]
+}

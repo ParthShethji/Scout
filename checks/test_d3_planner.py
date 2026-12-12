@@ -128,6 +128,13 @@ def test_dates_relative_to_injected_clock():
     assert extract_event_at('this saturday 7pm', late).date().isoformat() == '2026-12-05'
     with pytest.raises(ValueError):
         extract_event_at('today at 9am', NOW)
+    # Said on a Saturday night after the party hour: a weekday name means the next one, never a refusal.
+    sat_night = datetime(2026, 12, 12, 22, 31, tzinfo=IST)
+    assert extract_event_at('party for 6 on Saturday', sat_night).date().isoformat() == '2026-12-19'
+    assert extract_event_at('this saturday at 7pm', sat_night).date().isoformat() == '2026-12-19'
+    assert extract_event_at('saturday at 11pm', sat_night).isoformat() == '2026-12-12T23:00:00+05:30'  # still ahead today
+    with pytest.raises(ValueError):
+        extract_event_at('on 2026-12-12 at 7pm', sat_night)  # an explicit date stays exact
     assert delivery_slot(datetime(2026, 12, 5, 21, tzinfo=IST)) == (datetime(2026, 12, 5).date(), '18:00-20:00')
     assert delivery_slot(datetime(2026, 12, 5, 12, tzinfo=IST)) == (datetime(2026, 12, 4).date(), '18:00-20:00')
 

@@ -102,8 +102,9 @@ def test_create_topup_builds_an_inr_payment_session(env):
     assert params['metadata'] == {'kind': 'wallet_topup', 'scout_env': SCOUT_ENV, 'customer_id': 'cus_1',
                                   'task_id': 'wallet-topup'}
     assert params['payment_intent_data']['metadata'] == params['metadata']
-    assert params['success_url'] == f'{PUBLIC_URL}/#/wallet?topup=success'
+    assert params['success_url'] == f'{PUBLIC_URL}/#/wallet?topup=success&session_id={{CHECKOUT_SESSION_ID}}'
     assert params['cancel_url'] == f'{PUBLIC_URL}/#/wallet?topup=cancelled'
+    assert params['billing_address_collection'] == 'required' and params['customer_update'] == {'name': 'auto', 'address': 'auto'}
     assert 'pack' not in params['metadata']
 
 
@@ -128,7 +129,7 @@ def test_urls_ignore_the_host_header_and_default_locally(env):
     from marketplace.payments.topup import create_topup
     db, fake = env
     create_topup('cus_1', 10000, client=fake, env={})
-    assert fake.calls_for('sessions')[0][2]['success_url'] == 'http://localhost:5173/#/wallet?topup=success'
+    assert fake.calls_for('sessions')[0][2]['success_url'] == 'http://localhost:5173/#/wallet?topup=success&session_id={CHECKOUT_SESSION_ID}'
 
 
 # ----- Webhook credit ---------------------------------------------------------------------------------------

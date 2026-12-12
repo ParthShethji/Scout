@@ -60,6 +60,8 @@ export const billingApi = {
   wallet: () => MOCK ? mock(fx.wallet) : plain<Wallet>('/api/billing/wallet'),
   topup: (amountPaise: number) => MOCK ? mock({url: '#topup-mock'}) : plain<{url: string}>('/api/billing/wallet/topup', 'POST', {amount_paise: amountPaise}),
   checkout: (pack: string) => MOCK ? mock({url: '#buy-credits-mock'}) : plain<{url: string}>('/api/billing/credits/checkout', 'POST', {pack}),
+  /** Back from Stripe Checkout: the server asks Stripe for the session and credits it (same path as the webhook). */
+  confirm: (sessionId: string) => MOCK ? mock({confirmed: true}) : plain<{confirmed: boolean; pending?: boolean}>('/api/billing/checkout/confirm', 'POST', {session_id: sessionId}),
 };
 
 export const watchesApi = {

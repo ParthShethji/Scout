@@ -145,7 +145,7 @@ class StripePaymentSetup:
 
 def _urls(env=os.environ):
     base = env.get('SCOUT_APP_URL', 'http://localhost:5173').rstrip('/')
-    return f'{base}/billing?checkout=success', f'{base}/billing?checkout=cancelled'
+    return f'{base}/billing?checkout=success&session_id={{CHECKOUT_SESSION_ID}}', f'{base}/billing?checkout=cancelled'
 
 
 def buy_credits(customer_id: str, pack: Literal['starter', 'pro'], *, client) -> str:
@@ -156,6 +156,8 @@ def buy_credits(customer_id: str, pack: Literal['starter', 'pro'], *, client) ->
     ok, cancel = _urls()
     session = client.v1.checkout.sessions.create(params={
         'mode': 'payment', 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
+        # Indian export rule: off-session charges need the customer's name and address; Checkout saves them once.
+        'billing_address_collection': 'required', 'customer_update': {'name': 'auto', 'address': 'auto'},
         'line_items': [{'quantity': 1, 'price_data': {
             'currency': 'usd', 'unit_amount': spec['cents'], 'product_data': {'name': spec['name']}}}],
         'metadata': _meta(pack=pack, customer_id=customer_id),
@@ -178,6 +180,8 @@ def subscribe(customer_id: str, plan: Literal['plus'], *, client) -> str:
     items.append({'price': _get(overage[0], 'id')})
     session = client.v1.checkout.sessions.create(params={
         'mode': 'subscription', 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
+        # Indian export rule: off-session charges need the customer's name and address; Checkout saves them once.
+        'billing_address_collection': 'required', 'customer_update': {'name': 'auto', 'address': 'auto'},
         'line_items': items, 'metadata': _meta(plan=plan, customer_id=customer_id),
         'subscription_data': {'metadata': _meta(plan=plan, customer_id=customer_id)},
     })

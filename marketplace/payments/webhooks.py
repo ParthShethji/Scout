@@ -82,6 +82,23 @@ def _process(db, evt: dict) -> dict:
     return {'received': True}
 
 
+def confirm_checkout(db, client, session_id: str, customer_id: str) -> dict:
+    """Back from Checkout: ask Stripe for the session (never trust the browser) and credit through the webhook path.
+    The session must belong to ``customer_id`` (else LookupError). Credits are idempotent per session id
+    (``grant:``/``topup:``), so this and the real webhook never double-credit. An unpaid session writes nothing,
+    not even the marker, so a later confirm or webhook still credits it."""
+    session = client.v1.checkout.sessions.retrieve(session_id)
+    obj = session.to_dict() if hasattr(session, 'to_dict') else dict(session)
+    if obj.get('id') != session_id or obj.get('customer') != customer_id:
+        raise LookupError('Checkout session not found')
+    paid = obj.get('payment_status') == 'paid' or (
+        obj.get('mode') == 'subscription' and obj.get('payment_status') == 'no_payment_required')
+    if not paid:
+        return {'confirmed': False, 'pending': True}
+    _process(db, {'id': f'confirm:{session_id}', 'type': 'checkout.session.completed', 'data': {'object': obj}})
+    return {'confirmed': True}
+
+
 def webhook_router(db, secret: str | None = None) -> APIRouter:
     router = APIRouter()
 

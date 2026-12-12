@@ -30,10 +30,13 @@ export default function WalletChip() {
     const load = () => billingApi.wallet().then(w => { if (live) setWallet(w); }).catch(() => { if (live) setWallet(null); });
     load();
     // Back from Stripe: the webhook may land a moment after the redirect, so look again a few times.
-    const result = new URLSearchParams(location.hash.split('?')[1] ?? '').get('topup');
+    const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
+    const result = query.get('topup'), session = query.get('session_id');
     const timers: number[] = [];
     if (result === 'success') {
       setNote('Payment received. Your balance updates once Stripe confirms it.');
+      // Ask the server to confirm with Stripe now (works even where Stripe's webhook can't reach the server).
+      if (session) billingApi.confirm(session).then(load).catch(() => undefined);
       [2000, 5000, 10000].forEach(ms => timers.push(window.setTimeout(load, ms)));
     } else if (result === 'cancelled') setNote('Top-up cancelled. Nothing was charged.');
     if (result) history.replaceState(history.state, '', location.pathname + location.search + '#/');

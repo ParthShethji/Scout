@@ -30,7 +30,7 @@ def _is_paise(value) -> bool:
 def _urls(env) -> tuple[str, str]:
     """Return URLs come from configuration (like the business onboarding links), never from a request Host header."""
     base = (env.get('SCOUT_PUBLIC_URL') or 'http://localhost:5173').rstrip('/')
-    return f'{base}/#/wallet?topup=success', f'{base}/#/wallet?topup=cancelled'
+    return f'{base}/#/wallet?topup=success&session_id={{CHECKOUT_SESSION_ID}}', f'{base}/#/wallet?topup=cancelled'
 
 
 def create_topup(customer_id: str, amount_paise: int, *, client, env=os.environ) -> str:
@@ -41,6 +41,8 @@ def create_topup(customer_id: str, amount_paise: int, *, client, env=os.environ)
     meta = {'kind': TOPUP_KIND, 'scout_env': SCOUT_ENV, 'customer_id': customer_id, 'task_id': TOPUP_TASK_ID}
     session = client.v1.checkout.sessions.create(params={
         'mode': 'payment', 'allowed_payment_method_types': ['card'], 'customer': customer_id, 'success_url': ok, 'cancel_url': cancel,
+        # Indian export rule: off-session charges need the customer's name and address; Checkout saves them once.
+        'billing_address_collection': 'required', 'customer_update': {'name': 'auto', 'address': 'auto'},
         'line_items': [{'quantity': 1, 'price_data': {
             'currency': 'inr', 'unit_amount': amount_paise, 'product_data': {'name': 'Scout wallet top-up'}}}],
         'metadata': dict(meta),

@@ -12,7 +12,13 @@ export default function CreditsChip() {
 
   useEffect(() => {
     let live = true;
-    billingApi.credits().then(c => { if (live) setCredits(c); }).catch(() => { if (live) setCredits(null); });
+    const load = () => billingApi.credits().then(c => { if (live) setCredits(c); }).catch(() => { if (live) setCredits(null); });
+    load();
+    // Back from Stripe Checkout (/billing?checkout=success&session_id=...): confirm with Stripe, then reload.
+    const query = new URLSearchParams(location.search);
+    const session = query.get('checkout') === 'success' ? query.get('session_id') : null;
+    if (session) billingApi.confirm(session).then(load).catch(() => undefined);
+    if (query.get('checkout')) history.replaceState(history.state, '', '/' + location.hash);
     return () => { live = false; };
   }, []);
 

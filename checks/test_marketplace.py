@@ -289,3 +289,18 @@ def test_scratch_schema_cleanup():
             assert c.one('SELECT current_schema() name')['name']==name
     with Database().tx() as c:
         assert c.one('SELECT count(*) n FROM pg_namespace WHERE nspname=?',(name,))['n']==0
+
+
+def test_slow_in_process_sellers_still_count(env):
+    # Scout's own seller agents are asked before the deadline: a slow model or database writing their answers after
+    # it must not drop them (asking after the deadline still raises: test_minimum_quotes_and_late_quotes).
+    app,now=env; n=need(app); r=app.start_rfq(n,deadline_seconds=10)
+    original, calls = app.submit_quote, []
+    def slow(rfq_id, listing_id, offer, **kw):
+        calls.append(listing_id)
+        if len(calls) == 1: now[0] += timedelta(seconds=11)  # the clock passes the deadline while answering
+        return original(rfq_id, listing_id, offer, **kw)
+    app.submit_quote = slow
+    assert app.mock_quotes(r['rfq_id'])['received'] == len(calls) > 1
+    with pytest.raises(ValueError, match='deadline'):  # an outside quote after the deadline is still refused
+        original(r['rfq_id'], calls[0], Offer(price=100, rail='razorpay', valid_until=now[0] + timedelta(hours=1)))

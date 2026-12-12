@@ -33,6 +33,11 @@ class TopupIn(BaseModel):
     amount_paise: Annotated[StrictInt, Field(ge=topup.MIN_TOPUP_PAISE, le=topup.MAX_TOPUP_PAISE)]
 
 
+class ConfirmIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: Annotated[str, Field(pattern=r'^cs_(test_)?[A-Za-z0-9]{10,200}$')]
+
+
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, {'code': code, 'message': message})
 
@@ -84,6 +89,20 @@ def billing_router(db, client: Any = None, *, client_factory: Optional[Callable[
             return {'url': billing.subscribe(customer(user), data.plan, client=stripe())}
         except ValueError:
             raise _error(503, 'billing_unavailable', 'The Plus plan is not set up on this server') from None
+
+    @router.post('/checkout/confirm')
+    def checkout_confirm(body: Any = Body(default=None), user: CurrentUser = Depends(current_user)):
+        """Back from Checkout: Stripe is asked for the session, which must be this user's; credits as the webhook."""
+        from marketplace.payments.webhooks import confirm_checkout
+        data = _parse(ConfirmIn, body)
+        try:
+            return confirm_checkout(db, stripe(), data.session_id, customer(user))
+        except LookupError:
+            raise _error(404, 'not_found', 'No such checkout for this account') from None
+        except Exception as exc:  # Stripe refused the lookup (unknown id): same answer, no detail echoed
+            if type(exc).__module__.startswith('stripe'):
+                raise _error(404, 'not_found', 'No such checkout for this account') from None
+            raise
 
     @router.get('/wallet')
     def wallet(user: CurrentUser = Depends(current_user)):

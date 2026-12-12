@@ -73,7 +73,7 @@ OVER_BUDGET = 'This would take the task over its budget; remove something or rai
 OVER_ITEM_CAP = 'This deal is above your per-item limit'
 IDENTITY_KINDS = ('identity.verified', 'identity.rejected')
 QUOTE_WINDOW_ENV = 'SCOUT_TASK_QUOTE_WINDOW_SECONDS'
-DEFAULT_QUOTE_WINDOW = 2  # seconds the sealed RFQ stays open; simulated sellers quote at once
+DEFAULT_QUOTE_WINDOW = 8  # seconds the sealed RFQ stays open: room for seller quotes over a hosted database and model
 STAGES = ('plan', 'source', 'approve', 'pay', 'deliver', 'done')
 REAL_REASONS = {'real_mode_forbidden_in_ci': 'Real payments are disabled in CI and tests',
                 'real_mode_not_enabled': 'Real payments are not enabled on this server',

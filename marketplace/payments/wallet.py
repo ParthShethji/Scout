@@ -131,9 +131,33 @@ class StripeAgentWallet:
             cents, currency = paise_to_cents(amount_paise, self.inr_per_usd), 'usd'
             fee_cents = -(-cents * fee_bps // 10000) if merchant_account_id else 0
 
-        def settle(pi_id):
-            """Re-evaluate a PI from Stripe: returns (status, reason); raises while it is still processing."""
+        def card_for(customer_id):
+            """The customer's default card, with the customer's name and address copied onto its billing details when
+            missing: Indian rules refuse a foreign card's charge (an export) without them."""
+            customer = self.client.v1.customers.retrieve(customer_id)
+            pm = _get(customer, 'invoice_settings', 'default_payment_method')
+            if not pm:
+                return customer, None
+            pm = pm if isinstance(pm, str) else _get(pm, 'id')
+            name, address = _get(customer, 'name'), _get(customer, 'address')
+            if name and address:
+                card = self.client.v1.payment_methods.retrieve(pm)
+                if not _get(card, 'billing_details', 'address', 'line1'):
+                    address = address if isinstance(address, dict) else address.to_dict()
+                    self.client.v1.payment_methods.update(pm, params={'billing_details': {'name': name, 'address': address}})
+            return customer, pm
+
+        def settle(pi_id, retry_with=None):
+            """Re-evaluate a PI from Stripe: returns (status, reason); raises while it is still processing.
+            ``retry_with`` (a card id): a PI whose off-session attempt failed (requires_payment_method) is confirmed
+            once more on that card, so a fixed problem can be retried; still one PI per approval, never a second charge."""
             st = _get(self.client.v1.payment_intents.retrieve(pi_id), 'status')
+            if st == 'requires_payment_method' and retry_with:
+                try:
+                    st = _get(self.client.v1.payment_intents.confirm(
+                        pi_id, params={'payment_method': retry_with, 'off_session': True}), 'status')
+                except stripe.CardError:
+                    st = 'requires_payment_method'
             if st == 'requires_action':
                 try:
                     self.client.v1.payment_intents.cancel(pi_id)
@@ -151,23 +175,25 @@ class StripeAgentWallet:
         if pending is not None:
             # A PI was already created for this approval (e.g. processing): never create a second one.
             pi_id = pending['object_id']
-            status, reason = settle(pi_id)
+            customer_id = buyer['stripe_customer_id'] if buyer else None
+            status, reason = settle(pi_id, retry_with=card_for(customer_id)[1] if customer_id else None)
             if status == 'declined':
                 fee_cents = 0
         else:
             customer_id = buyer['stripe_customer_id'] if buyer else None
             if not customer_id:
                 raise ValueError(f'Buyer {buyer_id} has no Stripe customer')
-            customer = self.client.v1.customers.retrieve(customer_id)
-            payment_method = _get(customer, 'invoice_settings', 'default_payment_method')
+            customer, payment_method = card_for(customer_id)
             if not payment_method:
                 raise ValueError(f'Buyer {buyer_id} has no saved payment method')
-            payment_method = payment_method if isinstance(payment_method, str) else _get(payment_method, 'id')
             params = {
                 'amount': cents, 'currency': currency, 'customer': customer_id, 'payment_method': payment_method,
                 'confirm': True, 'off_session': True, 'capture_method': 'automatic',
                 'metadata': {'approval_id': approval_id, 'merchant': merchant, 'task_id': task_id or '', 'scout_env': SCOUT_ENV},
             }
+            name, address = _get(customer, 'name'), _get(customer, 'address')
+            if name and address:  # Indian export rule: a foreign card's charge must carry the buyer's name and address
+                params['shipping'] = {'name': name, 'address': address if isinstance(address, dict) else address.to_dict()}
             if ledger:  # Indian rules: every charge carries a description (merchant only, no buyer data)
                 params['description'] = charge_description(merchant)
                 params['metadata'].update({'payee': payee, 'payee_kind': payee_kind, 'fee_bps': str(fee_bps)})
@@ -206,7 +232,28 @@ class StripeAgentWallet:
                         existing = self._stored(conn, approval_id)
                     if existing is not None:
                         return check_same(existing)
-                raise ValueError('payment in progress')
+                # No row, and Stripe says the key was used with OTHER parameters (HTTP 400, not an in-flight 409):
+                # an earlier create made a PI but failed before recording it (e.g. Stripe refused the charge
+                # outright). Find that PI by its approval id, record it, and retry it on the card; never a second PI.
+                if not (isinstance(e, stripe.IdempotencyError) and e.http_status == 400):
+                    raise ValueError('payment in progress')
+                # (Stripe search is unavailable for Indian accounts: list the customer's recent PIs instead.)
+                recent = _get(self.client.v1.payment_intents.list(params={'customer': customer_id, 'limit': 100}), 'data') or []
+                found = next((pi for pi in recent if _get(pi, 'metadata', 'approval_id') == approval_id), None)
+                if found is None or _get(found, 'amount') != cents or _get(found, 'customer') != customer_id:
+                    raise ValueError('payment in progress')
+                pi_id = _get(found, 'id')
+                with self.db.durable_tx() as conn:
+                    conn.execute(
+                        'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
+                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({
+                            'approval_id': approval_id, 'buyer_id': buyer_id, 'amount_paise': amount_paise,
+                            'currency': currency, 'merchant_account_id': merchant_account_id,
+                            **({'payee': payee, 'payee_kind': payee_kind, 'payee_name': payee_name,
+                                'fee_bps': fee_bps} if ledger else {})})))
+                status, reason = settle(pi_id, retry_with=payment_method)
+                if status == 'declined':
+                    fee_cents = 0
 
         with self.db.tx() as conn:
             inserted = conn.execute(

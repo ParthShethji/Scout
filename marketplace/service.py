@@ -230,11 +230,13 @@ class Marketplace:
         maximum = need.get('_graph_policy', {}).get('maximum_amount')
         if maximum is not None and offer.price > maximum: raise ValueError('Offer above maximum price filter')
         return row
-    def submit_quote(self,rfq_id,listing_id,offer):
+    def submit_quote(self,rfq_id,listing_id,offer,asked_at=None):
+        # ``asked_at`` (internal: mock_quotes only) is when Scout asked its own in-process seller agents; their answer
+        # counts as given then, however long the model and database took to write it. External quotes use the clock.
         with self.db.tx() as c:
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(rfq_id,)))
             need,_,limits,_=self._need(c,rfq['need_id'])
-            if rfq['status']!='SEALED' or self.clock()>=dt(rfq['deadline']): raise ValueError('Quote deadline passed')
+            if rfq['status']!='SEALED' or (asked_at or self.clock())>=dt(rfq['deadline']): raise ValueError('Quote deadline passed')
             require(c.one('SELECT listing_id FROM rfq_candidates WHERE rfq_id=? AND listing_id=?',(rfq_id,listing_id)))
             self._valid(c,listing_id,offer,need,limits,check_cap=False)
             if offer.valid_until<=dt(rfq['deadline']): raise ValueError('Quote must remain valid after unsealing')
@@ -243,8 +245,10 @@ class Marketplace:
         return {'submitted':True}
     def mock_quotes(self,rfq_id):
         # Mock seller price policy runs in code and never sends private floors to a model.
+        asked_at=self.clock()  # every in-process seller is asked now; a slow answer is still an answer to this ask
         with self.db.tx() as c:
             rfq=require(c.one('SELECT * FROM rfqs WHERE rfq_id=?',(rfq_id,)))
+            if rfq['status']!='SEALED' or asked_at>=dt(rfq['deadline']): raise ValueError('Quote deadline passed')
             need,_,limits,profile=self._need(c,rfq['need_id'])
             rows=c.all('SELECT l.* FROM rfq_candidates r JOIN listings l ON r.listing_id=l.listing_id WHERE r.rfq_id=? AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.rfq_id=r.rfq_id AND q.listing_id=r.listing_id)',(rfq_id,))
         random.Random(rfq['seed']).shuffle(rows)
@@ -256,7 +260,7 @@ class Marketplace:
                 if offer is None:
                     with self.db.tx() as c: event(c,rfq_id,'seller.quote_rejected',{'listing_id':row['listing_id'],'reasons':reasons},self.clock())
                     continue
-            self.submit_quote(rfq_id,row['listing_id'],offer)
+            self.submit_quote(rfq_id,row['listing_id'],offer,asked_at=asked_at)
         return self.rfq(rfq_id)
     def rfq(self,rfq_id):
         with self.db.tx() as c:

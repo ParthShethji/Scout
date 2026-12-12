@@ -11,10 +11,26 @@ from marketplace.auth import CurrentUser, buyer_guard, current_user, operator_on
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, InvalidSuggestion, PaymentNotConfigured, seed_demo_user
 
 
+def product_onboarding_service(database, env=None, clock=None) -> OnboardingService:
+    """The product app (SCOUT_TASK_FLOW=v2, as tasks_api.flow_options) gets the sandbox Stripe card setup and the
+    taste agent. Anything else (every test) stays unconfigured, so no Stripe client is built from a loaded .env.
+    stripe_client refuses any key but sk_test_."""
+    env = os.environ if env is None else env
+    kwargs = {}
+    if env.get('SCOUT_TASK_FLOW') == 'v2':
+        from marketplace.agents.llm import llm_from_env
+        from marketplace.agents.taste import propose_taste
+        from marketplace.payments.billing import StripePaymentSetup
+        from marketplace.payments.stripe_client import stripe_client
+        kwargs = dict(payment_setup=StripePaymentSetup(database, stripe_client(env)),
+                      taste_proposer=propose_taste, llm=llm_from_env(env))
+    return OnboardingService(database, clock, **kwargs) if clock else OnboardingService(database, **kwargs)
+
+
 def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -> APIRouter:
     """``service`` and ``basket_auth`` (bearer -> basket owner) are injectable for tests."""
     if service is None:
-        service = OnboardingService(database, clock) if clock else OnboardingService(database)
+        service = product_onboarding_service(database, clock=clock)
     router = APIRouter(prefix='/api/onboarding', tags=['onboarding'])
     resolved = {}
 
