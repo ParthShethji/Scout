@@ -254,3 +254,16 @@ body{margin:0}
   .ws-empty{padding:56px 16px}
   .ws-empty h1{font-size:26px}
 }
+
+/* Autopilot card */
+.ap-card h2 { margin: 0; font-size: 1.05rem; }
+.ap-row { display: flex; gap: .75rem; align-items: flex-start; }
+.ap-spin { animation: ap-spin 1s linear infinite; flex: none; margin-top: 2px; }
+@keyframes ap-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ap-spin { animation: none; } }
+.ap-list { list-style: none; padding: 0; margin: .9rem 0; display: grid; gap: .45rem; }
+.ap-list li { display: flex; justify-content: space-between; gap: 1rem; padding-bottom: .45rem; border-bottom: 1px solid var(--ws-line, #e6e4dc); }
+.ap-list li.ap-skip { color: var(--ws-muted, #6b6b63); font-size: .9rem; }
+.ap-total { font-weight: 600; margin: .25rem 0 0; }
+.ap-actions { display: flex; gap: .5rem; margin-top: .75rem; }
+.ap-links { display: grid; gap: .25rem; margin: 1rem 0 0; font-size: .9rem; }

@@ -40,7 +40,7 @@ export interface TaskLine {
   // Display extras for online-store lines (not part of the shared contract above).
   quantity?: number; unit_price_paise?: number | null;
 }
-export interface AgentInfo { planner: 'model' | 'template'; negotiator: 'model' | 'rules' }
+export interface AgentInfo { planner: 'model' | 'template'; negotiator: 'model' | 'rules' | null }
 
 /** The same item at the other quick-commerce store, for item-level comparison. */
 export interface PickAlternative { provider: 'zepto' | 'instamart'; title: string; unit_price_paise: number | null }
@@ -109,6 +109,16 @@ export interface TaskView {
   stage: Stage; budget: Budget; settings: Settings; groups: Group[];
   lines: TaskLine[]; agent: AgentInfo;
   approval: Approval | null; receipts: Receipt[]; next_actions: NextAction[];
+  /** Autopilot run (SCOUT_AUTOPILOT): null/absent when the task is driven step by step. */
+  autopilot?: AutopilotRun | null; summary?: AutopilotSummary;
+}
+export interface AutopilotRun {
+  status: 'running' | 'awaiting_approval' | 'done' | 'stopped';
+  step: {step: string; line_id?: string} | null; reason: string | null;
+}
+export interface AutopilotSummary {
+  bought: {title: string; merchant: string | null; amount_paise: number; kind: 'deal' | 'store'}[];
+  skipped: {title: string; reason: string}[]; total_paise: number; charged_by: string;
 }
 
 export interface SellerChecked {

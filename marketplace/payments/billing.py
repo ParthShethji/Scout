@@ -140,6 +140,14 @@ class StripePaymentSetup:
         customer = self.client.v1.customers.retrieve(customer_id)
         if not _get(_get(customer, 'invoice_settings'), 'default_payment_method'):
             self.client.v1.customers.update(customer_id, params={'invoice_settings': {'default_payment_method': pm}})
+        # Indian export rule: off-session charges on a foreign card need the buyer's name and address. The card form
+        # collects them; keep a copy on the customer so every later charge (and card) can carry them.
+        if not _get(customer, 'address'):
+            billing = _get(self.client.v1.payment_methods.retrieve(pm), 'billing_details') or {}
+            name, address = _get(billing, 'name'), _get(billing, 'address')
+            if name and address and _get(address, 'line1'):
+                address = address if isinstance(address, dict) else address.to_dict()
+                self.client.v1.customers.update(customer_id, params={'name': name, 'address': address})
         return True
 
 

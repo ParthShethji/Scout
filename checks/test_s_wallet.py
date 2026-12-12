@@ -288,3 +288,58 @@ def test_live_sandbox_pay_and_refund():
                   merchant='Live', merchant_account_id=None, fee_bps=0, task_id='S2')
         assert p.status == 'succeeded' and p.payment_intent_id.startswith('pi_')
         assert w.refund(p).status == 'refunded'
+
+
+ADDRESS = {'line1': '1 MG Road', 'city': 'Bengaluru', 'postal_code': '560001', 'state': 'KA', 'country': 'IN'}
+
+
+def test_card_gets_customer_billing_details_before_charge(env):
+    db, fake, w = env
+    fake.customer_details['cus_1'] = {'name': 'Asha Rao', 'address': ADDRESS}
+    assert _pay(w).status == 'succeeded'
+    (params, pm), = [(c[2], c[3]) for c in fake.calls if c[:2] == ('payment_methods', 'update')]
+    assert pm == 'pm_card_visa' and params['billing_details'] == {'name': 'Asha Rao', 'address': ADDRESS}
+    (_, _, created, _), = fake.calls_for('payment_intents')
+    assert created['shipping'] == {'name': 'Asha Rao', 'address': ADDRESS}
+    _pay(w, approval='ap2')  # the card already has an address: no second update
+    assert len([c for c in fake.calls if c[:2] == ('payment_methods', 'update')]) == 1
+
+
+def test_failed_pi_is_reconfirmed_not_recreated(env):
+    db, fake, w = env
+    fake.intent_status = 'requires_payment_method'  # e.g. Stripe refused the first attempt (missing address)
+    assert _pay(w).status == 'declined'
+    with db.tx() as c:  # the caller's transaction rolled back the payment row; the pi: record is durable
+        c.execute("DELETE FROM agent_payments WHERE approval_id='ap1'")
+        c.execute("DELETE FROM stripe_objects WHERE key='decline:ap1'")
+    p = _pay(w)
+    assert p.status == 'succeeded'
+    assert len(fake.calls_for('payment_intents')) == 1  # never a second PaymentIntent
+    assert len(fake.calls_for('payment_intents', 'confirm')) == 1
+
+
+def test_unrecorded_pi_found_by_approval_id(env):
+    import stripe
+    db, fake, w = env
+    pis = fake.v1.payment_intents
+    pis.objs['pi_lost'] = {'id': 'pi_lost', 'object': 'payment_intent', 'amount': 2165, 'currency': 'usd',
+                           'customer': 'cus_1', 'status': 'requires_payment_method',
+                           'metadata': {'approval_id': 'ap1'}}
+    fake.create_error = stripe.IdempotencyError('Keys for idempotent requests can only be used with the same '
+                                                'parameters they were first used with.', http_status=400)
+    p = _pay(w)
+    assert p.status == 'succeeded' and p.payment_intent_id == 'pi_lost'
+    assert fake.calls_for('payment_intents', 'confirm')[0][2] == 'pi_lost'
+    with db.tx() as c:
+        assert c.one("SELECT object_id FROM stripe_objects WHERE key='pi:ap1'")['object_id'] == 'pi_lost'
+
+
+def test_unrecorded_pi_with_other_amount_is_not_used(env):
+    import stripe
+    db, fake, w = env
+    fake.v1.payment_intents.objs['pi_other'] = {'id': 'pi_other', 'amount': 999, 'currency': 'usd', 'customer': 'cus_1',
+                                                'status': 'requires_payment_method', 'metadata': {'approval_id': 'ap1'}}
+    fake.create_error = stripe.IdempotencyError('same parameters', http_status=400)
+    with pytest.raises(ValueError, match='payment in progress'):
+        _pay(w)
+    assert fake.calls_for('payment_intents', 'confirm') == []

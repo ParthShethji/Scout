@@ -6,6 +6,9 @@ body cannot be reflected back by the default validation handler.
 """
 from __future__ import annotations
 
+import logging
+import os
+
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
@@ -71,6 +74,8 @@ class SkipIn(BaseModel):
     model_config = ConfigDict(extra='forbid')
     phrase: str = Field(min_length=1, max_length=120)
 
+
+log = logging.getLogger(__name__)
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, {'code': code, 'message': message})
@@ -166,7 +171,8 @@ def flow_options(database, env=None) -> dict:
                 settlement=StripeSettlement(database, wallet), meter=StripeUsageMeter(database, client))
 
 
-def tasks_router(database, *, clock=None, env=None, service: Optional[TaskService] = None, **options) -> APIRouter:
+def tasks_router(database, *, clock=None, env=None, service: Optional[TaskService] = None, autopilot=None,
+                 **options) -> APIRouter:
     """``options`` go to TaskService (seller_verifier, zepto, sleep, planner_client...; ``providers``, ``wallet``,
     ``settlement``, ``meter`` and ``llm`` select the v2 task flow)."""
     if service is None:
@@ -176,6 +182,20 @@ def tasks_router(database, *, clock=None, env=None, service: Optional[TaskServic
         service = TaskService(database, clock=clock or (lambda: datetime.now(timezone.utc)), env=env, **options)
     tasks = service
     router = APIRouter(prefix='/api/tasks', tags=['tasks'])
+    # Autopilot (SCOUT_AUTOPILOT=1, v2 flow): a new task runs end to end with no clicks; approving finishes it.
+    if autopilot is None and (env if env is not None else os.environ).get('SCOUT_AUTOPILOT') == '1' \
+            and getattr(tasks, 'providers', None):
+        from marketplace.autopilot import Autopilot
+        autopilot = Autopilot(tasks, database)
+        try:
+            autopilot.resume_stuck()  # runs cut off by a restart are marked stopped, never left "running"
+        except Exception:
+            log.exception('could not mark interrupted autopilot runs')
+
+    def awaiting(task_id: str) -> bool:
+        from marketplace.autopilot import state
+        run = state(database, task_id)
+        return autopilot is not None and run is not None and run['status'] == 'awaiting_approval'
 
     def mine(task_id: str, user: CurrentUser = Depends(current_user)) -> str:
         party_guard(database, user, task_id)
@@ -186,7 +206,11 @@ def tasks_router(database, *, clock=None, env=None, service: Optional[TaskServic
         data = parse(CreateIn, body)
         buyer_id = data.buyer_id or user.id
         buyer_guard(database, user, buyer_id)
-        return call(tasks.create, buyer_id, data.text)
+        view = call(tasks.create, buyer_id, data.text)
+        if autopilot is not None and view.get('task_id'):
+            autopilot.start(view['task_id'])
+            view['autopilot'] = {'status': 'running', 'step': None, 'reason': None}
+        return view
 
     @router.get('')
     def listing(buyer_id: str, user: CurrentUser = Depends(current_user)):
@@ -258,6 +282,9 @@ def tasks_router(database, *, clock=None, env=None, service: Optional[TaskServic
 
     @router.post('/{task_id}/approval/approve', dependencies=[Depends(mine)])
     def approve(task_id: str):
+        if awaiting(task_id):  # one tap: approve, then the run pays and finishes
+            call(tasks.decide, task_id, True)
+            return call(autopilot.after_approval, task_id)
         return call(tasks.decide, task_id, True)
 
     @router.post('/{task_id}/approval/reject', dependencies=[Depends(mine)])

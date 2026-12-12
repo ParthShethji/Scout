@@ -455,7 +455,11 @@ export function GuardrailsStep(props: StepProps) {
 
 // ----- 5 · Payment -----------------------------------------------------------------------------------
 
-interface StripeElements {create: (type: 'payment') => {mount: (el: HTMLElement) => void; destroy: () => void}}
+interface StripeElement {mount: (el: HTMLElement) => void; destroy: () => void}
+interface StripeElements {
+  create(type: 'payment'): StripeElement;
+  create(type: 'address', o: {mode: 'billing'; defaultValues?: {address?: {country?: string}}}): StripeElement;
+}
 interface StripeJs {
   elements: (o: {clientSecret: string}) => StripeElements;
   confirmSetup: (o: {elements: StripeElements; redirect: 'if_required'}) => Promise<{error?: {message?: string}}>;
@@ -480,6 +484,7 @@ export function PaymentStep(props: StepProps) {
   const [session, setSession] = useState<{client_secret: string; publishable_key: string | null; mode: 'mock' | 'stripe'} | null>(null);
   const [stripe, setStripe] = useState<{js: StripeJs; elements: StripeElements} | null>(null);
   const mount = useRef<HTMLDivElement>(null);
+  const addressMount = useRef<HTMLDivElement>(null);
   const fail = (m: string) => setErr(new OnboardingError(m, 0, {}, m));
 
   const start = async () => {
@@ -496,7 +501,10 @@ export function PaymentStep(props: StepProps) {
     if (!stripe || !mount.current) return;
     const el = stripe.elements.create('payment');
     el.mount(mount.current);
-    return () => el.destroy();
+    // Name and billing address go with the card (Stripe India needs them for charges on foreign cards).
+    const address = addressMount.current ? stripe.elements.create('address', {mode: 'billing', defaultValues: {address: {country: 'IN'}}}) : null;
+    if (address && addressMount.current) address.mount(addressMount.current);
+    return () => { el.destroy(); address?.destroy(); };
   }, [stripe]);
 
   const save = () => run('save', async () => {
@@ -522,7 +530,7 @@ export function PaymentStep(props: StepProps) {
         </div>
       ) : (
         <div className="ob-panel">
-          {session.publishable_key ? <div ref={mount} aria-label="Card details"/>
+          {session.publishable_key ? <><div ref={mount} aria-label="Card details"/><div ref={addressMount} className="ob-address" aria-label="Name and billing address"/></>
             : session.mode === 'mock' ? <p className="ob-hint">Simulated: no card form in mock mode, so this saves a test card.</p>
               : <p className="ob-hint" role="alert">Card form unavailable: Stripe isn't configured on this server.</p>}
           <button type="button" className="ws-btn ws-btn--primary" onClick={save} disabled={!!busy || (!session.publishable_key && session.mode !== 'mock') || (!!session.publishable_key && !stripe)} aria-busy={busy === 'save'}>

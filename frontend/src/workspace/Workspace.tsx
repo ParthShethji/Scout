@@ -1,3 +1,4 @@
+import AutopilotCard from './Autopilot';
 import {ArrowRight, Check, Inbox} from 'lucide-react';
 import {MOCK} from './api';
 import CheckoutRail, {type RailActions} from './CheckoutRail';
@@ -82,12 +83,14 @@ function TaskSkeleton() {
 }
 
 export default function Workspace({tasks, tasksLoading, activeId, task, taskLoading, taskFailed, onRetry, timeline, busy, creating, actions, onCreate,
-  buyer, profile = null, onProfile}: {
+  buyer, profile = null, onProfile, onTask}: {
   tasks: TaskSummary[] | null; tasksLoading: boolean; activeId: string | null;
   task: TaskView | null; taskLoading: boolean; taskFailed: boolean; onRetry: () => void; timeline: TimelineView | null | undefined;
   busy: string | null; creating: boolean; actions: WorkspaceActions; onCreate: (text: string) => Promise<boolean>;
   /** Onboarding: the profile chip, the post-task suggestions card and the rail's default approval mode. */
   buyer?: string; profile?: OnboardingState | null; onProfile?: (s: OnboardingState) => void;
+  /** Autopilot approve/reject returns the updated task. */
+  onTask: (t: TaskView) => void;
 }) {
   const realNow = useNow(30_000);
   const now = MOCK && task ? mockNow(task.created_at) : realNow;
@@ -126,10 +129,10 @@ export default function Workspace({tasks, tasksLoading, activeId, task, taskLoad
               <Stepper task={task}/>
             </section>
             {task.stage === 'done' && buyer && onProfile && <SuggestionsCard key={task.task_id} buyer={buyer} taskId={task.task_id} onState={onProfile}/>}
-            <SourceGroups task={task} busy={busy} actions={actions}/>
+            {task.autopilot ? <AutopilotCard task={task} onTask={onTask}/> : <SourceGroups task={task} busy={busy} actions={actions}/>}
             <Activity task={task} timeline={timeline} now={now}/>
           </main>
-          <CheckoutRail task={task} busy={busy} actions={actions} profileMode={stepData(profile, 'guardrails')?.approval_mode ?? null}/>
+          {!task.autopilot && <CheckoutRail task={task} busy={busy} actions={actions} profileMode={stepData(profile, 'guardrails')?.approval_mode ?? null}/>}
         </>
       )}
     </div>

@@ -55,6 +55,17 @@ class _Resource:
         self.objs[obj_id]['status'] = 'canceled'
         return self.objs[obj_id]
 
+    def confirm(self, obj_id, params=None, options=None):
+        self._fake.calls.append((self._name, 'confirm', obj_id, params))
+        self.objs[obj_id]['status'] = self._fake.confirm_status
+        self._fake.retrieve_status.pop(obj_id, None)
+        return dict(self.objs[obj_id])
+
+    def list(self, params=None, options=None):
+        self._fake.calls.append((self._name, 'list', params, None))
+        customer = (params or {}).get('customer')
+        return {'data': [dict(o) for o in self.objs.values() if customer in (None, o.get('customer'))], 'has_more': False}
+
 
 class _Listable(_Resource):
     def list(self, params=None, options=None):
@@ -91,18 +102,32 @@ class _Customers(_Resource):
     def retrieve(self, customer_id, params=None, options=None):
         self._fake.calls.append(('customers', 'retrieve', customer_id, None))
         pm = self._fake.payment_methods.get(customer_id, 'pm_card_visa')
-        return {'id': customer_id, 'invoice_settings': {'default_payment_method': pm}}
+        return {'id': customer_id, 'invoice_settings': {'default_payment_method': pm},
+                **self._fake.customer_details.get(customer_id, {})}
 
     def update(self, customer_id, params=None, options=None):
         self._fake.calls.append(('customers', 'update', params, options))
-        pm = ((params or {}).get('invoice_settings') or {}).get('default_payment_method')
-        self._fake.payment_methods[customer_id] = pm
+        params = params or {}
+        if 'invoice_settings' in params:
+            self._fake.payment_methods[customer_id] = (params['invoice_settings'] or {}).get('default_payment_method')
+        details = {k: params[k] for k in ('name', 'address') if k in params}
+        if details:
+            self._fake.customer_details.setdefault(customer_id, {}).update(details)
         return {'id': customer_id}
 
 
 class _PaymentMethods:
     def __init__(self, fake):
         self._fake = fake
+
+    def retrieve(self, pm_id, params=None, options=None):
+        self._fake.calls.append(('payment_methods', 'retrieve', pm_id, None))
+        return {'id': pm_id, 'type': 'card', 'billing_details': self._fake.card_billing.get(pm_id, {})}
+
+    def update(self, pm_id, params=None, options=None):
+        self._fake.calls.append(('payment_methods', 'update', params, pm_id))
+        self._fake.card_billing[pm_id] = (params or {}).get('billing_details') or {}
+        return {'id': pm_id}
 
     def list(self, params=None, options=None):
         self._fake.calls.append(('payment_methods', 'list', params, None))
@@ -138,7 +163,10 @@ class FakeStripe:
         self.payment_methods = {}  # customer_id -> default payment method (default pm_card_visa)
         self.intent_status, self.conflicts = 'succeeded', 0
         self.conflict_as_409 = False
-        self.create_error = None  # an exception PaymentIntent create raises (e.g. Stripe refusing the charge outright)
+        self.create_error = None
+        self.customer_details = {}  # customer_id -> {'name', 'address'}
+        self.card_billing = {}  # pm id -> billing_details
+        self.confirm_status = 'succeeded'  # status after payment_intents.confirm  # an exception PaymentIntent create raises (e.g. Stripe refusing the charge outright)
         self.retrieve_status = {}  # pi id -> status returned by retrieve (simulates later state)
         self.v1 = _V1(self)
 

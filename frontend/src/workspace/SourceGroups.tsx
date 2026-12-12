@@ -26,6 +26,7 @@ export function SandboxTag() {
 /** Says whether the plan / negotiation came from the model or from the built-in fallback. */
 export function AgentBadge({kind, value}: {kind: 'plan' | 'negotiation'; value: AgentInfo['planner'] | AgentInfo['negotiator']}) {
   const model = value === 'model';
+  if (value == null) return null;  // nothing has been negotiated yet: no badge
   return (
     <span className={'ws-agentbadge ' + (model ? 'ws-agentbadge--model' : 'ws-agentbadge--fallback')}
       title={model ? `This ${kind} was written by the AI model` : `The AI model was unavailable or its answer was rejected; Scout used its ${value === 'template' ? 'template' : 'rules'}`}>

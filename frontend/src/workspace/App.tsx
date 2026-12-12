@@ -154,6 +154,18 @@ export default function App() {
     } catch (e) { setBanner(friendlyError(e)); return false; } finally { setCreating(false); }
   }, [buyer, reloadTasks]);
 
+  // Autopilot: while the agent works, refresh the task and its timeline every 2 seconds.
+  const running = task?.autopilot?.status === 'running' ? task.task_id : null;
+  useEffect(() => {
+    if (!running || MOCK) return;
+    const timer = window.setInterval(() => {
+      tasksApi.get(running).then(t => { if (t.task_id === running) setTask(t); if (t.autopilot?.status !== 'running') reloadTasks(); })
+        .catch(() => undefined);
+      loadTimeline(running);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [running, loadTimeline, reloadTasks]);
+
   const id = task?.task_id ?? '';
   const actions: WorkspaceActions = {
     source: line => act('source:' + line, () => tasksApi.source(id, line)),
@@ -213,7 +225,7 @@ export default function App() {
             </div>
           ) : <Workspace tasks={tasks} tasksLoading={tasksLoading} activeId={activeId} task={task && task.task_id === activeId ? task : null}
             taskLoading={taskLoading} taskFailed={taskFailed} onRetry={() => { setBanner(null); setRetry(n => n + 1); }} timeline={timeline} busy={busy} creating={creating} actions={actions} onCreate={onCreate}
-            buyer={buyer} profile={profile} onProfile={setProfile}/>}
+            buyer={buyer} profile={profile} onProfile={setProfile} onTask={applyTask}/>}
         </>
       );
   }

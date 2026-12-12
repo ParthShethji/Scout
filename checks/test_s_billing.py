@@ -342,3 +342,17 @@ def test_plan_entitlement_lifecycle(env):
     assert plan_for('b1', db=db) == 'plus'
     _post(c, _sub_event('s4', 'customer.subscription.deleted', 'canceled'))
     assert plan_for('b1', db=db) == 'free'
+
+
+def test_card_billing_details_copied_to_customer(env):
+    from marketplace.payments.billing import StripePaymentSetup
+    db, fake = env
+    ps = StripePaymentSetup(db, fake)
+    fake.attached_pms['cus_1'] = 'pm_with_address'
+    address = {'line1': '1 MG Road', 'city': 'Bengaluru', 'postal_code': '560001', 'state': 'KA', 'country': 'IN'}
+    fake.card_billing['pm_with_address'] = {'name': 'Asha Rao', 'address': address}
+    assert ps.verify_setup('cus_1') is True
+    assert fake.customer_details['cus_1'] == {'name': 'Asha Rao', 'address': address}
+    fake.attached_pms['cus_2'] = 'pm_bare'  # a card without billing details: no name/address update
+    ps.verify_setup('cus_2')
+    assert 'cus_2' not in fake.customer_details

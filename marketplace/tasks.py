@@ -1221,10 +1221,14 @@ class _FlowV2:
         quick_paise = cart.subtotal_paise if cart else 0
         online_paise = sum(carts[n].subtotal_paise for n in ONLINE_STORES if n in carts)
         committed = local_paise + quick_paise + online_paise
-        try:
-            total = self._guardrails(buyer).monthly_cap_paise
+        guard = step_data(self._profile(buyer), 'guardrails') or {}
+        try:  # the buyer's party budget is this task's budget; the monthly cap only when none is set
+            total = guard.get('party_budget_paise') or self._guardrails(buyer).monthly_cap_paise
         except TaskError:
             total = 0
+        item_cap = guard.get('per_item_cap_paise') or 0
+        for l in local_lines + quick_lines:  # "up to" per line: the most any one item may cost
+            l['budget_share_paise'] = item_cap
         parts = self._v2_parts(task, live=False)
         negotiated = task.latest(NEGOTIATED_KIND)
         view = {'task_id': task.task_id, 'buyer_id': buyer, 'title': plan.request_text[:60] or 'Task',
@@ -1239,7 +1243,8 @@ class _FlowV2:
                                                                                    for n in ONLINE_STORES)}],
                 'lines': lines,
                 'agent': {'planner': plan.planner,
-                          'negotiator': 'model' if (negotiated or {}).get('negotiator') == 'grok' else 'rules'},
+                          'negotiator': None if negotiated is None else
+                          'model' if negotiated.get('negotiator') == 'grok' else 'rules'},
                 'approval': approval, 'receipts': receipts}
         view['stage'], view['next_actions'] = _stage(local_lines, quick_lines + online_lines, approval, receipts,
                                                      bool(parts))
@@ -1538,6 +1543,9 @@ class TaskService(_FlowV2):
         first = next((o['price_paise'] for o in offers if o['by'] == 'seller'), None)
         agreed = int(deal['amount']) if deal and deal['state'] in LIVE_DEAL_STATES else None
         open_thread = thread is not None and deal is None and thread['status'] in ('NEGOTIATING', 'EXHAUSTED')
+        from marketplace.autopilot import state as autopilot_state
+        if autopilot_state(self.db, task_id) is not None:  # the agents negotiate on their own: read-only transcript
+            open_thread = False
         return {'task_id': task_id, 'line_id': line_id, 'title': kind.title(line) if kind else _line_title(line),
                 'detail': kind.detail(line) if kind else '', 'status': status,
                 'sellers': self._sellers_checked(line, s),
@@ -1932,7 +1940,8 @@ class TaskService(_FlowV2):
     def view(self, task_id: str, live: bool = True) -> dict:
         task = self.load(task_id)
         if isinstance(task, FlowTask):
-            return self._v2_view(task)
+            from marketplace.autopilot import attach
+            return attach(self, self._v2_view(task))
         locals_ = self._local_lines(task)
         local_lines = [self._local_view(l, r, s) for l, r, s in locals_]
         cart = self._live_cart(task, live)
