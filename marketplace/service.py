@@ -411,8 +411,12 @@ class Marketplace:
         record=self.sellers.record(row['agent_id'])
         if record is not None:
             check=self.sellers.verify(record,c)
-            if not check.verified:
-                reasons+=['seller failed verification: '+r for r in check.reasons] or ['seller failed verification']
+        else:  # any other seller (a business's listing) is verified against the agents registry too
+            from types import SimpleNamespace
+            from marketplace.sellers.verification import registry_verifier
+            check=registry_verifier(c,SimpleNamespace(seller_id=row['agent_id']))
+        if not check.verified:
+            reasons+=['seller failed verification: '+r for r in check.reasons] or ['seller failed verification']
         return reasons
     def _refuse_offer(self,c,t,rfq,reasons):
         self._message(c,t['thread_id'],'system',('Offer refused: '+'; '.join(reasons)+'. Nothing was agreed or paid.')[:1000])

@@ -17,7 +17,7 @@ from marketplace.payments.stripe_client import SCOUT_ENV
 log = logging.getLogger(__name__)
 
 _HANDLED_PREFIXES = ('payment_intent.', 'invoice.')
-_HANDLED = ('checkout.session.completed', 'billing.credit_grant.created',
+_HANDLED = ('account.updated', 'checkout.session.completed', 'billing.credit_grant.created',
             'customer.subscription.updated', 'customer.subscription.deleted')
 
 
@@ -53,7 +53,11 @@ def _process(db, evt: dict) -> dict:
         event(conn, customer or obj.get('id') or evt['id'], f'stripe.{kind}',
               {'stripe_event_id': evt['id'], 'object_id': obj.get('id'), 'customer': customer},
               datetime.now(timezone.utc))
-        if kind == 'checkout.session.completed':
+        if kind == 'account.updated':
+            if (obj.get('metadata') or {}).get('scout_env') == SCOUT_ENV and obj.get('charges_enabled') is True:
+                from marketplace.business import promote_account
+                promote_account(conn, obj['id'])  # probation business -> active; nothing else is ever reactivated
+        elif kind == 'checkout.session.completed':
             problem = _session_problem(conn, obj, customer)
             if problem:
                 log.warning('refused credit grant/plan for session %s: %s', obj.get('id'), problem)

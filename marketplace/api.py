@@ -36,7 +36,8 @@ def create_app(db=None, service=None, task_options=None):
     @app.exception_handler(ValueError)
     async def invalid(request:Request,exc:ValueError):
         return JSONResponse(status_code=409,content={'detail':str(exc)})
-    from marketplace.onboarding_api import onboarding_router; app.include_router(onboarding_router(database))
+    from marketplace.onboarding_api import business_router, onboarding_router; app.include_router(onboarding_router(database))
+    app.include_router(business_router(database))
     from marketplace.taste_store import taste_router; app.include_router(taste_router(database))
     from marketplace.approvals_api import approvals_router; app.include_router(approvals_router(database))
     from marketplace.party_api import party_router; app.include_router(party_router(database))

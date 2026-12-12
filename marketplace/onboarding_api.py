@@ -4,10 +4,10 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 
-from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
+from marketplace.auth import CurrentUser, buyer_guard, current_user, operator_only, require_owner
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, InvalidSuggestion, PaymentNotConfigured, seed_demo_user
 
 
@@ -113,5 +113,91 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
     def answer(buyer_id: str, data: dict[str, Any] = Body(...)):
         # {"task_id": ..., "ids": ["flavour:chocolate"], "save": true}; save=false is "Not now".
         return call(service.answer_task_suggestions, buyer_id, data)
+
+    return router
+
+
+def business_router(database, *, client=None, base_url=None, env=None, clock=None) -> APIRouter:
+    """Business sign-up path: details, CSV catalog, persona, Connect payout. Owner-only (everything is ``/me``).
+
+    No response, at any depth, carries a seller floor; errors are ``{"detail": {"code", "message", ...}}`` and
+    never echo submitted values. ``client`` (a Stripe client) and ``base_url`` are injectable for tests.
+    """
+    from fastapi.responses import PlainTextResponse
+    from marketplace.business import MAX_CSV_BYTES, BusinessError, BusinessService
+    kwargs = {'clock': clock} if clock else {}
+    service = BusinessService(database, client=client, base_url=base_url, env=env, **kwargs)
+    router = APIRouter(prefix='/api/business', tags=['business'])
+
+    def call(fn, *args):
+        try:
+            return fn(*args)
+        except BusinessError as exc:
+            raise HTTPException(exc.status, {'code': exc.code, 'message': exc.message, **exc.extra}) from None
+
+    @router.post('')
+    def signup(response: Response, data: Any = Body(None), user: CurrentUser = Depends(current_user)):
+        view, created = call(service.signup, user.id, data)
+        response.status_code = 201 if created else 200
+        return view
+
+    @router.post('/{agent_id}/promote')
+    def promote_business(agent_id: str, _=Depends(operator_only)):
+        from marketplace.business import promote
+        with database.tx() as c:
+            if not promote(c, agent_id):
+                raise HTTPException(404, {'code': 'not_promotable', 'message': 'No business on probation with that id'})
+        return {'business_id': agent_id, 'status': 'active'}
+
+    @router.get('/registry')
+    def registry(user: CurrentUser = Depends(current_user)):
+        from marketplace.sellers.registry import public_registry
+        with database.tx() as c:
+            return {'sellers': public_registry(c)}
+
+    @router.get('/me')
+    def me(user: CurrentUser = Depends(current_user)): return call(service.me, user.id)
+
+    @router.put('/me')
+    def details(data: Any = Body(None), user: CurrentUser = Depends(current_user)):
+        return call(service.update_details, user.id, data)
+
+    @router.post('/me/catalog/import')
+    async def import_catalog(request: Request, user: CurrentUser = Depends(current_user)):
+        declared = request.headers.get('content-length')
+        if declared and declared.isdigit() and int(declared) > MAX_CSV_BYTES:
+            raise HTTPException(413, {'code': 'too_large', 'message': 'The file is too large (limit 1 MB)'})
+        raw = b''
+        async for chunk in request.stream():
+            raw += chunk
+            if len(raw) > MAX_CSV_BYTES:
+                raise HTTPException(413, {'code': 'too_large', 'message': 'The file is too large (limit 1 MB)'})
+        return call(service.import_csv, user.id, raw)
+
+    @router.get('/me/catalog')
+    def catalog(user: CurrentUser = Depends(current_user)): return call(service.catalog, user.id)
+
+    @router.get('/me/catalog.csv')
+    def catalog_csv(user: CurrentUser = Depends(current_user)):
+        return Response(call(service.export_csv, user.id), media_type='text/csv; charset=utf-8',
+                        headers={'content-disposition': 'attachment; filename="catalog.csv"'})
+
+    @router.get('/me/catalog/{listing_id}')
+    def item(listing_id: str, user: CurrentUser = Depends(current_user)):
+        return call(service.item, user.id, listing_id)
+
+    @router.put('/me/catalog/{listing_id}')
+    def update_item(listing_id: str, data: Any = Body(None), user: CurrentUser = Depends(current_user)):
+        return call(service.update_item, user.id, listing_id, data)
+
+    @router.get('/me/persona')
+    def get_persona(user: CurrentUser = Depends(current_user)): return call(service.get_persona, user.id)
+
+    @router.put('/me/persona')
+    def put_persona(data: Any = Body(None), user: CurrentUser = Depends(current_user)):
+        return call(service.set_persona, user.id, data)
+
+    @router.post('/me/payout')
+    def payout(user: CurrentUser = Depends(current_user)): return call(service.payout, user.id)
 
     return router

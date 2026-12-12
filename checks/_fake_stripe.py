@@ -4,7 +4,7 @@ from __future__ import annotations
 import stripe
 
 _PREFIX = {'accounts': 'acct', 'payment_intents': 'pi', 'refunds': 're', 'customers': 'cus', 'setup_intents': 'seti',
-           'meters': 'mtr', 'prices': 'price', 'sessions': 'cs'}
+           'meters': 'mtr', 'prices': 'price', 'sessions': 'cs', 'account_links': 'al'}
 
 
 class _Resource:
@@ -35,6 +35,8 @@ class _Resource:
             obj['client_secret'] = f"{obj['id']}_secret_fake"
         if self._name == 'sessions':
             obj['url'] = f"https://checkout.stripe.test/{obj['id']}"
+        if self._name == 'account_links':
+            obj['url'] = f"https://connect.stripe.test/setup/{obj['id']}"
         if key:
             cache[key] = obj
         self.objs[obj['id']] = obj
@@ -116,6 +118,7 @@ class _SetupIntents(_Listable):
 class _V1:
     def __init__(self, fake):
         self.accounts = _Resource(fake, 'accounts')
+        self.account_links = _Resource(fake, 'account_links')
         self.payment_intents = _Resource(fake, 'payment_intents')
         self.refunds = _Resource(fake, 'refunds')
         self.customers = _Customers(fake, 'customers')
