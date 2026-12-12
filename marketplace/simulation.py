@@ -1207,6 +1207,8 @@ class WorldV2:
         service.save_step(buyer, 'guardrails', guard)
         with self.db.tx() as c:
             c.execute('UPDATE buyer_agents SET stripe_customer_id=? WHERE buyer_id=?', (customer, buyer))
+            from marketplace.payments.topup import credit_topup  # the wallet is enforced: fund it
+            credit_topup(c, session_id=f'cs_sim2_{self.seed}_{sc["index"]}', buyer_id=buyer, amount_paise=5_000_000)
         return {'buyer': buyer, 'customer': customer, 'guard': guard, 'onboarding': service}
 
     def build(self, sc: dict) -> SimpleNamespace:

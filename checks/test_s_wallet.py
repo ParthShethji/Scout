@@ -19,7 +19,7 @@ def _db_with_buyer(db, bid='b1', cus='cus_1'):
 
 def _wallet(db, fake):
     from marketplace.payments.wallet import StripeAgentWallet
-    return StripeAgentWallet(db, fake, inr_per_usd=RATE)
+    return StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False)
 
 
 def _pay(w, approval='ap1', paise=184000, merchant='Cake Co', acct=None, fee_bps=500, **kw):
@@ -281,7 +281,7 @@ def test_live_sandbox_pay_and_refund():
     client.v1.customers.update(cus.id, params={'invoice_settings': {'default_payment_method': 'pm_card_visa'}})
     with isolated_database() as db:
         _db_with_buyer(db, 'b1', cus.id)
-        w = StripeAgentWallet(db, client, inr_per_usd=RATE)
+        w = StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False)
         p = w.pay(buyer_id='b1', approval_id='live-' + uuid.uuid4().hex[:8], amount_paise=184000,
                   merchant='Live', merchant_account_id=None, fee_bps=0, task_id='S2')
         assert p.status == 'succeeded' and p.payment_intent_id.startswith('pi_')

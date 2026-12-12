@@ -1,5 +1,5 @@
 // Mock data for ?mock=1 — mirrors the design screens. Shared by all workspace screens; do not edit per screen.
-import type {Credits, NegotiationView, TaskSummary, TaskView, TimelineView, Watch} from './types';
+import type {Credits, Wallet, NegotiationView, TaskSummary, TaskView, TimelineView, Watch} from './types';
 
 const T = 'party-demo0001';
 const at = (min: number) => new Date(Date.UTC(2026, 11, 5, 13, 30 + min)).toISOString();
@@ -102,6 +102,7 @@ export const timeline: TimelineView = {
   money: {in_escrow_paise: 0, paid_out_paise: 205000, refunded_paise: 0},
 };
 
+export const wallet: Wallet = {balance_paise: 120000, currency: 'INR', min_topup_paise: 10000, max_topup_paise: 1000000};
 export const credits: Credits = {balance: 42, plan: 'free'};
 
 export const watches: Watch[] = [

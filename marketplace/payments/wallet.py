@@ -9,6 +9,7 @@ import stripe
 
 from marketplace.core.contracts import AgentPayment, paise_to_cents
 from marketplace.payments.stripe_client import SCOUT_ENV
+from marketplace.payments.topup import wallet_balance
 
 
 def _get(obj, *path):
@@ -22,13 +23,24 @@ def _get(obj, *path):
 _sleep = time.sleep
 
 
+class InsufficientWalletBalance(ValueError):
+    """The wallet cannot cover this payment; raised before any Stripe call. Carries a code only, never amounts."""
+    code = 'insufficient_wallet_balance'
+
+    def __init__(self):
+        super().__init__(self.code)
+
+
 class StripeAgentWallet:
     """One direct charge per approval. A declined approval (card decline, requires_action or another
     non-succeeded status) is final: retrying needs a new approval. A processing PI stores no payment row,
     but its id is kept under stripe_objects key pi:{approval_id} so a later pay() re-checks it, never recreates."""
 
-    def __init__(self, db, client, *, inr_per_usd: Decimal):
+    def __init__(self, db, client, *, inr_per_usd: Decimal, enforce_balance: bool = True):
+        # enforce_balance=False exists only for legacy test fixtures that pay without a top-up; every app
+        # construction path leaves it True.
         self.db, self.client, self.inr_per_usd = db, client, Decimal(inr_per_usd)
+        self.enforce_balance = enforce_balance
 
     def _stored(self, conn, approval_id: str) -> AgentPayment | None:
         row = conn.one('SELECT * FROM agent_payments WHERE approval_id=?', (approval_id,))
@@ -62,6 +74,13 @@ class StripeAgentWallet:
         with self.db.tx() as conn:
             existing = self._stored(conn, approval_id)
             buyer = conn.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
+            pending = conn.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{approval_id}',))
+            # A replay and a re-check of an already created PI are not new spending; only a brand new charge needs
+            # the balance. Same connection and transaction as the charge's own writes (a bound wallet runs inside
+            # the pay transaction holding the schema-wide lock), so two payments cannot both pass.
+            if existing is None and pending is None and self.enforce_balance \
+                    and amount_paise > wallet_balance(conn, buyer_id):
+                raise InsufficientWalletBalance()
         if existing is not None:
             return check_same(existing)
         cents = paise_to_cents(amount_paise, self.inr_per_usd)
@@ -83,8 +102,6 @@ class StripeAgentWallet:
                 raise ValueError('payment processing, reconcile via webhook')
             return 'declined', st or 'unknown'
 
-        with self.db.tx() as conn:
-            pending = conn.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{approval_id}',))
         reason = None
         if pending is not None:
             # A PI was already created for this approval (e.g. processing): never create a second one.
@@ -117,7 +134,7 @@ class StripeAgentWallet:
                 with self.db.durable_tx() as conn:
                     conn.execute(
                         'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
-                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id})))
+                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id, 'buyer_id': buyer_id, 'amount_paise': amount_paise})))
                 # A replayed create can be stale, so always re-read the PI.
                 status, reason = settle(pi_id)
                 if status == 'declined':

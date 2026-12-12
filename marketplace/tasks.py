@@ -55,6 +55,7 @@ from marketplace.onboarding import step_data
 from marketplace.party_api import PRIVATE_KIND, PUBLIC_KIND, PartyService
 from marketplace.party_checkout import CAKE_SCOPE, STORE_SCOPE, PartyCheckout, store_component, zepto_lines
 from marketplace.party_planner import PartyPlan
+from marketplace.payments.wallet import InsufficientWalletBalance
 from marketplace.sellers import SELLERS, SellerDesk
 from marketplace.sellers.seed import CAKE_CATEGORY
 from marketplace.service import Marketplace, deal_content_hash
@@ -251,6 +252,7 @@ QUICK_STORES, ONLINE_STORES = ('zepto', 'instamart'), ('shopify',)
 STORE_LABELS = {'zepto': 'Zepto', 'instamart': 'Instamart', 'shopify': 'Shopify stores'}
 OUT_OF_CREDITS = 'You are out of credits; buy credits so your agent can keep searching and negotiating'
 PAYMENT_REFUSED = 'Payment refused by your current limits; nothing was charged'
+INSUFFICIENT_WALLET = 'Your Scout wallet balance is too low for this payment; add money and try again'
 PAYMENT_PENDING = ('The payment is still being confirmed. Approve again to retry; '
                    'Scout re-checks the same payment and never charges twice')
 OVER_LIMITS = 'This is outside your current limits; change the cart or your limits'
@@ -928,6 +930,9 @@ class _FlowV2:
             except GuardrailsRefused as refused:
                 self._refused(task, part['scope'], refused.reasons)
                 raise TaskError('payment_refused', PAYMENT_REFUSED) from None
+        # 1b. The wallet must cover every part, checked BEFORE any approval is consumed so the user can top up and
+        #     execute again with the same approvals. The authoritative check is the wallet's own, inside each charge.
+        self._ensure_wallet_covers(buyer, sum(part['total_paise'] for part in parts))
         # 2. Pay each part; the guardrails are checked again inside the charge's own transaction.
         refused_any = False
         for part in parts:
@@ -936,6 +941,14 @@ class _FlowV2:
         if refused_any:
             raise TaskError('payment_refused', PAYMENT_REFUSED)
         return self.view(task.task_id)
+
+    def _ensure_wallet_covers(self, buyer: str, total_paise: int) -> None:
+        if not getattr(self.wallet, 'enforce_balance', False):
+            return
+        from marketplace.payments.topup import wallet_balance
+        with self.db.tx() as c:
+            if total_paise > wallet_balance(c, buyer):
+                raise TaskError('insufficient_wallet_balance', INSUFFICIENT_WALLET, 402)
 
     def _store_wallet_key(self, task: 'FlowTask', part: dict) -> str:
         """Stable wallet key for one store part: the same task, store and cart always reuse one Stripe idempotency
@@ -969,6 +982,8 @@ class _FlowV2:
             self.approvals.void(approval.approval_id, now=now)
             self._refused(task, part['scope'], refused.reasons)
             return False
+        except InsufficientWalletBalance:  # lost a race for the balance: no PI exists; the approval is not voided
+            raise TaskError('insufficient_wallet_balance', INSUFFICIENT_WALLET, 402) from None
         except Exception:
             with self.db.tx() as c:
                 created = c.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{key}',))
@@ -1039,6 +1054,8 @@ class _FlowV2:
         except GuardrailsRefused as refused:
             self._refused(task, CAKE_SCOPE, refused.reasons)
             return False
+        except InsufficientWalletBalance:
+            raise TaskError('insufficient_wallet_balance', INSUFFICIENT_WALLET, 402) from None
         finally:
             self.guarded.context.pop(deal_id, None)
         from marketplace.core.contracts import AgentPayment

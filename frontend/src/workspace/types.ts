@@ -90,6 +90,7 @@ export interface Receipt {
   dashboard_url: string; // https://dashboard.stripe.com/test/...
 }
 
+export interface Wallet { balance_paise: number; currency: 'INR'; min_topup_paise: number; max_topup_paise: number }
 export interface Credits { balance: number; plan: 'free' | 'plus' }
 export interface Watch {
   watch_id: string; phrase: string; provider: Provider; target_price_paise?: number; restock: boolean;

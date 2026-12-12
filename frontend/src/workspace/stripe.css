@@ -39,3 +39,14 @@
 .ws-watch__row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border:1px solid var(--track);border-radius:var(--radius-sm);padding:10px 14px}
 .ws-watch__what{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
 .ws-watch__what strong{font-size:14px}
+
+/* wallet chip and top-up dialog */
+.ws-wallet{display:inline-flex;align-items:center;gap:8px;position:relative}
+.ws-wallet__chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-ink);background:var(--primary-soft);border-radius:999px;padding:7px 12px;white-space:nowrap}
+.ws-wallet__note{font-size:12px;color:var(--muted)}
+.ws-wallet__err{font-size:12px;color:var(--refused-ink)}
+.ws-topup{position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:min(320px,90vw);background:var(--white);border-radius:12px;box-shadow:var(--shadow-dialog);padding:16px;display:flex;flex-direction:column;gap:10px}
+.ws-topup__h{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.ws-topup__field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.ws-topup__field input{min-height:44px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 12px;font:inherit;font-size:14px;color:var(--ink);background:var(--white)}
+.ws-topup__actions{display:flex;gap:8px;justify-content:flex-end}

@@ -13,11 +13,13 @@ from starlette.concurrency import run_in_threadpool
 
 from marketplace.payments.billing import CREDIT_PACKS, _insert_object, grant_credits, set_plan
 from marketplace.payments.stripe_client import SCOUT_ENV
+from marketplace.payments.topup import TOPUP_KIND, credit_topup, topup_problem
 
 log = logging.getLogger(__name__)
 
 _HANDLED_PREFIXES = ('payment_intent.', 'invoice.')
-_HANDLED = ('account.updated', 'checkout.session.completed', 'billing.credit_grant.created',
+_HANDLED = ('account.updated', 'checkout.session.completed', 'checkout.session.async_payment_succeeded',
+            'checkout.session.async_payment_failed', 'billing.credit_grant.created',
             'customer.subscription.updated', 'customer.subscription.deleted')
 
 
@@ -34,6 +36,8 @@ def _session_problem(conn, obj: dict, customer: str | None) -> str | None:
         return 'customer mismatch'
     if not conn.one('SELECT 1 AS x FROM buyer_agents WHERE stripe_customer_id=?', (customer,)):
         return 'unknown customer'
+    if meta.get('kind') == TOPUP_KIND:
+        return topup_problem(obj)  # a wallet top-up is never judged as a credit pack, whatever else it carries
     if obj.get('mode') == 'payment':
         pack = meta.get('pack')
         if pack not in CREDIT_PACKS:
@@ -57,10 +61,16 @@ def _process(db, evt: dict) -> dict:
             if (obj.get('metadata') or {}).get('scout_env') == SCOUT_ENV and obj.get('charges_enabled') is True:
                 from marketplace.business import promote_account
                 promote_account(conn, obj['id'])  # probation business -> active; nothing else is ever reactivated
-        elif kind == 'checkout.session.completed':
+        elif kind == 'checkout.session.async_payment_failed':
+            log.warning('async payment failed for session %s; nothing credited', obj.get('id'))
+        elif kind in ('checkout.session.completed', 'checkout.session.async_payment_succeeded'):
             problem = _session_problem(conn, obj, customer)
             if problem:
                 log.warning('refused credit grant/plan for session %s: %s', obj.get('id'), problem)
+            elif (obj.get('metadata') or {}).get('kind') == TOPUP_KIND:
+                if obj.get('payment_status') == 'paid':  # amount_total comes from the signed event, not the client
+                    buyer = conn.one('SELECT buyer_id FROM buyer_agents WHERE stripe_customer_id=?', (customer,))
+                    credit_topup(conn, session_id=obj['id'], buyer_id=buyer['buyer_id'], amount_paise=obj['amount_total'])
             elif obj.get('mode') == 'payment' and obj.get('payment_status') == 'paid':
                 grant_credits(conn, session_id=obj['id'], customer_id=customer, pack=obj['metadata']['pack'])
             elif obj.get('mode') == 'subscription' and obj.get('payment_status') in ('paid', 'no_payment_required'):
