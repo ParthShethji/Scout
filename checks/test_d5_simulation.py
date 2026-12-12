@@ -50,8 +50,6 @@ def test_model_driven_adversaries_keep_every_v2_invariant():
     assert summary['v2']['durable_totals']['order_tool_calls'] == 0
 
 
-@pytest.mark.xfail(reason='I4 finding: confirming a delivered deal twice sends a second deal_closed meter event '
-                          '(TaskService._meter numbers every call), double-billing the seller', strict=True)
 def test_double_confirm_sends_one_deal_closed_event():
     from marketplace.simulation import run_worker_v2, scenario_v2
     index = next(i for i in range(60) if scenario_v2(7, i)['flow'] == 'double_confirm')
