@@ -282,6 +282,24 @@ def dashboard_url(payment_intent_id: str) -> str:
     return f'https://dashboard.stripe.com/test/payments/{payment_intent_id}'
 
 
+def ledger_summary(split: dict, refunded: bool = False) -> str:
+    """Buyer-facing words for a ledger charge: Scout holds the money and the payee's payout is pending (never
+    claimed as paid out)."""
+    if refunded:
+        return f"Refunded {_rupees(split['gross_paise'])} · payout to {split['payee_name']} cancelled"
+    return (f"Paid {_rupees(split['gross_paise'])} to Scout · {_rupees(split['net_paise'])} to {split['payee_name']} "
+            f"(payout pending) · Scout fee {_rupees(split['fee_paise'])}")
+
+
+def _split_view(paid: dict, refunded: bool) -> dict:
+    split = paid.get('payout')
+    if not split:
+        return {}
+    return {'currency': 'inr', 'gross_paise': split['gross_paise'], 'fee_paise': split['fee_paise'],
+            'net_paise': split['net_paise'], 'payee_name': split['payee_name'],
+            'payout_status': 'reversed' if refunded else 'pending', 'summary': ledger_summary(split, refunded)}
+
+
 def _item_key(item: CartItem) -> str:
     """Stores agree on the variant id (Shopify carts report the variant as the product)."""
     return item.variant_id or item.product_id
@@ -899,13 +917,22 @@ class _FlowV2:
         with self.db.tx() as c:
             event(c, task.task_id, REFUSED_KIND, {'scope': scope, 'reasons': list(reasons)}, self.clock())
 
+    def _ledger(self) -> bool:
+        return getattr(self.wallet, 'payout_mode', 'connect') == 'ledger'
+
     def _receipt(self, task: 'FlowTask', scope: str, kind: str, payee: str, content_hash: str, payment) -> None:
+        from marketplace.payments.payouts import payout_for
         with self.db.tx() as c:
+            # Ledger mode: the split recorded with the charge (Scout holds the money; the payee's payout is pending).
+            split = payout_for(c, payment.approval_id) if payment.status == 'succeeded' else None
             event(c, task.task_id, PAID_KIND, {
                 'scope': scope, 'kind': kind, 'payee': payee, 'content_hash': content_hash,
                 'payment_intent_id': payment.payment_intent_id, 'approval_id': payment.approval_id,
                 'status': payment.status, 'decline_reason': payment.decline_reason, 'amount_paise': payment.amount_paise,
-                'amount_cents': payment.amount_cents, 'fee_cents': payment.fee_cents}, self.clock())
+                'amount_cents': payment.amount_cents, 'fee_cents': payment.fee_cents,
+                'currency': getattr(payment, 'currency', 'usd'),
+                **({'payout': {k: split[k] for k in ('payee_name', 'gross_paise', 'fee_paise', 'net_paise')}}
+                   if split else {})}, self.clock())
 
     def _v2_execute(self, task: 'FlowTask') -> dict:
         from marketplace.guardrails import GuardrailsRefused, ensure_payable
@@ -967,7 +994,12 @@ class _FlowV2:
         if approval.scope != part['scope'] or approval.total_paise != part['total_paise'] \
                 or approval.content_hash != part['content_hash']:
             raise ApprovalError('approval_mismatch')
-        account = store_payee(part['provider'], db=self.db, client=self.stripe)
+        if self._ledger():  # no Connect stand-in: the ledger owes the store provider itself
+            account = None
+            payee = {'payee': part['provider'], 'payee_kind': 'store',
+                     'payee_name': STORE_LABELS.get(part['provider'], part['provider'])}
+        else:
+            account, payee = store_payee(part['provider'], db=self.db, client=self.stripe), {}
         key = self._store_wallet_key(task, part)
         self.approvals.consume(approval.approval_id, now=now)  # the human approval is still single use
         try:
@@ -977,7 +1009,8 @@ class _FlowV2:
                                    category=cat, now=now, human_approved=part['human'], conn=c)
                 payment = self._bound_wallet(c).pay(
                     buyer_id=buyer, approval_id=key, amount_paise=part['total_paise'],
-                    merchant=part['merchant'], merchant_account_id=account, fee_bps=self.fee_bps, task_id=task.task_id)
+                    merchant=part['merchant'], merchant_account_id=account, fee_bps=self.fee_bps, task_id=task.task_id,
+                    **payee)
         except GuardrailsRefused as refused:
             self.approvals.void(approval.approval_id, now=now)
             self._refused(task, part['scope'], refused.reasons)
@@ -1065,7 +1098,8 @@ class _FlowV2:
             payment = AgentPayment(payment_intent_id=row['payment_intent_id'], approval_id=row['approval_id'],
                                    merchant=row['merchant'], merchant_account_id=row['merchant_account_id'],
                                    amount_cents=row['amount_cents'], amount_paise=row['amount_paise'],
-                                   fee_cents=row['fee_cents'], status=row['status'])
+                                   fee_cents=row['fee_cents'], status=row['status'],
+                                   currency=row.get('currency') or 'usd')
             self._receipt(task, CAKE_SCOPE, 'scout_seller', part['merchant'], part['content_hash'], payment)
         return True
 
@@ -1076,6 +1110,12 @@ class _FlowV2:
         return Decimal(str(rate if rate is not None else self.env.get('SCOUT_INR_PER_USD') or '85'))
 
     def _payment_preview(self, scope: str, total: int, deal_id: Optional[str]) -> dict:
+        if self._ledger():  # charged in INR on Scout's account; the payee's share is recorded, its payout pending
+            from marketplace.payments.payouts import split
+            fee, net = split(max(int(total), 0), self.fee_bps)
+            return {'kind': 'store' if scope.startswith(STORE_SCOPE) else 'scout_seller',
+                    'payee': self._merchant(scope, deal_id), 'currency': 'inr', 'amount_inr_paise': total,
+                    'fee_inr_paise': fee, 'payee_net_inr_paise': net, 'payout': 'pending'}
         cents = paise_to_cents(total, self._rate()) if total > 0 else 0
         return {'kind': 'store' if scope.startswith(STORE_SCOPE) else 'scout_seller',
                 'payee': self._merchant(scope, deal_id), 'amount_inr_paise': total, 'amount_usd_cents': cents,
@@ -1158,6 +1198,7 @@ class _FlowV2:
         receipts = [{'kind': p['kind'], 'payment_intent_id': p['payment_intent_id'],
                      'status': 'refunded' if p['payment_intent_id'] in refunded else p['status'],
                      **({'decline_reason': p['decline_reason']} if p.get('decline_reason') else {}),
+                     **_split_view(p, p['payment_intent_id'] in refunded),
                      'dashboard_url': dashboard_url(p['payment_intent_id'])} for p in task.all(PAID_KIND)]
         local_paise = sum(int(s['deal']['amount']) for _, _, s in locals_ if s['deal'] and s['deal']['state'] in LIVE_DEAL_STATES)
         quick_paise = cart.subtotal_paise if cart else 0
@@ -2127,6 +2168,8 @@ def _describe(r: dict, ctx: dict):
         if p.get('status') != 'succeeded':
             return f"Payment to {p.get('payee')} declined", str(p.get('decline_reason') or p.get('status')), \
                 'refused', 'money', link
+        if p.get('payout'):  # ledger mode: Scout was paid; the payee's payout is only recorded (pending)
+            return (f"{_rupees(p.get('amount_paise'))} paid to Scout", ledger_summary(p['payout']), 'ok', 'money', link)
         return (f"{_rupees(p.get('amount_paise'))} paid to {p.get('payee')}",
                 f"Stripe sandbox · ${p.get('amount_cents', 0) / 100:.2f}{fee}", 'ok', 'money', link)
     if kind == PENDING_KIND:
@@ -2142,6 +2185,8 @@ def _describe(r: dict, ctx: dict):
         return (f"{STORE_LABELS.get(p.get('provider'), 'Store')} order not placed (sandbox)",
                 "Scout paid the store's sandbox stand-in; no real order was placed", 'pending', 'step', [])
     if kind == 'settlement.release':
+        if p.get('payout') == 'pending':  # ledger mode: no money reaches the seller yet
+            return 'Delivery confirmed', "Seller's earnings recorded · payout pending", 'ok', 'money', []
         return f'{amount} paid to the seller', 'Escrow released', 'ok', 'money', []
     if kind == 'settlement.refund':
         return f'{amount} refunded', 'Escrow returned to you', 'ok', 'money', []

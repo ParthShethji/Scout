@@ -1,10 +1,13 @@
 """Stripe settlement (sandbox only) and the store stand-in payees.
 
 Scout charges directly, so the Settlement protocol maps onto Stripe like this:
-  hold     charges the buyer now through the wallet, to the seller's Connect account (the name is kept for
-           compatibility with the deal flow); a decline raises ValueError and nothing is recorded.
+  hold     charges the buyer now through the wallet (the name is kept for compatibility with the deal flow); a
+           decline raises ValueError and nothing is recorded. Ledger payout mode (default): a platform charge whose
+           payout row names the seller's agent_id (no Connect account). Connect mode: a destination charge to the
+           seller's Connect account.
   release  moves no money: it records delivery. It needs a prior hold and returns the paid (RELEASED) status.
-  refund   calls wallet.refund (reverses the transfer and the fee); allowed only after hold, before release.
+  refund   calls wallet.refund (ledger: a plain refund that marks the payout row reversed; connect: reverses the
+           transfer and the fee); allowed only after hold, before release.
   status   NONE / HELD / RELEASED / REFUNDED, from the stored hold record and the stored payment row.
 Stripe calls run while the deal transaction holds the schema-wide advisory lock (accepted for the demo). The
 pi:/acct:/payee: records in stripe_objects are written durably (Database.durable_tx), so a rolled-back deal
@@ -63,7 +66,11 @@ def store_payee(provider: Provider, *, db, client) -> str:
         return account_id
 
 
-def seed_payees(db, client) -> dict[str, str]:
+def seed_payees(db, client, *, payout_mode: str | None = None) -> dict[str, str]:
+    """Connect mode only: the stand-in accounts. Ledger mode needs no Stripe account, so it creates none ({})."""
+    from marketplace.payments.payouts import payout_mode as resolve
+    if resolve({'SCOUT_PAYOUT_MODE': payout_mode} if payout_mode else None) == 'ledger':
+        return {}
     return {provider: store_payee(provider, db=db, client=client) for provider in PAYEE_NAMES}
 
 
@@ -110,7 +117,8 @@ class StripeSettlement:
         return AgentPayment(
             payment_intent_id=row['payment_intent_id'], approval_id=row['approval_id'], merchant=row['merchant'],
             merchant_account_id=row['merchant_account_id'], amount_cents=row['amount_cents'],
-            amount_paise=row['amount_paise'], fee_cents=row['fee_cents'], status=row['status'])
+            amount_paise=row['amount_paise'], fee_cents=row['fee_cents'], status=row['status'],
+            currency=row.get('currency') or 'usd')
 
     def status(self, c, deal_id):
         if self._op(c, deal_id, 'hold') is None:
@@ -138,15 +146,20 @@ class StripeSettlement:
                     'WHERE n.need_id=? AND l.listing_id=? AND a.agent_id=l.agent_id', (deal['need_id'], deal['listing_id']))
         if row is None:
             raise ValueError('Deal has no buyer or seller')
-        account_id = ensure_connected_account(_BoundDb(c, self.db), row['agent_id'], client=self.wallet.client)
+        if getattr(self.wallet, 'payout_mode', 'connect') == 'ledger':  # no Connect account: the ledger names the seller
+            account_id, payee = None, {'payee': row['agent_id'], 'payee_kind': 'seller', 'payee_name': row['name']}
+        else:
+            account_id = ensure_connected_account(_BoundDb(c, self.db), row['agent_id'], client=self.wallet.client)
+            payee = {}
         payment = self._wallet(c).pay(
             buyer_id=row['buyer_id'], approval_id=self._approval(deal['deal_id']), amount_paise=int(deal['amount']),
-            merchant=row['name'], merchant_account_id=account_id, fee_bps=self.fee_bps, task_id=deal['deal_id'])
+            merchant=row['name'], merchant_account_id=account_id, fee_bps=self.fee_bps, task_id=deal['deal_id'],
+            **payee)
         if payment.status != 'succeeded':
             raise ValueError(f'Payment declined: {payment.decline_reason or payment.status}')
         return self._record(c, deal, 'hold', 'HELD', now, {
             'payment_intent_id': payment.payment_intent_id, 'amount_cents': payment.amount_cents,
-            'fee_cents': payment.fee_cents})
+            'fee_cents': payment.fee_cents, 'charge_currency': payment.currency})
 
     def release(self, c, deal, now):
         existing = self._op(c, deal['deal_id'], 'release')
@@ -154,7 +167,8 @@ class StripeSettlement:
             return loads(existing['result'])
         if self.status(c, deal['deal_id']) != 'HELD':
             raise ValueError('Conflicting settlement operation')
-        return self._record(c, deal, 'release', 'RELEASED', now)
+        ledger = getattr(self.wallet, 'payout_mode', 'connect') == 'ledger'
+        return self._record(c, deal, 'release', 'RELEASED', now, {'payout': 'pending'} if ledger else None)
 
     def refund(self, c, deal, now):
         existing = self._op(c, deal['deal_id'], 'refund')

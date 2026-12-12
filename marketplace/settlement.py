@@ -48,5 +48,7 @@ def settlement_from_env(env=None):
     from marketplace.payments.stripe_client import stripe_client
     from marketplace.payments.wallet import StripeAgentWallet
     db = Database()
-    wallet = StripeAgentWallet(db, stripe_client(env), inr_per_usd=Decimal(env.get('SCOUT_INR_PER_USD') or '85'))
+    from marketplace.payments.payouts import payout_mode
+    wallet = StripeAgentWallet(db, stripe_client(env), inr_per_usd=Decimal(env.get('SCOUT_INR_PER_USD') or '85'),
+                               payout_mode=payout_mode(env))
     return StripeSettlement(db, wallet)

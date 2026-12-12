@@ -86,7 +86,8 @@ class Database:
     def initialize(self):
         snapshot = (ROOT / 'schema.sql').read_text()
         snapshot += '\n' + (ROOT / 'basket_schema.sql').read_text()
-        snapshot += '\n' + (ROOT / 'migrations' / '002_stripe.sql').read_text()
+        for migration in ('002_stripe.sql', '003_payout_mode.sql'):
+            snapshot += '\n' + (ROOT / 'migrations' / migration).read_text()
         if self.schema != 'marketplace':
             snapshot = re.sub(r'\bmarketplace\b', self.schema, snapshot)
         with self.connect() as raw:

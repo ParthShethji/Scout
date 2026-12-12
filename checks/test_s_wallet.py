@@ -19,7 +19,8 @@ def _db_with_buyer(db, bid='b1', cus='cus_1'):
 
 def _wallet(db, fake):
     from marketplace.payments.wallet import StripeAgentWallet
-    return StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False)
+    # Connect payout path (USD, destination charges), selected explicitly; ledger mode: test_p_ledger_payouts.py.
+    return StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False, payout_mode='connect')
 
 
 def _pay(w, approval='ap1', paise=184000, merchant='Cake Co', acct=None, fee_bps=500, **kw):

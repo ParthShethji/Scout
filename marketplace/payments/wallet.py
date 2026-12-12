@@ -1,4 +1,8 @@
-"""Agent wallet: one direct Stripe charge per approved purchase (sandbox only)."""
+"""Agent wallet: one direct Stripe charge per approved purchase (sandbox only).
+
+Two payout modes (marketplace.payments.payouts): ``ledger`` (default) charges the buyer on Scout's platform account
+in INR, with a description, and records the payee's share and Scout's fee as a payout row in the same transaction as
+the payment row; ``connect`` is the original USD destination charge with an application fee."""
 from __future__ import annotations
 
 import json
@@ -8,6 +12,8 @@ from decimal import Decimal
 import stripe
 
 from marketplace.core.contracts import AgentPayment, paise_to_cents
+from marketplace.payments.payouts import (PAYEE_KINDS, charge_description, payout_mode as resolve_mode,
+                                          record_payout, reverse_payout)
 from marketplace.payments.stripe_client import SCOUT_ENV
 from marketplace.payments.topup import wallet_balance
 
@@ -36,11 +42,17 @@ class StripeAgentWallet:
     non-succeeded status) is final: retrying needs a new approval. A processing PI stores no payment row,
     but its id is kept under stripe_objects key pi:{approval_id} so a later pay() re-checks it, never recreates."""
 
-    def __init__(self, db, client, *, inr_per_usd: Decimal, enforce_balance: bool = True):
+    def __init__(self, db, client, *, inr_per_usd: Decimal, enforce_balance: bool = True,
+                 payout_mode: str | None = None):
         # enforce_balance=False exists only for legacy test fixtures that pay without a top-up; every app
-        # construction path leaves it True.
+        # construction path leaves it True. payout_mode None reads SCOUT_PAYOUT_MODE (default 'ledger').
         self.db, self.client, self.inr_per_usd = db, client, Decimal(inr_per_usd)
         self.enforce_balance = enforce_balance
+        self.payout_mode = resolve_mode({'SCOUT_PAYOUT_MODE': payout_mode} if payout_mode else None)
+
+    @property
+    def ledger(self) -> bool:
+        return self.payout_mode == 'ledger'
 
     def _stored(self, conn, approval_id: str) -> AgentPayment | None:
         row = conn.one('SELECT * FROM agent_payments WHERE approval_id=?', (approval_id,))
@@ -55,14 +67,25 @@ class StripeAgentWallet:
         return AgentPayment(
             payment_intent_id=row['payment_intent_id'], approval_id=approval_id, merchant=row['merchant'],
             merchant_account_id=row['merchant_account_id'], amount_cents=row['amount_cents'],
-            amount_paise=row['amount_paise'], fee_cents=row['fee_cents'], status=row['status'], decline_reason=reason)
+            amount_paise=row['amount_paise'], fee_cents=row['fee_cents'], status=row['status'], decline_reason=reason,
+            currency=row.get('currency') or 'usd')
 
     def pay(self, *, buyer_id: str, approval_id: str, amount_paise: int, merchant: str,
-            merchant_account_id: str | None, fee_bps: int, task_id: str | None = None) -> AgentPayment:
+            merchant_account_id: str | None, fee_bps: int, task_id: str | None = None,
+            payee: str | None = None, payee_kind: str | None = None, payee_name: str | None = None) -> AgentPayment:
+        """``payee``/``payee_kind``/``payee_name`` name who the ledger owes (ledger mode; default: the merchant,
+        as a seller). Connect mode ignores them and pays ``merchant_account_id``."""
         if amount_paise <= 0:
             raise ValueError('amount_paise must be positive')
         if not 0 <= fee_bps <= 10000:
             raise ValueError('fee_bps must be between 0 and 10000')
+        if self.ledger:
+            if merchant_account_id:
+                raise ValueError('ledger payout mode never pays a Connect account')
+            payee, payee_name = payee or merchant, payee_name or merchant
+            payee_kind = payee_kind or 'seller'
+            if payee_kind not in PAYEE_KINDS:
+                raise ValueError('payee_kind must be store or seller')
 
         def check_same(stored: AgentPayment) -> AgentPayment:
             with self.db.tx() as conn:
@@ -83,8 +106,11 @@ class StripeAgentWallet:
                 raise InsufficientWalletBalance()
         if existing is not None:
             return check_same(existing)
-        cents = paise_to_cents(amount_paise, self.inr_per_usd)
-        fee_cents = -(-cents * fee_bps // 10000) if merchant_account_id else 0
+        if self.ledger:  # INR on the platform account: Stripe's minor unit is the paisa; the fee is a payout row
+            cents, fee_cents, currency = amount_paise, 0, 'inr'
+        else:
+            cents, currency = paise_to_cents(amount_paise, self.inr_per_usd), 'usd'
+            fee_cents = -(-cents * fee_bps // 10000) if merchant_account_id else 0
 
         def settle(pi_id):
             """Re-evaluate a PI from Stripe: returns (status, reason); raises while it is still processing."""
@@ -119,11 +145,14 @@ class StripeAgentWallet:
                 raise ValueError(f'Buyer {buyer_id} has no saved payment method')
             payment_method = payment_method if isinstance(payment_method, str) else _get(payment_method, 'id')
             params = {
-                'amount': cents, 'currency': 'usd', 'customer': customer_id, 'payment_method': payment_method,
+                'amount': cents, 'currency': currency, 'customer': customer_id, 'payment_method': payment_method,
                 'confirm': True, 'off_session': True, 'capture_method': 'automatic',
                 'metadata': {'approval_id': approval_id, 'merchant': merchant, 'task_id': task_id or '', 'scout_env': SCOUT_ENV},
             }
-            if merchant_account_id:
+            if self.ledger:  # Indian rules: every charge carries a description (merchant only, no buyer data)
+                params['description'] = charge_description(merchant)
+                params['metadata'].update({'payee': payee, 'payee_kind': payee_kind, 'fee_bps': str(fee_bps)})
+            elif merchant_account_id:
                 params['transfer_data'] = {'destination': merchant_account_id}
                 params['application_fee_amount'] = fee_cents
             # Window: if Stripe succeeds but a later write fails, the charge exists with no payment row. The pi: record
@@ -156,10 +185,15 @@ class StripeAgentWallet:
                 raise ValueError('payment in progress')
 
         with self.db.tx() as conn:
-            conn.execute(
+            inserted = conn.execute(
                 'INSERT INTO agent_payments(payment_intent_id,buyer_id,approval_id,task_id,merchant,merchant_account_id,'
-                'amount_paise,amount_cents,fee_cents,status) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(approval_id) DO NOTHING',
-                (pi_id, buyer_id, approval_id, task_id, merchant, merchant_account_id, amount_paise, cents, fee_cents, status))
+                'amount_paise,amount_cents,fee_cents,status,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?) '
+                'ON CONFLICT(approval_id) DO NOTHING',
+                (pi_id, buyer_id, approval_id, task_id, merchant, merchant_account_id, amount_paise, cents, fee_cents,
+                 status, currency)).rowcount == 1
+            if inserted and self.ledger and status == 'succeeded':  # same transaction as the payment row
+                record_payout(conn, approval_id=approval_id, task_id=task_id, payment_intent_id=pi_id, payee=payee,
+                              payee_kind=payee_kind, payee_name=payee_name, gross_paise=amount_paise, fee_bps=fee_bps)
             if reason:
                 conn.execute(
                     'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
@@ -179,11 +213,12 @@ class StripeAgentWallet:
             'payment_intent': stored.payment_intent_id,
             'metadata': {'approval_id': stored.approval_id, 'scout_env': SCOUT_ENV},
         }
-        if stored.merchant_account_id:
+        if stored.merchant_account_id and stored.currency != 'inr':  # Connect only: undo the transfer and the fee
             params['reverse_transfer'] = True
             params['refund_application_fee'] = True
         self.client.v1.refunds.create(params=params, options={'idempotency_key': f'refund:{stored.approval_id}'})
         with self.db.tx() as conn:
             conn.execute("UPDATE agent_payments SET status='refunded', refunded_at=now() WHERE approval_id=?",
                          (stored.approval_id,))
+            reverse_payout(conn, stored.approval_id)  # a plain platform refund: the payout row becomes 'reversed'
             return self._stored(conn, stored.approval_id)

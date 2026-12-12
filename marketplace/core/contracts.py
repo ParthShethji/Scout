@@ -91,11 +91,14 @@ class AgentPayment(_Model):
     fee_cents: int
     status: Literal['succeeded', 'declined', 'refunded']
     decline_reason: str | None = None
+    # 'usd' on the Connect path (amount_cents = USD cents); 'inr' in ledger mode (amount_cents = INR paise charged).
+    currency: Literal['usd', 'inr'] = 'usd'
 
 
 class AgentWallet(Protocol):
     def pay(self, *, buyer_id: str, approval_id: str, amount_paise: int, merchant: str,
-            merchant_account_id: str | None, fee_bps: int, task_id: str | None = None) -> AgentPayment: ...
+            merchant_account_id: str | None, fee_bps: int, task_id: str | None = None,
+            payee: str | None = None, payee_kind: str | None = None, payee_name: str | None = None) -> AgentPayment: ...
     def refund(self, payment: AgentPayment) -> AgentPayment: ...
 
 

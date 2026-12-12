@@ -6,6 +6,9 @@ Refuses anything but an sk_test_ STRIPE_SECRET_KEY (see marketplace.payments.str
 ever deleted: existing agents and listings are left as they are, missing ones are added, and the Connect
 account is created once per seller (Stripe idempotency key ``acct:{seller_id}`` plus the durable stripe_objects row).
 Sugar Rush Bakery is seeded on probation (unproven), so the registry does not verify it.
+
+Connect accounts are created only in Connect payout mode (SCOUT_PAYOUT_MODE=connect). In ledger mode (the default)
+the sellers, catalogs and personas are seeded but no Stripe account is created, and the script says so.
 """
 from __future__ import annotations
 
@@ -40,9 +43,12 @@ CATALOGS = {
 }
 
 
-def seed_sellers(db, client) -> dict[str, str]:
-    """Idempotently seed the demo sellers; returns ``{seller_id: stripe_account_id}``."""
+def seed_sellers(db, client, *, payout_mode: str | None = None) -> dict[str, str | None]:
+    """Idempotently seed the demo sellers; returns ``{seller_id: stripe_account_id}`` (None in ledger mode, where no
+    Stripe account is created)."""
     from marketplace.payments.connect import ensure_connected_account
+    from marketplace.payments.payouts import payout_mode as resolve
+    ledger = resolve({'SCOUT_PAYOUT_MODE': payout_mode} if payout_mode else None) == 'ledger'
     from marketplace.providers import MockEmbeddingProvider
     embedding = MockEmbeddingProvider()
     with db.tx() as c:
@@ -65,6 +71,8 @@ def seed_sellers(db, client) -> dict[str, str]:
                           (listing_id, seller_id, title, f'{title}. Sold by {name}.', category, dumps({'shop': name}),
                            price, floor, stock, CITY, dumps([CITY]), dumps(['crypto']),
                            dumps(embedding.embed(f'{category} {title}'))))
+    if ledger:
+        return {seller_id: None for seller_id in SELLERS}
     return {seller_id: ensure_connected_account(db, seller_id, client=client, task_id='seed') for seller_id in SELLERS}
 
 
@@ -72,8 +80,12 @@ def main(argv=None) -> int:
     from marketplace.db import Database
     from marketplace.payments.stripe_client import stripe_client
     client = stripe_client()  # raises before any database or network use unless the key is sk_test_
+    from marketplace.payments.payouts import payout_mode
+    if payout_mode() == 'ledger':
+        print('Payout mode is ledger: no Stripe accounts are created. Scout records each seller\'s earnings in its '
+              'ledger. Set SCOUT_PAYOUT_MODE=connect for Connect accounts.')
     for seller_id, account_id in seed_sellers(Database(), client).items():
-        print(f'{seller_id}: {account_id}')
+        print(f'{seller_id}: {account_id or "ledger payee (no Stripe account)"}')
     return 0
 
 

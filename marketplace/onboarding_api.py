@@ -118,7 +118,8 @@ def onboarding_router(database, clock=None, *, service=None, basket_auth=None) -
 
 
 def business_router(database, *, client=None, base_url=None, env=None, clock=None) -> APIRouter:
-    """Business sign-up path: details, CSV catalog, persona, Connect payout. Owner-only (everything is ``/me``).
+    """Business sign-up path: details, CSV catalog, persona, payout setup and the payout ledger. Owner-only
+    (everything is ``/me``).
 
     No response, at any depth, carries a seller floor; errors are ``{"detail": {"code", "message", ...}}`` and
     never echo submitted values. ``client`` (a Stripe client) and ``base_url`` are injectable for tests.
@@ -199,5 +200,8 @@ def business_router(database, *, client=None, base_url=None, env=None, clock=Non
 
     @router.post('/me/payout')
     def payout(user: CurrentUser = Depends(current_user)): return call(service.payout, user.id)
+
+    @router.get('/me/payouts')
+    def payouts(user: CurrentUser = Depends(current_user)): return call(service.payouts, user.id)
 
     return router
