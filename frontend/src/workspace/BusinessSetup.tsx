@@ -1,4 +1,5 @@
-// Business setup at #/business: details -> catalog (CSV upload) -> persona -> payout (Stripe hosted onboarding).
+// Business setup at #/business: details -> catalog (CSV upload) -> persona -> payout. Payout is either the ledger
+// (default: Scout collects payment and records earnings; no Stripe onboarding) or Stripe's hosted Connect onboarding.
 // Floors are write-only: the server never returns one, and this screen never renders one after a save.
 import {useCallback, useEffect, useState} from 'react';
 import {ArrowLeft, Check, CircleAlert, LoaderCircle, Upload} from 'lucide-react';
@@ -9,8 +10,12 @@ import './business.css';
 
 export interface BusinessView {
   business_id: string; name: string; city: string; status: string; persona: string; catalog_count: number;
-  payout: {connected: boolean}; steps: {details: boolean; catalog: boolean; persona: boolean; payout: boolean};
+  payout: {connected: boolean; setup?: 'ledger' | null; message?: string};
+  steps: {details: boolean; catalog: boolean; persona: boolean; payout: boolean};
 }
+/** One of the owner's payout ledger rows: amounts, status and date only (no buyer identity). */
+export interface PayoutRow {gross_paise: number; fee_paise: number; net_paise: number; status: 'pending' | 'reversed'; date: string}
+export interface PayoutResult {url?: string; payout_setup?: 'ledger'; message?: string; connected: boolean}
 export interface CatalogItem {listing_id: string; title: string; category: string; price_paise: number; price_inr: string; stock: number}
 export interface RowError {row: number; errors: string[]}
 
@@ -41,7 +46,8 @@ export const businessApi = {
   catalog: () => call<{items: CatalogItem[]}>('/me/catalog'),
   importCsv: (text: string) => call<{imported: number}>('/me/catalog/import', 'POST', undefined, text),
   persona: (persona: string) => call<{persona: string}>('/me/persona', 'PUT', {persona}),
-  payout: () => call<{url: string}>('/me/payout', 'POST'),
+  payout: () => call<PayoutResult>('/me/payout', 'POST'),
+  payouts: () => call<{items: PayoutRow[]}>('/me/payouts'),
 };
 
 const STEPS = [['details', 'Details'], ['catalog', 'Catalog'], ['persona', 'Persona'], ['payout', 'Payout']] as const;
@@ -69,6 +75,8 @@ export default function BusinessSetup() {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [persona, setPersona] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [payouts, setPayouts] = useState<PayoutRow[]>([]);
+  const ledger = biz?.payout.message !== undefined;
 
   const loadCatalog = useCallback(() => businessApi.catalog().then(c => setItems(c.items)).catch(() => undefined), []);
   useEffect(() => {
@@ -109,9 +117,15 @@ export default function BusinessSetup() {
   });
 
   const openPayout = () => run(async () => {
-    const {url} = await businessApi.payout();
-    window.location.assign(url); // Stripe's hosted onboarding; test details are accepted in the sandbox
+    const out = await businessApi.payout();
+    if (out.url) { window.location.assign(out.url); return; } // Connect: Stripe's hosted onboarding (sandbox)
+    setBiz(await businessApi.me()); // ledger: recorded, and the business goes live
+    setPayouts((await businessApi.payouts()).items);
   });
+
+  useEffect(() => {
+    if (step === 'payout' && biz?.payout.setup === 'ledger') businessApi.payouts().then(p => setPayouts(p.items)).catch(() => undefined);
+  }, [step, biz?.payout.setup]);
 
   if (loading) return <div className="ws-empty"><LoaderCircle className="ws-spin" aria-hidden="true"/> Loading…</div>;
   return (
@@ -130,7 +144,7 @@ export default function BusinessSetup() {
           </li>
         ))}
       </ol>
-      {biz?.status === 'probation' && <p className="ws-note" role="status">Probation: not yet visible to buyers. Finish Stripe payout setup to go live.</p>}
+      {biz?.status === 'probation' && <p className="ws-note" role="status">Probation: not yet visible to buyers. Finish {ledger ? 'the payout step' : 'Stripe payout setup'} to go live.</p>}
       {error && <div className="ws-banner bz__err" role="alert"><CircleAlert size={16} aria-hidden="true"/> {error}</div>}
       {note && <p className="ws-note" role="status">{note}</p>}
 
@@ -174,7 +188,27 @@ export default function BusinessSetup() {
         </section>
       )}
 
-      {step === 'payout' && (
+      {step === 'payout' && ledger && (
+        <section className="bz__card" aria-labelledby="bz-payout">
+          <h1 id="bz-payout" className="ws-dialog__h1 ws-dialog__h1--sm">Get paid</h1>
+          <p className="ws-muted ws-m0">{biz?.payout.message}</p>
+          {biz?.payout.setup === 'ledger'
+            ? <p className="ws-note" role="status"><Check size={14} aria-hidden="true"/> Payout step done. Your earnings are recorded as pending.</p>
+            : <button className="ws-btn ws-btn--primary" disabled={busy} onClick={openPayout}>
+                {busy ? <LoaderCircle className="ws-spin" size={16} aria-hidden="true"/> : null}Finish payout step</button>}
+          {payouts.length > 0 && (
+            <table className="bz__table" aria-label="Your earnings">
+              <thead><tr><th scope="col">Date</th><th scope="col">Sale</th><th scope="col">Scout fee</th><th scope="col">Your earnings</th><th scope="col">Status</th></tr></thead>
+              <tbody>{payouts.map((p, i) => (
+                <tr key={i}><td>{new Date(p.date).toLocaleDateString('en-IN')}</td><td>{inr(p.gross_paise)}</td><td>{inr(p.fee_paise)}</td>
+                  <td>{inr(p.net_paise)}</td><td>{p.status === 'pending' ? 'Payout pending' : 'Reversed (refunded)'}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+        </section>
+      )}
+
+      {step === 'payout' && !ledger && (
         <section className="bz__card" aria-labelledby="bz-payout">
           <h1 id="bz-payout" className="ws-dialog__h1 ws-dialog__h1--sm">Get paid</h1>
           <p className="ws-muted ws-m0">Scout pays you through Stripe. You will finish a short form on Stripe's own page (sandbox: test details are accepted).</p>

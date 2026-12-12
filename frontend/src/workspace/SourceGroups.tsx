@@ -42,7 +42,7 @@ export function ReceiptLine({r}: {r: Receipt}) {
   return (
     <span className={declined ? 'ws-receipt--declined' : undefined}>
       <strong>{who} payment {ok ? 'succeeded' : declined ? 'declined' : r.status}</strong> <SandboxTag/>
-      {declined && r.decline_reason ? `. ${r.decline_reason}. Nothing was charged.` : '.'}
+      {declined && r.decline_reason ? `. ${r.decline_reason}. Nothing was charged.` : r.summary ? `. ${r.summary}.` : '.'}
       {' '}<a className="ws-stripe-link" href={r.dashboard_url} target="_blank" rel="noopener noreferrer">View in Stripe ↗<span className="ws-sr"> ({r.payment_intent_id}, opens in a new tab)</span></a>
     </span>
   );

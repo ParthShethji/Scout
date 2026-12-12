@@ -13,7 +13,12 @@ const FRESH_CODES = new Set(['approval_mismatch', 'approval_expired', 'approval_
 
 const isSeller = (c: ApprovalComponent) => c.payment.kind === 'scout_seller';
 const isStore = (c: ApprovalComponent) => c.payment.kind === 'store';
-const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+const usd = (cents: number | undefined) => `$${((cents ?? 0) / 100).toFixed(2)}`;
+const isLedger = (c: ApprovalComponent) => c.payment.currency === 'inr';
+/** Scout's fee in a display string: INR inside the charge (ledger mode) or USD on top (Connect mode). */
+const feeText = (cs: ApprovalComponent[]) => cs.length > 0 && cs.every(isLedger)
+  ? inr(cs.reduce((t, c) => t + (c.payment.fee_inr_paise ?? 0), 0))
+  : usd(cs.reduce((t, c) => t + (c.payment.fee_usd_cents ?? 0), 0));
 
 function ComponentRow({c}: {c: ApprovalComponent}) {
   const kind = isSeller(c) ? 'local' : isStore(c) ? 'cart' : 'other';
@@ -26,8 +31,13 @@ function ComponentRow({c}: {c: ApprovalComponent}) {
         <div className="ws-spread"><strong>{c.title}</strong><strong>{inr(c.total_paise)}</strong></div>
         {c.detail && <span className="ws-small ws-muted">{c.detail}</span>}
         <div className="ws-pay">
-          <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/></span>
-          <span className="ws-pay__fee">Plus Scout's fee: {usd(c.payment.fee_usd_cents)} <SandboxTag/></span>
+          {isLedger(c) ? <>
+            <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)}</strong>, paid to Scout <SandboxTag/></span>
+            <span className="ws-pay__fee">{inr(c.payment.payee_net_inr_paise)} to {c.payment.payee} (payout pending) · Scout fee {inr(c.payment.fee_inr_paise)}</span>
+          </> : <>
+            <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/></span>
+            <span className="ws-pay__fee">Plus Scout's fee: {usd(c.payment.fee_usd_cents)} <SandboxTag/></span>
+          </>}
           {isStore(c) && <span className="ws-tiny ws-muted">The store is a sandbox stand-in: no real order is placed.</span>}
         </div>
       </div>
@@ -37,8 +47,10 @@ function ComponentRow({c}: {c: ApprovalComponent}) {
 
 function summary(a: Approval): string {
   const n = a.components.length;
-  const fees = a.components.reduce((t, c) => t + c.payment.fee_usd_cents, 0);
-  return `Stripe will make ${n === 1 ? 'one charge' : n + ' separate charges'} in its sandbox, plus ${usd(fees)} in Scout fees — nothing else.`;
+  if (a.components.every(isLedger)) {
+    return `Stripe will make ${n === 1 ? 'one charge' : n + ' separate charges'} to Scout in its sandbox, including ${feeText(a.components)} in Scout fees — nothing else. Payouts to sellers and stores are recorded as pending.`;
+  }
+  return `Stripe will make ${n === 1 ? 'one charge' : n + ' separate charges'} in its sandbox, plus ${feeText(a.components)} in Scout fees — nothing else.`;
 }
 
 function Result({task, approval}: {task: TaskView; approval: Approval}) {
@@ -54,7 +66,7 @@ function Result({task, approval}: {task: TaskView; approval: Approval}) {
         ))}
         {task.receipts.length === 0 && approval.components.map(c => (
           <li key={c.scope + c.title}><Check size={16} aria-hidden="true"/>
-            <span><strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/>. The Stripe link will show up in the timeline.</span></li>
+            <span><strong>{inr(c.payment.amount_inr_paise)}{isLedger(c) ? '' : ` (${usd(c.payment.amount_usd_cents)})`}</strong>{isLedger(c) ? ` to Scout · ${c.payment.payee}'s payout pending` : ` to ${c.payment.payee}`} <SandboxTag/>. The Stripe link will show up in the timeline.</span></li>
         ))}
       </ul>
       <div className="ws-dialog__actions">
@@ -200,7 +212,7 @@ export default function ApproveScreen({taskId, task, loading, onTask}: {
 
           <div className="ws-dialog__budget">
             <div className="ws-spread ws-small"><span className="ws-muted">Stripe fees to Scout</span>
-              <span>{usd(approval.components.reduce((t, c) => t + c.payment.fee_usd_cents, 0))} <SandboxTag/></span></div>
+              <span>{feeText(approval.components)} <SandboxTag/></span></div>
             <div className="ws-spread ws-small"><span className="ws-muted">Budget</span><span>{inr(budget.total_paise)}</span></div>
             <BudgetBar className="ws-budgetbar ws-budgetbar--thin" total={budget.total_paise}
               parts={[{key: 'local', paise: chargeTotal}, {key: 'quick_commerce', paise: approval.total_paise - chargeTotal}]}
