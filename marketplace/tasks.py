@@ -462,7 +462,7 @@ class _FlowV2:
             return taste_for_line(load_taste(c, buyer_id), line)
 
     # ----- create ---------------------------------------------------------------------------------
-    def _v2_create(self, buyer_id: str, text: str) -> dict:
+    def _v2_create(self, buyer_id: str, text: str, origin: Optional[str] = None) -> dict:
         from marketplace.agents.planner import plan_request
         task_id = 'task-' + uuid4().hex[:16]
         probe = PlanLine(line_id=f'{task_id}:plan', phrase='plan', tier='quick', quantity=1)
@@ -477,9 +477,11 @@ class _FlowV2:
         now = self.clock()
         with self.db.tx() as c:
             event(c, task_id, PRIVATE_KIND, {'v': FLOW_VERSION, 'plan': plan.model_dump(mode='json'), 'text': text}, now)
-            event(c, task_id, PLANNED_KIND, {'planner': plan.planner, 'lines': [
-                {'line_id': l.line_id, 'tier': l.tier, 'phrase': l.phrase, 'quantity': l.quantity} for l in plan.lines]},
-                  now)
+            planned = {'planner': plan.planner, 'lines': [
+                {'line_id': l.line_id, 'tier': l.tier, 'phrase': l.phrase, 'quantity': l.quantity} for l in plan.lines]}
+            if origin:  # an idempotency handle from the caller (watchers): lets it find this task again
+                planned['origin'] = origin
+            event(c, task_id, PLANNED_KIND, planned, now)
         self._warn(task_id, 'planner', plan.warnings)
         return self.view(task_id)
 
@@ -1211,9 +1213,9 @@ class TaskService(_FlowV2):
         return self.view(task_id)
 
     # ----- create / list ------------------------------------------------------------------------
-    def create(self, buyer_id: str, text: str) -> dict:
+    def create(self, buyer_id: str, text: str, origin: Optional[str] = None) -> dict:
         if self.providers is not None:
-            return self._v2_create(buyer_id, text)
+            return self._v2_create(buyer_id, text, origin)
         plan = self.parties.create(buyer_id, text)
         return self.view(plan.party_id)
 

@@ -9,7 +9,7 @@ const PROVIDERS: {value: Provider; label: string}[] = [
 ];
 const providerLabel = (p: Provider) => PROVIDERS.find(x => x.value === p)?.label ?? 'Scout sellers';
 const STATUS: Record<Watch['status'], {label: string; cls: string}> = {
-  watching: {label: 'Watching', cls: 'ws-badge--neutral'}, paused_no_credits: {label: 'Paused: out of credits', cls: 'ws-badge--held'}, hit: {label: 'Target hit', cls: 'ws-badge--ok'}, stopped: {label: 'Stopped', cls: 'ws-badge--held'},
+  watching: {label: 'Watching', cls: 'ws-badge--neutral'}, paused_no_credits: {label: 'Paused: out of credits', cls: 'ws-badge--held'}, hit_pending: {label: 'Target hit: setting up', cls: 'ws-badge--neutral'}, hit: {label: 'Target hit', cls: 'ws-badge--ok'}, error: {label: 'Could not set up', cls: 'ws-badge--held'}, stopped: {label: 'Stopped', cls: 'ws-badge--held'},
 };
 const checked = (iso: string) => new Date(iso).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
 
@@ -84,7 +84,7 @@ export default function Watchers() {
                   </span>
                 </div>
                 <span className={'ws-badge ' + STATUS[w.status].cls}>{STATUS[w.status].label}</span>
-                {w.status !== 'stopped' && (
+                {w.status !== 'stopped' && w.status !== 'error' && (
                   <button type="button" className="ws-btn" onClick={() => stop(w.watch_id)} disabled={!!busy} aria-busy={busy === 'rm:' + w.watch_id}
                     aria-label={`Stop watching ${w.phrase}`}>Stop</button>
                 )}

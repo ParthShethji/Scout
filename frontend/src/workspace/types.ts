@@ -93,7 +93,7 @@ export interface Receipt {
 export interface Credits { balance: number; plan: 'free' | 'plus' }
 export interface Watch {
   watch_id: string; phrase: string; provider: Provider; target_price_paise?: number; restock: boolean;
-  status: 'watching' | 'paused_no_credits' | 'hit' | 'stopped'; last_checked_at: string; task_id?: string;
+  status: 'watching' | 'paused_no_credits' | 'hit_pending' | 'hit' | 'stopped' | 'error'; last_checked_at: string; task_id?: string;
 }
 
 export interface TaskView {

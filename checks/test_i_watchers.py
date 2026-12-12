@@ -56,10 +56,78 @@ def test_task_text_never_carries_the_target_price(world):
     give_credits(w.db)
     stock(w, 'ghee', 50000)
     seen = []
-    tasks = type('T', (), {'create': lambda self, buyer, text: seen.append(text) or {'task_id': 't-1'}})()
+    tasks = type('T', (), {'create': lambda self, buyer, text, origin=None: seen.append(text) or {'task_id': 't-1'}})()
     service(w, tasks=tasks).create(BUYER, 'ghee', 'instamart', 61234, False)
     service(w, tasks=tasks).check_due(w.now[0])
     assert len(seen) == 1 and 'ghee' in seen[0] and '612' not in seen[0]
+
+
+def task_count(w):
+    with w.db.tx() as c:
+        return c.one("SELECT count(*) AS n FROM events WHERE kind='task.planned'")['n']
+
+
+def test_crash_between_task_and_hit_creates_one_task(world):
+    w = world
+    give_credits(w.db)
+    stock(w, 'ghee', 50000)
+    svc = service(w)
+    watch = svc.create(BUYER, 'ghee', 'instamart', 60000, False)
+    real, calls = svc._finish_hit, []
+
+    def crash(*a, **k):
+        calls.append(1)
+        raise RuntimeError('crash after the task was created')
+    svc._finish_hit = crash
+    assert svc.check_due(w.now[0]) == [] and task_count(w) == 1 and calls
+    assert svc.get(watch['watch_id'])['status'] == 'hit_pending'
+    svc._finish_hit = real
+    w.now[0] += TICK
+    hits = svc.check_due(w.now[0])
+    assert len(hits) == 1 and task_count(w) == 1  # the resume reused the task
+    assert svc.get(watch['watch_id'])['status'] == 'hit' and len(alert_keys(w)) == 1  # and did not meter again
+    w.now[0] += TICK
+    assert svc.check_due(w.now[0]) == [] and task_count(w) == 1
+
+
+def test_stop_during_hit_pending_creates_no_task(world):
+    w = world
+    give_credits(w.db)
+    stock(w, 'ghee', 50000)
+    flaky = type('T', (), {'create': lambda self, buyer, text, origin=None: (_ for _ in ()).throw(RuntimeError('down'))})()
+    svc = service(w, tasks=flaky)
+    watch = svc.create(BUYER, 'ghee', 'instamart', 60000, False)
+    assert svc.check_due(w.now[0]) == []
+    assert svc.get(watch['watch_id'])['status'] == 'hit_pending'
+    assert svc.stop(watch['watch_id'], owner=BUYER)['status'] == 'stopped'
+    svc.tasks = w.service()
+    w.now[0] += TICK
+    assert svc.check_due(w.now[0]) == [] and task_count(w) == 0
+    assert svc.get(watch['watch_id'])['status'] == 'stopped'
+
+
+def test_task_create_failure_not_rebilled(world):
+    w = world
+    give_credits(w.db)
+    stock(w, 'ghee', 50000)
+    attempts = []
+
+    def fail(self, buyer, text, origin=None):
+        attempts.append(origin)
+        raise RuntimeError('planner down')
+    svc = service(w, tasks=type('T', (), {'create': fail})())
+    watch = svc.create(BUYER, 'ghee', 'instamart', 60000, False)
+    wid = watch['watch_id']
+    for _ in range(3):
+        svc.check_due(w.now[0])
+        w.now[0] += TICK
+    assert len(attempts) == 3 and set(attempts) == {f'watch:{wid}:hit:1'}
+    assert alert_keys(w) == [f'watch:{wid}:check:1'] and len(w.instamart.searches) == 1
+    assert svc.get(wid)['status'] == 'error'
+    with w.db.tx() as c:
+        assert c.one("SELECT count(*) AS n FROM events WHERE aggregate_id=? AND kind='watch.note'", (wid,))['n'] == 1
+    svc.check_due(w.now[0])
+    assert len(attempts) == 3  # an errored watch is done
 
 
 def test_restock_hit(world):
