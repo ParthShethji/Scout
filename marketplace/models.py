@@ -84,6 +84,7 @@ class Offer(StrictModel):
 class MessageProposal(StrictModel):
     text: str = Field(max_length=1000)
     offer: Offer
+    accept: bool = False  # the buyer takes the seller's current ask (offer == that ask); the market closes the deal
 
 class QuoteInput(StrictModel):
     listing_id: str

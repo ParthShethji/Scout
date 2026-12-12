@@ -216,3 +216,22 @@ def test_quoted_persona_is_never_cut_off():
     GrokSellerAgent(llm, ConcessionPolicy(), quoted).respond(thread(240000), offer(240000), offer(150000))
     data = llm.calls[0][2]
     assert json.loads(data['persona'])['persona'] == 'é' * 500 and 'note' in json.loads(data['persona'])
+
+
+def test_buyer_text_names_its_actual_bid():
+    # the model's words say ₹1,400 but its bid is lower (or clamped up to the last bid): the text names the real bid
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=135000, message='I can meet you at ₹1,400.')), max_rounds=4)
+    p = b.propose(thread(145000), offer(145000))
+    assert p.offer.price == 135000 and '₹1,350' in p.text and '₹1,400' not in p.text and not p.accept
+
+
+def test_bid_at_or_above_ask_is_an_accept():
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=139000, message='Agreed at ₹1,390.')), max_rounds=4)
+    p = b.propose(thread(145000, 138000, 139000), offer(139000))
+    assert p.accept and p.offer.price == 139000 and '₹1,390' in p.text
+
+
+def test_max_rounds_close_is_an_accept():
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=100000, message='x')), max_rounds=2)
+    p = b.propose(thread(240000, 150000, 220000, 160000, 210000), offer(210000))
+    assert p.accept and p.offer.price == 210000

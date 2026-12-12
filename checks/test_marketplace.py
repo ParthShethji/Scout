@@ -304,3 +304,18 @@ def test_slow_in_process_sellers_still_count(env):
     assert app.mock_quotes(r['rfq_id'])['received'] == len(calls) > 1
     with pytest.raises(ValueError, match='deadline'):  # an outside quote after the deadline is still refused
         original(r['rfq_id'], calls[0], Offer(price=100, rail='razorpay', valid_until=now[0] + timedelta(hours=1)))
+
+def test_market_accepts_when_buyer_accepts(env):
+    app,r,threads=opened(env); t=threads[0]
+    class Taker:
+        def propose(self,history,offer):
+            from marketplace.models import MessageProposal
+            return MessageProposal(text='Deal.',offer=offer,accept=True)
+    ask=Offer.model_validate(t['current_offer']).price
+    def count(role):
+        with app.db.tx() as c: return c.one('SELECT count(*) n FROM messages WHERE thread_id=? AND role=?',(t['thread_id'],role))['n']
+    sellers=count('seller')
+    out=app.negotiate(t['thread_id'],buyer=Taker())
+    assert out['accepted'] is True and out['deal_id']
+    d=app.deal(out['deal_id']); assert d['amount']==ask
+    assert count('seller')==sellers  # no seller counter after the buyer took the ask

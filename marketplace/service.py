@@ -336,7 +336,9 @@ class Marketplace:
             with self.db.tx() as c:
                 try: self._valid(c,t['listing_id'],proposal.offer,need,limits)
                 except ValueError: acceptable=False
-        reply=self.sellers.respond(row,history,current,proposal.offer) if acceptable else None  # model call: no lock
+        taking=acceptable and bool(getattr(proposal,'accept',False)) and proposal.offer.price==current.price
+        # A buyer that takes the current ask needs no seller reply: the deal closes at that ask below.
+        reply=self.sellers.respond(row,history,current,proposal.offer) if acceptable and not taking else None  # model call: no lock
         with self.db.tx() as c:
             fresh=require(c.one('SELECT status,turns,current_offer FROM threads WHERE thread_id=?',(thread_id,)))
             if (fresh['status'],fresh['turns'],loads(fresh['current_offer']))!=(t['status'],t['turns'],loads(t['current_offer'])):
@@ -351,6 +353,8 @@ class Marketplace:
                 self._message(c,thread_id,'buyer',proposal.text if acceptable else 'Proposed counter blocked by policy.',proposal.offer if acceptable else None,acceptable)
             if walked:
                 pass
+            elif taking:
+                pass  # the buyer took the ask: no counter; accepted below once this turn is written
             elif reply is not None:
                 current=reply.offer
                 self._message(c,thread_id,'seller',reply.text,current,True)
@@ -362,6 +366,10 @@ class Marketplace:
             turns=t['turns']+1
             c.execute('UPDATE threads SET turns=?,current_offer=?,status=? WHERE thread_id=?',(turns,dumps(current.model_dump(mode='json')),'EXHAUSTED' if turns>=6 or walked else 'NEGOTIATING',thread_id))
             event(c,thread_id,'negotiation.turn',{'turn':turns,'acceptable':acceptable,**({'walked_away':True} if walked else {}),**({'seller_action':reply.action,'price':current.price} if reply else {})},self.clock())
+        if taking and acceptable:
+            deal=self.accept(thread_id)
+            if deal and deal.get('deal_id'):
+                return {'thread_id':thread_id,'acceptable':True,'turns':turns,'accepted':True,'deal_id':deal['deal_id']}
         return {'thread_id':thread_id,'acceptable':acceptable,'turns':turns}
     def _consume_policy_check(self,c,thread_id):
         count=c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind='policy.probe'",(thread_id,))['n']

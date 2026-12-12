@@ -7,6 +7,8 @@ only: it cannot change price, quantity, payee or status.
 """
 from __future__ import annotations
 
+import re
+
 
 from pydantic import BaseModel, ConfigDict
 
@@ -59,6 +61,14 @@ def _thread(history: list[dict]) -> list[dict]:
     return out
 
 
+_AMOUNT = re.compile(r'₹\s?\d[\d,]*(?:\.\d+)?')
+
+
+def _say(text: str, price: int) -> str:
+    """The words must name the actual bid: any rupee amount in the model's text becomes ``rupees(price)``."""
+    return _AMOUNT.sub(rupees(price), text)
+
+
 def _text(value, fallback: str) -> str:
     text = value.strip() if isinstance(value, str) else ''
     return text[:MAX_TEXT] if text else fallback
@@ -105,8 +115,8 @@ class GrokBuyerNegotiator:
             self.negotiator, self.warnings = 'rules', ['max rounds reached; closing at the current ask']
             if self._over_ceiling(offer.price, offer):
                 return self._walk_away(offer, self.warnings)
-            return MessageProposal(text='Final answer: I will take it at your current price.',
-                                   offer=offer.model_copy(update={'price': max(1, offer.price)}))
+            return MessageProposal(text=f'Final answer: I will take it at your current price, {rupees(offer.price)}.',
+                                   offer=offer.model_copy(update={'price': max(1, offer.price)}), accept=True)
         if self.llm is None:
             return self._rules_reply(history, offer, 'no model')
         data = {'thread': _thread(history), 'current_ask': offer.price,
@@ -133,7 +143,9 @@ class GrokBuyerNegotiator:
             self.warnings = ['model price clamped']
             text = f'Could you do {rupees(price)}?'
         else:
-            text = _text(draft.message, f'Could you do {rupees(price)}?')
+            text = _say(_text(draft.message, f'Could you do {rupees(price)}?'), price)
+        if price >= offer.price:  # meeting the ask is taking it: the market closes the deal at the ask
+            return MessageProposal(text=f'Deal at {rupees(offer.price)}.', offer=offer, accept=True)
         return MessageProposal(text=text,
                                offer=offer.model_copy(update={'price': price}))
 
