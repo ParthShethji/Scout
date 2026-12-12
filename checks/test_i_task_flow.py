@@ -133,7 +133,7 @@ def world():
         instamart = MemoryStore(IM_CATALOG)
         shop = Store()
         transport = httpx.MockTransport(shop.handler)
-        wallet = StripeAgentWallet(db, fake, inr_per_usd=Decimal('85'))
+        wallet = StripeAgentWallet(db, fake, inr_per_usd=Decimal('85'), enforce_balance=False)  # legacy: pays without a top-up
 
         def providers():  # fresh adapter instances = a restarted server (no in-memory managed maps)
             return {'zepto': ZeptoCartProvider(zconn, transport=zdouble.transport(), connection_for=lambda u: 'alice'),
@@ -386,6 +386,27 @@ def test_pay_refused_when_guardrail_changed_after_approval(world):
     from marketplace.db import loads
     (payload,) = [loads(r['payload']) for r in rows]
     assert payload == {'scope': 'store:zepto', 'reasons': ['over_order_cap']}  # reason codes only
+
+
+def test_execute_needs_wallet_balance_then_pays_after_top_up(world):
+    from marketplace.payments.topup import credit_topup
+    w = world
+    w.service().wallet.enforce_balance = True  # the app default; the fixture disables it for legacy flows
+    give_credits(w.db)
+    tid = ok(w.client.post('/api/tasks', json={'text': REQUEST}), 201)['task_id']
+    ok(w.client.post(f'/api/tasks/{tid}/cart/fill', json={'provider': 'zepto'}))
+    ok(w.client.post(f'/api/tasks/{tid}/approval'))
+    ok(w.client.post(f'/api/tasks/{tid}/approval/approve'))
+    detail = refused(w.client.post(f'/api/tasks/{tid}/execute'), 402, 'insufficient_wallet_balance')
+    assert '7500' not in detail['message'] and 'wallet' in detail['message'].lower()
+    assert w.fake.calls_for('payment_intents') == []
+    with w.db.tx() as c:
+        assert c.one('SELECT count(*) n FROM agent_payments')['n'] == 0
+        assert c.one("SELECT count(*) n FROM events WHERE kind IN ('approval.consumed','approval.expired') "
+                     "AND aggregate_id IN (SELECT aggregate_id FROM events WHERE kind='approval.granted')")['n'] == 0
+        credit_topup(c, session_id='cs_task_topup', buyer_id=BUYER, amount_paise=7500)
+    ok(w.client.post(f'/api/tasks/{tid}/execute'))  # the same approval still works after the top-up
+    assert len(w.fake.calls_for('payment_intents')) == 1
 
 
 def test_dispute_refunds_the_seller_charge(world):

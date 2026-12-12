@@ -1,6 +1,6 @@
 // Typed client for /api/tasks (docs/day4-task-api.md). ?mock=1 answers from fixtures.ts.
 import * as fx from './fixtures';
-import type {ApprovalMode, Credits, NegotiationView, PaymentMode, Provider, TaskSummary, TaskView, TimelineView, Watch} from './types';
+import type {ApprovalMode, Credits, Wallet, NegotiationView, PaymentMode, Provider, TaskSummary, TaskView, TimelineView, Watch} from './types';
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); }
@@ -57,6 +57,8 @@ async function plain<T>(path: string, method = 'GET', body?: unknown): Promise<T
 
 export const billingApi = {
   credits: () => MOCK ? mock(fx.credits) : plain<Credits>('/api/billing/credits'),
+  wallet: () => MOCK ? mock(fx.wallet) : plain<Wallet>('/api/billing/wallet'),
+  topup: (amountPaise: number) => MOCK ? mock({url: '#topup-mock'}) : plain<{url: string}>('/api/billing/wallet/topup', 'POST', {amount_paise: amountPaise}),
   checkout: (pack: string) => MOCK ? mock({url: '#buy-credits-mock'}) : plain<{url: string}>('/api/billing/credits/checkout', 'POST', {pack}),
 };
 

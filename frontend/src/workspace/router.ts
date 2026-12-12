@@ -18,6 +18,7 @@ const seg = (s: string) => decodeURIComponent(s);
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
   if (parts.length === 0) return {name: 'home'};
+  if (parts[0] === 'wallet' && parts.length === 1) return {name: 'home'}; // Stripe's return URL: #/wallet?topup=success
   if (parts[0] === 'business') return parts.length === 1 ? {name: 'business'} : {name: 'not_found'};
   if (parts[0] === 'onboarding') {
     if (parts.length === 1) return {name: 'onboarding', step: null};

@@ -42,7 +42,7 @@ def env():
     with isolated_database() as db:
         fake = FakeStripe()
         deal = _seed_deal(db)
-        yield db, fake, deal, StripeSettlement(db, StripeAgentWallet(db, fake, inr_per_usd=RATE))
+        yield db, fake, deal, StripeSettlement(db, StripeAgentWallet(db, fake, inr_per_usd=RATE, enforce_balance=False))
 
 
 def _hold(db, s, deal):
@@ -156,7 +156,7 @@ def test_live_sandbox_seller_charge():
         deal = _seed_deal(db, deal_id='live-' + uuid.uuid4().hex[:8])
         with db.tx() as c:
             c.execute("UPDATE buyer_agents SET stripe_customer_id=? WHERE buyer_id='b1'", (cus.id,))
-        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE))
+        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False))
         with db.tx() as c:
             assert s.hold(c, deal, NOW)['status'] == 'HELD'
         with db.tx() as c:

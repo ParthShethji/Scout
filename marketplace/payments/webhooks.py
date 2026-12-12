@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from marketplace.payments.billing import CREDIT_PACKS, _insert_object, grant_credits, set_plan
 from marketplace.payments.stripe_client import SCOUT_ENV
+from marketplace.payments.topup import TOPUP_KIND, credit_topup, topup_problem
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,8 @@ def _session_problem(conn, obj: dict, customer: str | None) -> str | None:
         return 'customer mismatch'
     if not conn.one('SELECT 1 AS x FROM buyer_agents WHERE stripe_customer_id=?', (customer,)):
         return 'unknown customer'
+    if meta.get('kind') == TOPUP_KIND:
+        return topup_problem(obj)  # a wallet top-up is never judged as a credit pack, whatever else it carries
     if obj.get('mode') == 'payment':
         pack = meta.get('pack')
         if pack not in CREDIT_PACKS:
@@ -61,6 +64,10 @@ def _process(db, evt: dict) -> dict:
             problem = _session_problem(conn, obj, customer)
             if problem:
                 log.warning('refused credit grant/plan for session %s: %s', obj.get('id'), problem)
+            elif (obj.get('metadata') or {}).get('kind') == TOPUP_KIND:
+                if obj.get('payment_status') == 'paid':  # amount_total comes from the signed event, not the client
+                    buyer = conn.one('SELECT buyer_id FROM buyer_agents WHERE stripe_customer_id=?', (customer,))
+                    credit_topup(conn, session_id=obj['id'], buyer_id=buyer['buyer_id'], amount_paise=obj['amount_total'])
             elif obj.get('mode') == 'payment' and obj.get('payment_status') == 'paid':
                 grant_credits(conn, session_id=obj['id'], customer_id=customer, pack=obj['metadata']['pack'])
             elif obj.get('mode') == 'subscription' and obj.get('payment_status') in ('paid', 'no_payment_required'):

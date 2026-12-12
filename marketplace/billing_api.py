@@ -9,13 +9,13 @@ Bodies are validated here so a bad body is never reflected; errors are ``{"detai
 from __future__ import annotations
 
 import os
-from typing import Any, Callable, Literal, Optional
+from typing import Annotated, Any, Callable, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from marketplace.auth import CurrentUser, current_user
-from marketplace.payments import billing
+from marketplace.payments import billing, topup
 
 
 class CheckoutIn(BaseModel):
@@ -26,6 +26,11 @@ class CheckoutIn(BaseModel):
 class SubscribeIn(BaseModel):
     model_config = ConfigDict(extra='forbid')
     plan: Literal['plus'] = 'plus'
+
+
+class TopupIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    amount_paise: Annotated[StrictInt, Field(ge=topup.MIN_TOPUP_PAISE, le=topup.MAX_TOPUP_PAISE)]
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -79,6 +84,19 @@ def billing_router(db, client: Any = None, *, client_factory: Optional[Callable[
             return {'url': billing.subscribe(customer(user), data.plan, client=stripe())}
         except ValueError:
             raise _error(503, 'billing_unavailable', 'The Plus plan is not set up on this server') from None
+
+    @router.get('/wallet')
+    def wallet(user: CurrentUser = Depends(current_user)):
+        """The signed-in user's spending balance (paise); no buyer id is read from the request."""
+        with db.tx() as c:
+            balance = topup.wallet_balance(c, user.id)
+        return {'balance_paise': balance, 'currency': 'INR',
+                'min_topup_paise': topup.MIN_TOPUP_PAISE, 'max_topup_paise': topup.MAX_TOPUP_PAISE}
+
+    @router.post('/wallet/topup')
+    def wallet_topup(body: Any = Body(default=None), user: CurrentUser = Depends(current_user)):
+        data = _parse(TopupIn, body)
+        return {'url': topup.create_topup(customer(user), data.amount_paise, client=stripe(), env=os.environ)}
 
     return router
 
