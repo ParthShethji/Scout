@@ -97,7 +97,7 @@ class StripeAgentWallet:
         with self.db.tx() as conn:
             existing = self._stored(conn, approval_id)
             buyer = conn.one('SELECT stripe_customer_id FROM buyer_agents WHERE buyer_id=?', (buyer_id,))
-            pending = conn.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{approval_id}',))
+            pending = conn.one('SELECT object_id, payload FROM stripe_objects WHERE key=?', (f'pi:{approval_id}',))
             # A replay and a re-check of an already created PI are not new spending; only a brand new charge needs
             # the balance. Same connection and transaction as the charge's own writes (a bound wallet runs inside
             # the pay transaction holding the schema-wide lock), so two payments cannot both pass.
@@ -106,7 +106,26 @@ class StripeAgentWallet:
                 raise InsufficientWalletBalance()
         if existing is not None:
             return check_same(existing)
-        if self.ledger:  # INR on the platform account: Stripe's minor unit is the paisa; the fee is a payout row
+        # A PI that already exists keeps the handling it was created with, whatever SCOUT_PAYOUT_MODE says now
+        # (a processing PI re-checked after a mode switch): decided by its own currency, never by the current mode.
+        ledger = self.ledger
+        if pending is not None:
+            created = pending['payload']
+            created = json.loads(created) if isinstance(created, str) else dict(created or {})
+            if 'currency' not in created:  # a pi: row from before payout modes: ask Stripe what was created
+                obj = self.client.v1.payment_intents.retrieve(pending['object_id'])
+                created = {'currency': (_get(obj, 'currency') or 'usd').lower(),
+                           'merchant_account_id': _get(obj, 'transfer_data', 'destination')}
+            ledger = created['currency'] == 'inr'
+            if ledger:
+                merchant_account_id = None
+                payee = created.get('payee') or payee or merchant
+                payee_kind = created.get('payee_kind') or payee_kind or 'seller'
+                payee_name = created.get('payee_name') or payee_name or merchant
+                fee_bps = int(created.get('fee_bps', fee_bps))
+            else:
+                merchant_account_id = created.get('merchant_account_id')
+        if ledger:  # INR on the platform account: Stripe's minor unit is the paisa; the fee is a payout row
             cents, fee_cents, currency = amount_paise, 0, 'inr'
         else:
             cents, currency = paise_to_cents(amount_paise, self.inr_per_usd), 'usd'
@@ -149,7 +168,7 @@ class StripeAgentWallet:
                 'confirm': True, 'off_session': True, 'capture_method': 'automatic',
                 'metadata': {'approval_id': approval_id, 'merchant': merchant, 'task_id': task_id or '', 'scout_env': SCOUT_ENV},
             }
-            if self.ledger:  # Indian rules: every charge carries a description (merchant only, no buyer data)
+            if ledger:  # Indian rules: every charge carries a description (merchant only, no buyer data)
                 params['description'] = charge_description(merchant)
                 params['metadata'].update({'payee': payee, 'payee_kind': payee_kind, 'fee_bps': str(fee_bps)})
             elif merchant_account_id:
@@ -163,7 +182,12 @@ class StripeAgentWallet:
                 with self.db.durable_tx() as conn:
                     conn.execute(
                         'INSERT INTO stripe_objects(kind,key,object_id,payload) VALUES(?,?,?,?::jsonb) ON CONFLICT(key) DO NOTHING',
-                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({'approval_id': approval_id, 'buyer_id': buyer_id, 'amount_paise': amount_paise})))
+                        ('payment_intent', f'pi:{approval_id}', pi_id, json.dumps({
+                            'approval_id': approval_id, 'buyer_id': buyer_id, 'amount_paise': amount_paise,
+                            # how this PI was created, so a later re-check keeps its handling (see above)
+                            'currency': currency, 'merchant_account_id': merchant_account_id,
+                            **({'payee': payee, 'payee_kind': payee_kind, 'payee_name': payee_name,
+                                'fee_bps': fee_bps} if ledger else {})})))
                 # A replayed create can be stale, so always re-read the PI.
                 status, reason = settle(pi_id)
                 if status == 'declined':
@@ -191,7 +215,7 @@ class StripeAgentWallet:
                 'ON CONFLICT(approval_id) DO NOTHING',
                 (pi_id, buyer_id, approval_id, task_id, merchant, merchant_account_id, amount_paise, cents, fee_cents,
                  status, currency)).rowcount == 1
-            if inserted and self.ledger and status == 'succeeded':  # same transaction as the payment row
+            if inserted and ledger and status == 'succeeded':  # same transaction as the payment row
                 record_payout(conn, approval_id=approval_id, task_id=task_id, payment_intent_id=pi_id, payee=payee,
                               payee_kind=payee_kind, payee_name=payee_name, gross_paise=amount_paise, fee_bps=fee_bps)
             if reason:
@@ -213,7 +237,12 @@ class StripeAgentWallet:
             'payment_intent': stored.payment_intent_id,
             'metadata': {'approval_id': stored.approval_id, 'scout_env': SCOUT_ENV},
         }
-        if stored.merchant_account_id and stored.currency != 'inr':  # Connect only: undo the transfer and the fee
+        # Decided by the stored row, not the current mode. Deliberate exception to "ledger mode never calls
+        # reverse_transfer": a Connect-era payment (USD, with a destination) really transferred funds, so its refund
+        # must reverse the transfer and the fee even when the app now runs in ledger mode; otherwise the buyer is
+        # refunded from Scout's balance while the seller keeps the money. Ledger rows (inr, no destination) never
+        # take this branch. Covered by test_connect_era_refund_in_ledger_mode_still_reverses_the_transfer.
+        if stored.merchant_account_id and stored.currency != 'inr':
             params['reverse_transfer'] = True
             params['refund_application_fee'] = True
         self.client.v1.refunds.create(params=params, options={'idempotency_key': f'refund:{stored.approval_id}'})

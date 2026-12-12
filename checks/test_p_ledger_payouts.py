@@ -6,6 +6,7 @@ Offline: FakeStripe only, isolated database schemas, no live Stripe or model cal
 """
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -16,6 +17,9 @@ import marketplace.db  # noqa: F401,E402  (loads .env before the skip check belo
 
 RATE = Decimal('85')
 NOW = datetime(2026, 12, 12, tzinfo=timezone.utc)
+# Buyer-facing copy in ledger mode must never say a payee was paid or that escrow went to the seller.
+PAID_CLAIM = re.compile(r'stand-in|to the seller|paid to (?!Scout\b)|escrow (?:was )?released|releasing escrow|'
+                        r'paid out|transferred to', re.I)
 CONNECT_KEYS = ('transfer_data', 'application_fee_amount', 'on_behalf_of', 'reverse_transfer', 'refund_application_fee')
 
 pytestmark = pytest.mark.skipif(not os.environ.get('DATABASE_URL'), reason='needs DATABASE_URL')
@@ -173,6 +177,9 @@ def test_store_and_seller_payees():
         deal = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/accept'))
         view = ok(client.post(f'/api/tasks/{tid}/approval'))
         pay = {c['scope']: c['payment'] for c in view['approval']['components']}
+        for comp in view['approval']['components']:  # the approval text the buyer reads
+            for text in (comp.get('title'), comp.get('detail'), comp['payment'].get('payee')):
+                assert not PAID_CLAIM.search(str(text or '')), text
         assert pay['store:zepto']['currency'] == 'inr' and pay['store:zepto']['fee_inr_paise'] == 375  # ceil(7500*5%)
         ok(client.post(f'/api/tasks/{tid}/approval/approve'))
         view = ok(client.post(f'/api/tasks/{tid}/execute'))
@@ -203,11 +210,90 @@ def test_store_and_seller_payees():
         assert details and details[0]['links'][0]['url'].startswith('https://dashboard.stripe.com/test/payments/pi_')
         text = json.dumps(timeline)
         assert 'paid to Zepto' not in text and 'paid to Crumbs' not in text  # never claims money reached a payee
+        claims = [(ev['kind'], ev['title'], ev['detail']) for ev in timeline['events']
+                  if PAID_CLAIM.search(f"{ev['title']} {ev['detail']}")]
+        assert claims == [], claims
+        assert any('payout pending' in ev['detail'] for ev in timeline['events'] if ev['kind'] == 'task.store_order')
         # A dispute refunds the seller charge and reverses its payout row (never a second row).
         ok(client.post(f'/api/tasks/{tid}/lines/{cake}/dispute'))
         rows = {r['payee']: r for r in _payouts(w.db)}
         assert len(rows) == 3 and rows['crumbs']['status'] == 'reversed'
         _no_connect(w.fake)
+
+
+def test_ledger_timeline_copy_never_claims_the_payee_was_paid():
+    """Events the flow test above does not reach (confirmation, release) and the fallbacks, in ledger mode."""
+    from marketplace.tasks import PAID_KIND, STORE_ORDER_KIND, _describe
+    ledger = {'plan': None, 'deals': {}, 'listings': {}, 'ledger': True}
+    connect = {**ledger, 'ledger': False}
+
+    def text(kind, payload, ctx):
+        out = _describe({'kind': kind, 'payload': payload, 'aggregate_id': 'x'}, ctx)
+        return f'{out[0]} {out[1]}'
+    cases = [('deal.confirmed', {}), ('settlement.release', {'payout': 'pending', 'amount': 205000}),
+             (STORE_ORDER_KIND, {'provider': 'zepto', 'order_placed': False, 'payout': 'pending'}),
+             (PAID_KIND, {'status': 'succeeded', 'payment_intent_id': 'pi_1', 'payee': 'Zepto', 'amount_paise': 7500,
+                          'amount_cents': 7500, 'fee_cents': 0, 'currency': 'inr'})]
+    for kind, payload in cases:
+        t = text(kind, payload, ledger)
+        assert not PAID_CLAIM.search(t), (kind, t)
+    assert 'payout pending' in text(STORE_ORDER_KIND, cases[2][1], ledger)
+    assert "Recording the seller's earnings" in text('deal.confirmed', {}, ledger)
+    # M1: the fallback formats an INR charge in rupees, never as dollars.
+    paid = text(PAID_KIND, cases[3][1], ledger)
+    assert '₹75' in paid and '$' not in paid
+    # Connect mode keeps its original wording.
+    assert 'Releasing escrow to the seller' in text('deal.confirmed', {}, connect)
+    assert 'stand-in' in text(STORE_ORDER_KIND, {'provider': 'zepto'}, connect)
+    usd = {**cases[3][1], 'currency': 'usd', 'amount_cents': 88}
+    assert '$0.88' in text(PAID_KIND, usd, connect)
+
+
+def test_mode_switch_keeps_each_processing_payment_on_its_own_path(env):
+    """M2: a PaymentIntent re-checked after SCOUT_PAYOUT_MODE changed keeps the handling it was created with."""
+    db, fake = env
+    fake.intent_status = 'processing'
+    connect = _wallet(db, fake, mode='connect')
+    with pytest.raises(ValueError, match='processing'):
+        connect.pay(buyer_id='b1', approval_id='c1', amount_paise=184000, merchant='Cake Co',
+                    merchant_account_id='acct_s1', fee_bps=500)
+    with pytest.raises(ValueError, match='processing'):
+        _pay(_wallet(db, fake), approval='l1', paise=7500, payee='zepto', payee_kind='store', payee_name='Zepto')
+    for pi in fake.v1.payment_intents.objs:
+        fake.retrieve_status[pi] = 'succeeded'
+    # The Connect PI settles under a ledger-mode wallet: still a USD destination charge, no payout row.
+    p = _wallet(db, fake).pay(buyer_id='b1', approval_id='c1', amount_paise=184000, merchant='Cake Co',
+                              merchant_account_id=None, fee_bps=500)
+    assert p.status == 'succeeded' and p.currency == 'usd' and p.merchant_account_id == 'acct_s1'
+    assert p.amount_cents == 2165 and p.fee_cents == 109
+    # The ledger PI settles under a Connect-mode wallet: still INR on the platform, with its payout row.
+    q = connect.pay(buyer_id='b1', approval_id='l1', amount_paise=7500, merchant='Cake Co',
+                    merchant_account_id='acct_zepto', fee_bps=500)
+    assert q.status == 'succeeded' and q.currency == 'inr' and q.merchant_account_id is None and q.amount_cents == 7500
+    assert len(fake.calls_for('payment_intents')) == 2  # re-checks only, never a new charge
+    (row,) = _payouts(db)
+    assert row['key'] == 'payout:l1' and row['payee'] == 'zepto' and row['payee_kind'] == 'store'
+    assert row['fee_paise'] == 375 and row['net_paise'] == 7125
+    # Refunds follow the row: the Connect payment reverses its transfer, the ledger one reverses its payout row.
+    _wallet(db, fake).refund(p)
+    connect.refund(q)
+    refunds = {c[2]['payment_intent']: c[2] for c in fake.calls_for('refunds')}
+    assert refunds[p.payment_intent_id]['reverse_transfer'] is True
+    assert 'reverse_transfer' not in refunds[q.payment_intent_id]
+    assert _payouts(db)[0]['status'] == 'reversed'
+
+
+def test_connect_era_refund_in_ledger_mode_still_reverses_the_transfer(env):
+    """M5: the one deliberate Connect call a ledger-mode wallet makes. A payment that really transferred funds
+    must reverse them, or the buyer is refunded from Scout's balance while the seller keeps the transfer."""
+    db, fake = env
+    p = _wallet(db, fake, mode='connect').pay(buyer_id='b1', approval_id='old', amount_paise=184000,
+                                               merchant='Cake Co', merchant_account_id='acct_s1', fee_bps=500)
+    refunded = _wallet(db, fake).refund(p)  # the app now runs in ledger mode
+    assert refunded.status == 'refunded'
+    (_, _, params, _), = fake.calls_for('refunds')
+    assert params['reverse_transfer'] is True and params['refund_application_fee'] is True
+    assert _payouts(db) == []
 
 
 def test_seed_scripts_create_no_accounts_in_ledger_mode(capsys):

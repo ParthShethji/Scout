@@ -158,7 +158,9 @@ def test_live_sandbox_seller_charge():
         deal = _seed_deal(db, deal_id='live-' + uuid.uuid4().hex[:8])
         with db.tx() as c:
             c.execute("UPDATE buyer_agents SET stripe_customer_id=? WHERE buyer_id='b1'", (cus.id,))
-        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False))
+        # Pinned: the India sandbox supports only ledger-mode platform charges (no Connect).
+        s = StripeSettlement(db, StripeAgentWallet(db, client, inr_per_usd=RATE, enforce_balance=False,
+                                                   payout_mode='ledger'))
         with db.tx() as c:
             assert s.hold(c, deal, NOW)['status'] == 'HELD'
         with db.tx() as c:

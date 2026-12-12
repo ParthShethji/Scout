@@ -3,7 +3,7 @@
 // Floors are write-only: the server never returns one, and this screen never renders one after a save.
 import {useCallback, useEffect, useState} from 'react';
 import {ArrowLeft, Check, CircleAlert, LoaderCircle, Upload} from 'lucide-react';
-import {inr} from './api';
+import {inr, inrExact} from './api';
 import {paths} from './router';
 import {Brand} from './TopBar';
 import './business.css';
@@ -200,8 +200,8 @@ export default function BusinessSetup() {
             <table className="bz__table" aria-label="Your earnings">
               <thead><tr><th scope="col">Date</th><th scope="col">Sale</th><th scope="col">Scout fee</th><th scope="col">Your earnings</th><th scope="col">Status</th></tr></thead>
               <tbody>{payouts.map((p, i) => (
-                <tr key={i}><td>{new Date(p.date).toLocaleDateString('en-IN')}</td><td>{inr(p.gross_paise)}</td><td>{inr(p.fee_paise)}</td>
-                  <td>{inr(p.net_paise)}</td><td>{p.status === 'pending' ? 'Payout pending' : 'Reversed (refunded)'}</td></tr>
+                <tr key={i}><td>{new Date(p.date).toLocaleDateString('en-IN')}</td><td>{inrExact(p.gross_paise)}</td><td>{inrExact(p.fee_paise)}</td>
+                  <td>{inrExact(p.net_paise)}</td><td>{p.status === 'pending' ? 'Payout pending' : 'Reversed (refunded)'}</td></tr>
               ))}</tbody>
             </table>
           )}

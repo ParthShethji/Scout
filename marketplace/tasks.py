@@ -888,7 +888,8 @@ class _FlowV2:
                 comp = self.checkout.components(part['deal_id'], None)[0]
                 seller = self._merchant(CAKE_SCOPE, part['deal_id'])
                 comp['summary'].update({'title': f'{_line_title(task.line(part["line_id"])).capitalize()} from {seller}',
-                                        'detail': 'Paid to the seller through Scout'})
+                                        'detail': "Paid to Scout; the seller's payout is recorded as pending"
+                                        if self._ledger() else 'Paid to the seller through Scout'})
             else:
                 names = [f'{i.title} ×{i.quantity}' for i in part['cart'].items]
                 comp = store_component(part['provider'], part['cart'], {
@@ -1048,7 +1049,9 @@ class _FlowV2:
             return True
         with self.db.tx() as c:
             event(c, task.task_id, STORE_ORDER_KIND, {'provider': part['provider'], 'order_placed': False,
-                                                      'mode': 'test', 'count': len(part['cart'].items)}, self.clock())
+                                                      'mode': 'test', 'count': len(part['cart'].items),
+                                                      **({'payout': 'pending'} if self._ledger() else {})},
+                  self.clock())
         for item in part['cart'].items:
             line = self._line_of(task, part['provider'], item)
             if line is not None:
@@ -1113,8 +1116,11 @@ class _FlowV2:
         if self._ledger():  # charged in INR on Scout's account; the payee's share is recorded, its payout pending
             from marketplace.payments.payouts import split
             fee, net = split(max(int(total), 0), self.fee_bps)
-            return {'kind': 'store' if scope.startswith(STORE_SCOPE) else 'scout_seller',
-                    'payee': self._merchant(scope, deal_id), 'currency': 'inr', 'amount_inr_paise': total,
+            store = scope[len(STORE_SCOPE):] if scope.startswith(STORE_SCOPE) else None
+            # The store itself is the payee (no sandbox stand-in account exists in ledger mode).
+            payee = STORE_LABELS.get(store, store) if store else self._merchant(scope, deal_id)
+            return {'kind': 'store' if store else 'scout_seller',
+                    'payee': payee, 'currency': 'inr', 'amount_inr_paise': total,
                     'fee_inr_paise': fee, 'payee_net_inr_paise': net, 'payout': 'pending'}
         cents = paise_to_cents(total, self._rate()) if total > 0 else 0
         return {'kind': 'store' if scope.startswith(STORE_SCOPE) else 'scout_seller',
@@ -1959,7 +1965,8 @@ class TaskService(_FlowV2):
             listings = {r['listing_id']: r['agent_id'] for r in c.all('SELECT listing_id,agent_id FROM listings WHERE '
                                                                        'listing_id IN (SELECT listing_id FROM deals '
                                                                        'UNION SELECT listing_id FROM threads)')}
-        ctx = {'plan': task.plan, 'deals': deals, 'listings': listings}
+        ctx = {'plan': task.plan, 'deals': deals, 'listings': listings,
+               'ledger': getattr(self, 'wallet', None) is not None and self._ledger()}
         events = []
         for r in rows:
             mapped = _describe(r, ctx)
@@ -2170,6 +2177,10 @@ def _describe(r: dict, ctx: dict):
                 'refused', 'money', link
         if p.get('payout'):  # ledger mode: Scout was paid; the payee's payout is only recorded (pending)
             return (f"{_rupees(p.get('amount_paise'))} paid to Scout", ledger_summary(p['payout']), 'ok', 'money', link)
+        if p.get('currency') == 'inr':  # an INR platform charge without a recorded split: rupees, never dollars
+            return (f"{_rupees(p.get('amount_paise'))} paid to Scout",
+                    f"Stripe sandbox · {_rupees(p.get('amount_cents'))} · {p.get('payee')}'s payout pending",
+                    'ok', 'money', link)
         return (f"{_rupees(p.get('amount_paise'))} paid to {p.get('payee')}",
                 f"Stripe sandbox · ${p.get('amount_cents', 0) / 100:.2f}{fee}", 'ok', 'money', link)
     if kind == PENDING_KIND:
@@ -2182,6 +2193,9 @@ def _describe(r: dict, ctx: dict):
         return 'Payment refunded', {'dispute': 'Delivery disputed'}.get(p.get('reason'), 'The store step failed'), \
             'ok', 'money', link
     if kind == STORE_ORDER_KIND:
+        if p.get('payout') == 'pending' or ctx.get('ledger'):  # ledger mode: Scout holds the store's share
+            return (f"{STORE_LABELS.get(p.get('provider'), 'Store')} order not placed (sandbox)",
+                    "Store share recorded · payout pending; no real order was placed", 'pending', 'step', [])
         return (f"{STORE_LABELS.get(p.get('provider'), 'Store')} order not placed (sandbox)",
                 "Scout paid the store's sandbox stand-in; no real order was placed", 'pending', 'step', [])
     if kind == 'settlement.release':
@@ -2191,6 +2205,8 @@ def _describe(r: dict, ctx: dict):
     if kind == 'settlement.refund':
         return f'{amount} refunded', 'Escrow returned to you', 'ok', 'money', []
     if kind == 'deal.confirmed':
+        if ctx.get('ledger'):  # ledger mode: nothing is released to the seller; the earnings are recorded
+            return 'Delivery confirmed', "Recording the seller's earnings · payout pending", 'ok', 'step', []
         return 'Delivery confirmed', 'Releasing escrow to the seller', 'ok', 'step', []
     if kind == 'deal.disputed':
         return 'Delivery disputed', 'Money stays in escrow', 'held', 'check', []

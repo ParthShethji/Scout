@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {Check, CircleCheck, LoaderCircle, Package, ShoppingCart, Store, TriangleAlert} from 'lucide-react';
-import {inr, tasksApi} from './api';
+import {inr, inrExact, tasksApi} from './api';
 import {BudgetBar} from './CheckoutRail';
 import {navigate, paths} from './router';
 import {ReceiptLine, SandboxTag} from './SourceGroups';
@@ -17,7 +17,7 @@ const usd = (cents: number | undefined) => `$${((cents ?? 0) / 100).toFixed(2)}`
 const isLedger = (c: ApprovalComponent) => c.payment.currency === 'inr';
 /** Scout's fee in a display string: INR inside the charge (ledger mode) or USD on top (Connect mode). */
 const feeText = (cs: ApprovalComponent[]) => cs.length > 0 && cs.every(isLedger)
-  ? inr(cs.reduce((t, c) => t + (c.payment.fee_inr_paise ?? 0), 0))
+  ? inrExact(cs.reduce((t, c) => t + (c.payment.fee_inr_paise ?? 0), 0))
   : usd(cs.reduce((t, c) => t + (c.payment.fee_usd_cents ?? 0), 0));
 
 function ComponentRow({c}: {c: ApprovalComponent}) {
@@ -32,13 +32,13 @@ function ComponentRow({c}: {c: ApprovalComponent}) {
         {c.detail && <span className="ws-small ws-muted">{c.detail}</span>}
         <div className="ws-pay">
           {isLedger(c) ? <>
-            <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)}</strong>, paid to Scout <SandboxTag/></span>
-            <span className="ws-pay__fee">{inr(c.payment.payee_net_inr_paise)} to {c.payment.payee} (payout pending) · Scout fee {inr(c.payment.fee_inr_paise)}</span>
+            <span>Stripe will charge exactly <strong>{inrExact(c.payment.amount_inr_paise)}</strong>, paid to Scout <SandboxTag/></span>
+            <span className="ws-pay__fee">{inrExact(c.payment.payee_net_inr_paise)} to {c.payment.payee} (payout pending) · Scout fee {inrExact(c.payment.fee_inr_paise)}</span>
           </> : <>
             <span>Stripe will charge exactly <strong>{inr(c.payment.amount_inr_paise)} ({usd(c.payment.amount_usd_cents)})</strong> to {c.payment.payee} <SandboxTag/></span>
             <span className="ws-pay__fee">Plus Scout's fee: {usd(c.payment.fee_usd_cents)} <SandboxTag/></span>
           </>}
-          {isStore(c) && <span className="ws-tiny ws-muted">The store is a sandbox stand-in: no real order is placed.</span>}
+          {isStore(c) && <span className="ws-tiny ws-muted">{isLedger(c) ? 'Sandbox: no real store order is placed.' : 'The store is a sandbox stand-in: no real order is placed.'}</span>}
         </div>
       </div>
     </li>
