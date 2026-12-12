@@ -16,7 +16,6 @@ from marketplace.sellers.cake_menu import rupees
 from marketplace.sellers.negotiation import AnchoredBuyerNegotiator, ConcessionPolicy, SellerReply
 
 MAX_TEXT = 300
-PERSONA_CHARS = 1200  # room for a quoted business persona (500 chars plus its fixed note)
 WALK_AWAY = "That's more than I can do for this one."
 
 BUYER_SYSTEM = (
@@ -145,7 +144,7 @@ class GrokSellerAgent:
         if self.llm is None:
             self.negotiator, self.warnings = 'rules', ['model negotiator unavailable (no model); used rules']
             return base
-        data = {'persona': self.persona[:PERSONA_CHARS], **({'listing': self.listing} if self.listing else {}),
+        data = {'persona': self.persona, **({'listing': self.listing} if self.listing else {}),
                 'thread': _thread(history),
                 'current_ask': current.price, 'buyer_bid': bid.price}
         try:
@@ -160,8 +159,8 @@ class GrokSellerAgent:
         text = _text(draft.message, base.text)
         if base.action == 'accept':  # the policy decides acceptance; the model only words it
             return SellerReply('accept', base.offer, text)
-        floor = min(self.policy.floor(history, current), current.price)
-        price = min(max(draft.price, floor), current.price)
+        final = min(self.policy.final(history, current), current.price)  # never the raw floor as a counter
+        price = min(max(draft.price, final), current.price)
         if price != draft.price:  # clamped: the model's words may name another price
             self.warnings = ['model price clamped']
             text = base.text if price == base.offer.price else f'We can do {rupees(price)} for this.'

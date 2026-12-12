@@ -91,8 +91,8 @@ def test_seller_price_clamped_to_floor():
     llm = FakeLLM(SellerDraft(price=1000, message='fire sale'))
     s = GrokSellerAgent(llm, policy, 'friendly baker')
     r = s.respond(thread(240000), offer(240000), offer(150000))
-    floor = 195000  # 81.25 % of 240000
-    assert r.action == 'counter' and r.offer.price == floor and s.negotiator == 'grok'
+    final = 205000  # floor (81.25 % of 240000 = 195000) plus the ₹100 margin: never the floor itself
+    assert r.action == 'counter' and r.offer.price == final and s.negotiator == 'grok'
 
 
 def test_seller_never_raises_above_current_ask():
@@ -145,7 +145,7 @@ def test_clamped_seller_price_uses_rules_text_and_warns():
     policy = ConcessionPolicy()
     s = GrokSellerAgent(FakeLLM(SellerDraft(price=1000, message='fire sale Rs 10')), policy, 'p')
     r = s.respond(thread(240000), offer(240000), offer(150000))
-    assert r.offer.price == 195000 and '1,950' in r.text and 'fire sale' not in r.text
+    assert r.offer.price == 205000 and '2,050' in r.text and '1,950' not in r.text and 'fire sale' not in r.text
     assert s.negotiator == 'grok' and s.warnings == ['model price clamped']
     assert not any(c.isdigit() for w in s.warnings for c in w)
 
@@ -177,3 +177,38 @@ def test_rules_fallback_walks_away_at_the_ceiling():
     b = GrokBuyerNegotiator(None, max_rounds=4, max_price=150000)
     p = b.propose(thread(240000), offer(240000))  # the rules anchor (180000) is above the ceiling
     assert b.walked_away and p.text == WALK_AWAY
+
+
+def test_seller_never_counters_at_exact_floor():
+    """A model that keeps undercutting is clamped to final() (floor plus margin): the floor never appears as a price."""
+    policy = ConcessionPolicy()
+    llm = FakeLLM(SellerDraft(price=1000, message='fire sale'))
+    s = GrokSellerAgent(llm, policy, 'p')
+    ask, floor = 240000, 195000
+    history, bid, messages = thread(ask), 150000, []
+    for _ in range(6):
+        r = s.respond(history, offer(ask), offer(bid))
+        messages.append(r)
+        history = history + [{'role': 'buyer', 'text': 'lower?', 'offer': {'price': bid}},
+                             {'role': 'seller', 'text': r.text, 'offer': {'price': r.offer.price}}]
+        bid += 5000
+        if r.action == 'accept':
+            break
+    final = policy.final(thread(ask), offer(ask))
+    assert final == floor + policy.final_margin_paise
+    counters = [m for m in messages if m.action == 'counter']
+    assert counters and all(m.offer.price >= final for m in counters)
+    forms = ('195000', '1,95,000', '1,950', '1950', '195,000')
+    assert not any(f in m.text for m in messages for f in forms)
+    assert all(m.offer.price != floor for m in messages)
+
+
+def test_quoted_persona_is_never_cut_off():
+    from marketplace.business import persona_for_model
+    import json
+    raw = 'é' * 500 + 'z' * 100  # every é is escaped to 6 characters in JSON
+    quoted = persona_for_model(raw)
+    llm = FakeLLM(SellerDraft(price=220000, message='x'))
+    GrokSellerAgent(llm, ConcessionPolicy(), quoted).respond(thread(240000), offer(240000), offer(150000))
+    data = llm.calls[0][2]
+    assert json.loads(data['persona'])['persona'] == 'é' * 500 and 'note' in json.loads(data['persona'])

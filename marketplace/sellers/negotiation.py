@@ -49,11 +49,15 @@ class ConcessionPolicy:
         round_to = self.round_paise
         return -(-self._ask(history, current) * self.floor_bps // (10000 * round_to)) * round_to
 
+    def final(self, history: list[dict], current: Offer) -> int:
+        """The seller's last counter: its floor plus a margin, never above its ask. Safe to put in a counter."""
+        return min(self._ask(history, current), self.floor(history, current) + self.final_margin_paise)
+
     def respond(self, history: list[dict], current: Offer, bid: Offer) -> SellerReply:
         """Answer one buyer counter. ``history`` is the thread before this counter."""
         ask = self._ask(history, current)
         floor = self.floor(history, current)
-        final = min(ask, floor + self.final_margin_paise)
+        final = self.final(history, current)
         counters = sum(1 for m in history if m.get('role') == 'buyer' and _price(m)) + 1
         target = min(current.price, max(final, ask - counters * self.step_paise))
         if bid.price >= target:
