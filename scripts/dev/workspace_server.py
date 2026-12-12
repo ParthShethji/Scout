@@ -104,6 +104,10 @@ def main() -> None:
                 link_demo_basket(db)
         if args.serve_frontend:
             serve_frontend(app)
+        # Price/restock watchers: a daemon thread every SCOUT_WATCH_INTERVAL_SECONDS (default 600); only on the v2 flow.
+        from marketplace.watchers import start_scheduler
+        from marketplace.watchers_api import build_service
+        start_scheduler(build_service(db))
         print(f'workspace API on {args.host}:{args.port} · {mode} · {zepto} · schema {db.schema} · buyer {DEMO_BUYER_ID}', flush=True)
         uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
 

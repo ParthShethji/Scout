@@ -9,7 +9,7 @@ const PROVIDERS: {value: Provider; label: string}[] = [
 ];
 const providerLabel = (p: Provider) => PROVIDERS.find(x => x.value === p)?.label ?? 'Scout sellers';
 const STATUS: Record<Watch['status'], {label: string; cls: string}> = {
-  watching: {label: 'Watching', cls: 'ws-badge--neutral'}, hit: {label: 'Target hit', cls: 'ws-badge--ok'}, stopped: {label: 'Stopped', cls: 'ws-badge--held'},
+  watching: {label: 'Watching', cls: 'ws-badge--neutral'}, paused_no_credits: {label: 'Paused: out of credits', cls: 'ws-badge--held'}, hit: {label: 'Target hit', cls: 'ws-badge--ok'}, stopped: {label: 'Stopped', cls: 'ws-badge--held'},
 };
 const checked = (iso: string) => new Date(iso).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
 
