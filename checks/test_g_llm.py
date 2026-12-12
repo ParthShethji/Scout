@@ -65,6 +65,17 @@ def test_llm_from_env_prefers_grok():
     assert llm_from_env({'XAI_API_KEY': 'k', 'GROK_MODEL': 'g'}).model == 'g'
 
 
+def test_llm_from_env_uses_groq_for_a_groq_key():
+    from marketplace.agents.llm import DEFAULT_GROQ_MODEL, GROQ_BASE_URL
+    for env in ({'GROQ_API_KEY': 'gsk_x'}, {'XAI_API_KEY': 'gsk_x'}, {'GROQ_API_KEY': 'gsk_x', 'XAI_API_KEY': 'xai-y'}):
+        llm = llm_from_env(env)
+        assert isinstance(llm, GrokClient)
+        assert llm.base_url == GROQ_BASE_URL and llm.model == DEFAULT_GROQ_MODEL
+    assert llm_from_env({'GROQ_API_KEY': 'gsk_x', 'GROQ_MODEL': 'openai/gpt-oss-120b'}).model == 'openai/gpt-oss-120b'
+    grok = llm_from_env({'XAI_API_KEY': 'xai-y'})
+    assert grok.base_url == 'https://api.x.ai/v1' and grok.model == DEFAULT_GROK_MODEL
+
+
 def test_llm_from_env_falls_back_to_ollama_then_none():
     assert isinstance(llm_from_env({'OLLAMA_MODEL': 'm'}), OllamaStructuredClient)
     assert llm_from_env({}) is None

@@ -71,7 +71,11 @@ def test_injection_in_history_cannot_raise_accept_price():
 
 def test_buyer_never_exceeds_private_max_or_lowers():
     b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='x')), max_rounds=4, max_price=200000)
-    p = b.propose(thread(240000), offer(240000))  # never bids the ceiling: walks away instead
+    p = b.propose(thread(240000), offer(240000))  # model bid reaches the ceiling: the rules bid (1,800) is under it
+    assert not b.walked_away and p.offer.price == 180000 and '2,300' not in p.text and '2,000' not in p.text
+    assert b.warnings == ['model bid above the private limit; used rules']
+    b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=230000, message='x')), max_rounds=4, max_price=170000)
+    p = b.propose(thread(240000), offer(240000))  # rules bid (1,800) is also over: never bids the ceiling, walks away
     assert b.walked_away and p.text == WALK_AWAY and not any(c.isdigit() for c in p.text)
     b = GrokBuyerNegotiator(FakeLLM(BuyerDraft(price=190000, message='x')), max_rounds=4, max_price=200000)
     assert b.propose(thread(240000), offer(240000)).offer.price == 190000 and not b.walked_away

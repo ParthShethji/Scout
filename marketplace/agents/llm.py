@@ -1,4 +1,4 @@
-"""Grok (xAI) structured-output client, with Ollama as a fallback."""
+"""Structured-output client for OpenAI-compatible providers (Groq or xAI Grok), with Ollama as a fallback."""
 from __future__ import annotations
 import json
 import os
@@ -13,6 +13,8 @@ from marketplace.llm import OllamaStructuredClient
 
 XAI_BASE_URL = 'https://api.x.ai/v1'
 DEFAULT_GROK_MODEL = 'grok-4.3'
+GROQ_BASE_URL = 'https://api.groq.com/openai/v1'
+DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'  # smallest Groq model with strict structured outputs
 
 
 _MAPS = ('properties', '$defs', 'definitions')
@@ -49,9 +51,10 @@ def strict_schema(schema: type[BaseModel]) -> dict:
 
 
 class GrokClient:
-    def __init__(self, api_key: str, model: str, *, http_client: httpx.Client | None = None):
-        self.model = model
-        self._client = openai.OpenAI(base_url=XAI_BASE_URL, api_key=api_key, http_client=http_client,
+    def __init__(self, api_key: str, model: str, *, base_url: str = XAI_BASE_URL,
+                 http_client: httpx.Client | None = None):
+        self.model, self.base_url = model, base_url
+        self._client = openai.OpenAI(base_url=base_url, api_key=api_key, http_client=http_client,
                                      timeout=20, max_retries=1)
 
     def complete(self, schema: type[T], system: str, data: dict) -> T:
@@ -74,9 +77,12 @@ class GrokClient:
 
 
 def llm_from_env(env: Mapping[str, str] = os.environ) -> LLM | None:
-    key = env.get('XAI_API_KEY')
-    if key:
-        return GrokClient(key, env.get('GROK_MODEL') or DEFAULT_GROK_MODEL)
+    xai = env.get('XAI_API_KEY') or ''
+    groq = env.get('GROQ_API_KEY') or (xai if xai.startswith('gsk_') else '')  # a Groq key works on either line
+    if groq:
+        return GrokClient(groq, env.get('GROQ_MODEL') or DEFAULT_GROQ_MODEL, base_url=GROQ_BASE_URL)
+    if xai:
+        return GrokClient(xai, env.get('GROK_MODEL') or DEFAULT_GROK_MODEL)
     model = env.get('OLLAMA_MODEL')
     if model:
         return OllamaStructuredClient(model, env.get('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'))
