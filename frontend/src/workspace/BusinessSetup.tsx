@@ -72,7 +72,15 @@ export default function BusinessSetup() {
 
   const loadCatalog = useCallback(() => businessApi.catalog().then(c => setItems(c.items)).catch(() => undefined), []);
   useEffect(() => {
-    businessApi.me().then(b => { setBiz(b); setName(b.name); setCity(b.city); setPersona(b.persona); if (b.steps.details) setStep('catalog'); loadCatalog(); })
+    // Stripe sends the business back to #/business?payout=return (finished or paused) or ?payout=refresh (link expired).
+    const back = new URLSearchParams(location.hash.split('?')[1] ?? '').get('payout');
+    businessApi.me().then(b => {
+      setBiz(b); setName(b.name); setCity(b.city); setPersona(b.persona); loadCatalog();
+      if (back) {
+        setStep('payout');
+        setNote(back === 'return' ? 'Welcome back from Stripe. We are checking your payout setup.' : 'That Stripe link expired. Open it again to continue.');
+      } else if (b.steps.details) setStep('catalog');
+    })
       .catch(e => { if (!(e instanceof BizError && e.status === 404)) setError((e as Error).message); })
       .finally(() => setLoading(false));
   }, [loadCatalog]);
@@ -122,6 +130,7 @@ export default function BusinessSetup() {
           </li>
         ))}
       </ol>
+      {biz?.status === 'probation' && <p className="ws-note" role="status">Probation: not yet visible to buyers. Finish Stripe payout setup to go live.</p>}
       {error && <div className="ws-banner bz__err" role="alert"><CircleAlert size={16} aria-hidden="true"/> {error}</div>}
       {note && <p className="ws-note" role="status">{note}</p>}
 

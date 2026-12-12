@@ -64,6 +64,18 @@ class ConcessionPolicy:
         return SellerReply('counter', current.model_copy(update={'price': target}), text)
 
 
+@dataclass(frozen=True)
+class ListingFloorPolicy(ConcessionPolicy):
+    """A business seller's policy: the floor is the listing's stored private floor (code only, never a prompt)."""
+    floor_paise: int = 1
+
+    def __repr__(self) -> str:
+        return 'ListingFloorPolicy(<private>)'
+
+    def floor(self, history: list[dict], current: Offer) -> int:
+        return max(1, min(self.floor_paise, self._ask(history, current)))
+
+
 class AnchoredBuyerNegotiator:
     """Deterministic buyer counters (Negotiator protocol). Sees only the thread and current offer.
 

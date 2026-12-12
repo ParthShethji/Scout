@@ -4,10 +4,10 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 
-from marketplace.auth import CurrentUser, buyer_guard, current_user, require_owner
+from marketplace.auth import CurrentUser, buyer_guard, current_user, operator_only, require_owner
 from marketplace.onboarding import DEMO_BUYER_ID, OnboardingService, InvalidSuggestion, PaymentNotConfigured, seed_demo_user
 
 
@@ -123,7 +123,6 @@ def business_router(database, *, client=None, base_url=None, env=None, clock=Non
     No response, at any depth, carries a seller floor; errors are ``{"detail": {"code", "message", ...}}`` and
     never echo submitted values. ``client`` (a Stripe client) and ``base_url`` are injectable for tests.
     """
-    from fastapi import Response
     from fastapi.responses import PlainTextResponse
     from marketplace.business import MAX_CSV_BYTES, BusinessError, BusinessService
     kwargs = {'clock': clock} if clock else {}
@@ -136,9 +135,19 @@ def business_router(database, *, client=None, base_url=None, env=None, clock=Non
         except BusinessError as exc:
             raise HTTPException(exc.status, {'code': exc.code, 'message': exc.message, **exc.extra}) from None
 
-    @router.post('', status_code=201)
-    def signup(data: Any = Body(None), user: CurrentUser = Depends(current_user)):
-        return call(service.signup, user.id, data)
+    @router.post('')
+    def signup(response: Response, data: Any = Body(None), user: CurrentUser = Depends(current_user)):
+        view, created = call(service.signup, user.id, data)
+        response.status_code = 201 if created else 200
+        return view
+
+    @router.post('/{agent_id}/promote')
+    def promote_business(agent_id: str, _=Depends(operator_only)):
+        from marketplace.business import promote
+        with database.tx() as c:
+            if not promote(c, agent_id):
+                raise HTTPException(404, {'code': 'not_promotable', 'message': 'No business on probation with that id'})
+        return {'business_id': agent_id, 'status': 'active'}
 
     @router.get('/registry')
     def registry(user: CurrentUser = Depends(current_user)):

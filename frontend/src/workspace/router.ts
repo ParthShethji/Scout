@@ -16,7 +16,7 @@ export type Route =
 const seg = (s: string) => decodeURIComponent(s);
 
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const parts = hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
   if (parts.length === 0) return {name: 'home'};
   if (parts[0] === 'business') return parts.length === 1 ? {name: 'business'} : {name: 'not_found'};
   if (parts[0] === 'onboarding') {

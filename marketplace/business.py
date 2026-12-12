@@ -180,6 +180,27 @@ def parse_catalog_csv(text: str, categories) -> ParsedCatalog:
     return out
 
 
+def promote(c, agent_id: str) -> bool:
+    """probation -> active for a business (biz-*) only. Suspended and seeded agents are never touched."""
+    return c.execute("UPDATE agents SET status='active' WHERE agent_id=? AND status='probation' AND agent_id LIKE ?",
+                     (agent_id, 'biz-%')).rowcount == 1
+
+
+def promote_account(c, account_id: str) -> bool:
+    row = c.one('SELECT agent_id FROM agents WHERE stripe_account_id=?', (account_id,))
+    return bool(row) and promote(c, row['agent_id'])
+
+
+def load_persona(db, agent_id: str) -> Optional[str]:
+    """The business's stored persona text (untrusted), or None when ``agent_id`` is not a business."""
+    if not agent_id.startswith('biz-'):
+        return None
+    with db.tx() as c:
+        row = c.one("SELECT payload FROM events WHERE aggregate_id=? AND kind=? "
+                    "ORDER BY (payload->>'v')::int DESC, created_at DESC LIMIT 1", (agent_id, PERSONA_KIND))
+    return (loads(row['payload']).get('persona') or '') if row else ''
+
+
 def listing_id_for(agent_id: str, title: str, category: str) -> str:
     return f'{agent_id}-' + hashlib.sha1(f'{title.casefold()}|{category}'.encode()).hexdigest()[:12]
 
@@ -242,17 +263,19 @@ class BusinessService:
                           'payout': bool(agent['stripe_account_id'])}}
 
     # ----- details --------------------------------------------------------------------------------
-    def signup(self, owner_id: str, data: Any) -> dict:
+    def signup(self, owner_id: str, data: Any) -> tuple[dict, bool]:
+        """(view, created). A repeat sign-up returns the existing business unchanged."""
         details = self._details(data)
         with self.db.tx() as c:
             agent = self._mine(c, owner_id)
-            if agent is None:  # new businesses start on probation: the registry verifies only 'active' sellers
+            created = agent is None
+            if created:  # new businesses start on probation: the registry verifies only 'active' sellers
                 agent_id = 'biz-' + uuid4().hex[:12]
                 c.execute('INSERT INTO agents VALUES (?,?,?,?,?,?,?,?)',
                           (agent_id, owner_id, details['name'], 'probation', 0, 0, 0.0, 60.0))
                 self._put(c, agent_id, DETAILS_KIND, details)
                 agent = c.one('SELECT * FROM agents WHERE agent_id=?', (agent_id,))
-            return self.view(c, agent)
+            return self.view(c, agent), created
 
     def me(self, owner_id: str) -> dict:
         with self.db.tx() as c:
@@ -371,10 +394,17 @@ class BusinessService:
         with self.db.tx() as c:
             agent_id = self._require(c, owner_id)['agent_id']
         client = self._stripe()
-        account_id = ensure_connected_account(self.db, agent_id, client=client)
+        account_id = ensure_connected_account(self.db, agent_id, client=client, task_id='business-signup')
+        try:  # an account that can already take charges goes live without waiting for the webhook
+            account = client.v1.accounts.retrieve(account_id)
+            if (account.get('charges_enabled') if isinstance(account, dict) else getattr(account, 'charges_enabled', False)):
+                with self.db.tx() as c:
+                    promote(c, agent_id)
+        except Exception:  # noqa: BLE001 - promotion is best effort; the webhook and operator route remain
+            pass
         base = (self._base_url or self._env.get('SCOUT_PUBLIC_URL') or 'http://localhost:5173').rstrip('/')
         link = client.v1.account_links.create(params={
             'account': account_id, 'type': 'account_onboarding',
-            'return_url': f'{base}/?business=payout-return', 'refresh_url': f'{base}/?business=payout-refresh'})
+            'return_url': f'{base}/#/business?payout=return', 'refresh_url': f'{base}/#/business?payout=refresh'})
         url = link['url'] if isinstance(link, dict) else link.url
         return {'url': url, 'connected': True}

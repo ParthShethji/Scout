@@ -326,16 +326,32 @@ class GuardedSettlement:
 class GrokSellerDesk(SellerDesk):
     """Simulated sellers answer through GrokSellerAgent (the model words and suggests; the policy floor decides)."""
 
-    def __init__(self, verifier=None, llm=None):
+    def __init__(self, verifier=None, llm=None, db=None):
         super().__init__(verifier)
-        self.llm, self.last = llm, None
+        self.llm, self.last, self.db = llm, None, db
 
     def respond(self, listing, history, current, bid):
         from marketplace.agents.negotiators import GrokSellerAgent
         record = self.record(listing['agent_id'])
         if record is None:
-            return None
+            return self._respond_business(listing, history, current, bid)
         agent = GrokSellerAgent(self.llm, record.policy, persona=record.name)
+        reply = agent.respond(history, current, bid)
+        self.last = agent
+        return reply
+
+    def _respond_business(self, listing, history, current, bid):
+        """A business seller from the database: policy built in code from its stored floor; the model sees only the
+        listing's public fields, the thread and the persona as quoted data."""
+        from marketplace.agents.negotiators import GrokSellerAgent
+        from marketplace.business import load_persona, persona_for_model
+        from marketplace.sellers.negotiation import ListingFloorPolicy
+        persona = load_persona(self.db, listing['agent_id']) if self.db is not None else None
+        if persona is None:
+            return None
+        policy = ListingFloorPolicy(floor_paise=int(listing['min_acceptable_price']))
+        public = {'title': str(listing['title'])[:120], 'category': str(listing['category'])}
+        agent = GrokSellerAgent(self.llm, policy, persona=persona_for_model(persona), listing=public)
         reply = agent.respond(history, current, bid)
         self.last = agent
         return reply
@@ -428,30 +444,32 @@ class _FlowV2:
             self.meter.record(stripe_customer_id=customer, event=meter_event, idempotency_key=key)
         return key
 
-    def _within_reach_cap(self, task: 'FlowTask', line_id: str, rfq_id: str, sellers: list[str]) -> list[str]:
-        """Sellers still under ``max_business_reach_per_day`` (reach events in today's IST calendar day).
+    def _within_reach_cap(self, task: 'FlowTask', line_id: str, rfq_id: str, ranked: list[str]) -> list[str]:
+        """Keep the first N sellers (``ranked`` is discovery's ranking) the buyer's daily limit still allows.
 
-        A seller at the cap is skipped for this RFQ (no outreach, no metering) with a timeline note that names
-        no amounts or counts. The reach cap is a Guardrails field (A3)."""
+        ``max_business_reach_per_day`` is the buyer's guardrail (A3): it counts this buyer's ``business_reach``
+        events in today's IST calendar day, across all sellers and tasks. Sellers beyond the remaining slots are
+        skipped for this RFQ (no outreach, no metering) with one timeline note that names no numbers."""
         from marketplace.guardrails import IST
-        cap = self._guardrails(task.plan.buyer_id).max_business_reach_per_day
+        buyer_id = task.plan.buyer_id
+        cap = self._guardrails(buyer_id).max_business_reach_per_day
         now = self.clock()
         day_start = now.astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
         day_end = day_start + timedelta(days=1)
-        kept, skipped = [], []
         with self.db.tx() as c:
-            for agent_id in sellers:
-                used = c.one("SELECT count(*) n FROM events WHERE kind=? AND payload->>'event'='business_reach' "
-                             "AND payload->>'seller'=? AND created_at::timestamptz >= ? AND created_at::timestamptz < ?",
-                             (METERED_KIND, agent_id, day_start, day_end))['n']
-                (skipped if used >= cap else kept).append(agent_id)
+            used = c.one("SELECT count(*) n FROM events e WHERE e.kind=? AND e.payload->>'event'='business_reach' "
+                         "AND e.created_at::timestamptz >= ? AND e.created_at::timestamptz < ? AND EXISTS "
+                         "(SELECT 1 FROM events p WHERE p.aggregate_id=e.aggregate_id AND p.kind=? "
+                         "AND p.payload->'plan'->>'buyer_id'=?)",
+                         (METERED_KIND, day_start, day_end, PRIVATE_KIND, buyer_id))['n']
+            kept, skipped = ranked[:max(0, cap - used)], ranked[max(0, cap - used):]
             for agent_id in skipped:
                 c.execute('DELETE FROM rfq_candidates WHERE rfq_id=? AND listing_id IN '
                           '(SELECT listing_id FROM listings WHERE agent_id=?)', (rfq_id, agent_id))
+            if skipped:
                 event(c, task.task_id, WARNING_KIND,
                       {'source': 'business_reach', 'line_id': line_id,
-                       'text': 'A seller was skipped for this request: it has reached its daily outreach limit.'},
-                      now)
+                       'text': 'Some sellers were skipped to respect your daily limit'}, now)
         return kept
 
     def _seller_customer(self, agent_id: str, task_id: str) -> Optional[str]:
@@ -740,7 +758,8 @@ class _FlowV2:
             sellers = [r['agent_id'] for r in c.all('SELECT DISTINCT l.agent_id FROM rfq_candidates r JOIN listings l '
                                                     'ON l.listing_id=r.listing_id WHERE r.rfq_id=? ORDER BY l.agent_id',
                                                     (rfq['rfq_id'],))]
-        sellers = self._within_reach_cap(task, line_id, rfq['rfq_id'], sellers)
+        order = {r['agent_id']: i for i, r in reversed(list(enumerate(found['rfq_candidates'])))}  # discovery ranking
+        sellers = self._within_reach_cap(task, line_id, rfq['rfq_id'], sorted(sellers, key=lambda a: (order.get(a, 10**9), a)))
         for agent_id in sellers:  # Scout reached this business on the buyer's behalf: billed to the business
             self._meter(task, line_id, 'business_reach', self._seller_customer(agent_id, task.task_id), seller=agent_id)
         self.market.mock_quotes(rfq['rfq_id'])
@@ -1167,7 +1186,7 @@ class TaskService(_FlowV2):
             if market is None:
                 market = Marketplace(db, clock=clock, approvals=self.approvals, settlement=self.guarded,
                                      seller_verifier=seller_verifier)
-                market.sellers = GrokSellerDesk(seller_verifier, llm)
+                market.sellers = GrokSellerDesk(seller_verifier, llm, db)
         self.market = market or Marketplace(db, clock=clock, approvals=self.approvals,
                                             seller_verifier=seller_verifier)
         self.parties = PartyService(db, clock, planner_client)

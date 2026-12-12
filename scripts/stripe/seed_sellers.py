@@ -50,7 +50,9 @@ def seed_sellers(db, client) -> dict[str, str]:
         for seller_id, (name, owner, status, persona) in SELLERS.items():
             c.execute('INSERT INTO agents VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(agent_id) DO NOTHING',
                       (seller_id, owner, name, status, 0, 0, 4.5, 30.0))
-            if seller_id == 'sugar-rush':  # M0.1-2: unproven, never verified by the registry
+            # NOTE: every run resets Sugar Rush to probation (M0.1-2: unproven, never verified by the registry),
+            # even if an operator promoted it since. Deliberate for the demo; deferred.
+            if seller_id == 'sugar-rush':
                 c.execute("UPDATE agents SET status='probation' WHERE agent_id=?", ('sugar-rush',))
             if not c.one("SELECT 1 AS x FROM events WHERE aggregate_id=? AND kind=?", (seller_id, PERSONA_KIND)):
                 event(c, seller_id, PERSONA_KIND, {'persona': clean_text(persona, PERSONA_MAX), 'v': 1},
@@ -63,7 +65,7 @@ def seed_sellers(db, client) -> dict[str, str]:
                           (listing_id, seller_id, title, f'{title}. Sold by {name}.', category, dumps({'shop': name}),
                            price, floor, stock, CITY, dumps([CITY]), dumps(['crypto']),
                            dumps(embedding.embed(f'{category} {title}'))))
-    return {seller_id: ensure_connected_account(db, seller_id, client=client) for seller_id in SELLERS}
+    return {seller_id: ensure_connected_account(db, seller_id, client=client, task_id='seed') for seller_id in SELLERS}
 
 
 def main(argv=None) -> int:

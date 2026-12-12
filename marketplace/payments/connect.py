@@ -6,7 +6,7 @@ import json
 from marketplace.payments.stripe_client import SCOUT_ENV
 
 
-def ensure_connected_account(db, seller_id: str, *, client) -> str:
+def ensure_connected_account(db, seller_id: str, *, client, task_id: str | None = None) -> str:
     with db.tx() as conn:
         agent = conn.one('SELECT name, stripe_account_id FROM agents WHERE agent_id=?', (seller_id,))
         if agent is None:
@@ -25,7 +25,7 @@ def ensure_connected_account(db, seller_id: str, *, client) -> str:
                 'capabilities': {'card_payments': {'requested': True}, 'transfers': {'requested': True}},
                 'business_type': 'company',
                 'business_profile': {'name': agent['name']},
-                'metadata': {'seller_id': seller_id, 'scout_env': SCOUT_ENV},
+                'metadata': {'seller_id': seller_id, 'scout_env': SCOUT_ENV, **({'task_id': task_id} if task_id else {})},
             },
             options={'idempotency_key': f'acct:{seller_id}'},
         )
