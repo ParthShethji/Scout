@@ -177,3 +177,13 @@ class SellerDesk:
         """Seller side of one negotiation turn, or None when the listing has no simulated seller."""
         record = self.record(listing['agent_id'])
         return None if record is None else record.policy.respond(history, current, bid)
+
+
+def public_registry(c) -> list[dict]:
+    """Public seller registry: identity, status and track record. Never a floor, cap or account id."""
+    rows = c.all('SELECT a.agent_id, a.name, a.status, a.completed_deals, a.avg_rating, '
+                 '(SELECT count(*) FROM listings l WHERE l.agent_id=a.agent_id) AS listings '
+                 'FROM agents a ORDER BY a.agent_id')
+    return [{'seller_id': r['agent_id'], 'name': r['name'], 'status': r['status'],
+             'completed_deals': int(r['completed_deals']), 'avg_rating': float(r['avg_rating']),
+             'listings': int(r['listings'])} for r in rows]

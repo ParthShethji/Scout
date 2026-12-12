@@ -8,6 +8,7 @@ import './tokens.css';
 import './workspace.css';
 import {MOCK, tasksApi} from './api';
 import ApproveScreen from './ApproveScreen';
+import BusinessSetup from './BusinessSetup';
 import Onboarding from './Onboarding';
 import {SetupBanner} from './OnboardingChip';
 import {OnboardingError, onboardingApi} from './onboardingApi';
@@ -185,6 +186,9 @@ export default function App() {
     case 'onboarding':
       screen = <Onboarding buyer={buyer} state={profile} missing={profileMissing} failed={profileFailed} step={route.step}
         onState={setProfile} onCreated={onProfileCreated} onRetry={loadProfile}/>;
+      break;
+    case 'business':
+      screen = <BusinessSetup/>;
       break;
     case 'not_found':
       screen = (

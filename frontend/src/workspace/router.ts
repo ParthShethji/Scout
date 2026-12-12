@@ -10,6 +10,7 @@ export type Route =
   | {name: 'cart'; taskId: string}
   | {name: 'timeline'; taskId: string}
   | {name: 'onboarding'; step: StepId | 'summary' | null}
+  | {name: 'business'}
   | {name: 'not_found'};
 
 const seg = (s: string) => decodeURIComponent(s);
@@ -17,6 +18,7 @@ const seg = (s: string) => decodeURIComponent(s);
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts.length === 0) return {name: 'home'};
+  if (parts[0] === 'business') return parts.length === 1 ? {name: 'business'} : {name: 'not_found'};
   if (parts[0] === 'onboarding') {
     if (parts.length === 1) return {name: 'onboarding', step: null};
     const step = seg(parts[1]);
@@ -42,6 +44,7 @@ export const paths = {
   negotiation: (id: string, line: string) => `#/tasks/${enc(id)}/lines/${enc(line)}/negotiation`,
   cart: (id: string) => `#/tasks/${enc(id)}/cart`,
   timeline: (id: string) => `#/tasks/${enc(id)}/timeline`,
+  business: () => '#/business',
   onboarding: (step?: StepId | 'summary') => step ? `#/onboarding/${step}` : '#/onboarding',
 };
 

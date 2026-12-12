@@ -428,6 +428,32 @@ class _FlowV2:
             self.meter.record(stripe_customer_id=customer, event=meter_event, idempotency_key=key)
         return key
 
+    def _within_reach_cap(self, task: 'FlowTask', line_id: str, rfq_id: str, sellers: list[str]) -> list[str]:
+        """Sellers still under ``max_business_reach_per_day`` (reach events in today's IST calendar day).
+
+        A seller at the cap is skipped for this RFQ (no outreach, no metering) with a timeline note that names
+        no amounts or counts. The reach cap is a Guardrails field (A3)."""
+        from marketplace.guardrails import IST
+        cap = self._guardrails(task.plan.buyer_id).max_business_reach_per_day
+        now = self.clock()
+        day_start = now.astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        kept, skipped = [], []
+        with self.db.tx() as c:
+            for agent_id in sellers:
+                used = c.one("SELECT count(*) n FROM events WHERE kind=? AND payload->>'event'='business_reach' "
+                             "AND payload->>'seller'=? AND created_at::timestamptz >= ? AND created_at::timestamptz < ?",
+                             (METERED_KIND, agent_id, day_start, day_end))['n']
+                (skipped if used >= cap else kept).append(agent_id)
+            for agent_id in skipped:
+                c.execute('DELETE FROM rfq_candidates WHERE rfq_id=? AND listing_id IN '
+                          '(SELECT listing_id FROM listings WHERE agent_id=?)', (rfq_id, agent_id))
+                event(c, task.task_id, WARNING_KIND,
+                      {'source': 'business_reach', 'line_id': line_id,
+                       'text': 'A seller was skipped for this request: it has reached its daily outreach limit.'},
+                      now)
+        return kept
+
     def _seller_customer(self, agent_id: str, task_id: str) -> Optional[str]:
         """The business's Stripe customer (business_reach and deal_closed are billed to the business)."""
         import json as _json
@@ -714,6 +740,7 @@ class _FlowV2:
             sellers = [r['agent_id'] for r in c.all('SELECT DISTINCT l.agent_id FROM rfq_candidates r JOIN listings l '
                                                     'ON l.listing_id=r.listing_id WHERE r.rfq_id=? ORDER BY l.agent_id',
                                                     (rfq['rfq_id'],))]
+        sellers = self._within_reach_cap(task, line_id, rfq['rfq_id'], sellers)
         for agent_id in sellers:  # Scout reached this business on the buyer's behalf: billed to the business
             self._meter(task, line_id, 'business_reach', self._seller_customer(agent_id, task.task_id), seller=agent_id)
         self.market.mock_quotes(rfq['rfq_id'])
