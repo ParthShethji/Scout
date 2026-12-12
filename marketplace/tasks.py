@@ -431,15 +431,23 @@ class _FlowV2:
         if cost and not has_credits(buyer_id, cost, db=self.db):
             raise TaskError('out_of_credits', OUT_OF_CREDITS, 402)
 
-    def _meter(self, task: 'FlowTask', line_id: str, meter_event: str, customer: Optional[str], **extra) -> str:
+    def _meter(self, task: 'FlowTask', line_id: str, meter_event: str, customer: Optional[str], *,
+               key: Optional[str] = None, deal_id: Optional[str] = None, **extra) -> Optional[str]:
         """Record one metered action. The key comes from the action: ``{task_id}:{line_id}:{event}:{n}``, n being
-        this line's deterministic counter for the event (kept in task.metered, assigned under the tx lock)."""
+        this line's deterministic counter for the event (kept in task.metered, assigned under the tx lock).
+
+        With ``deal_id`` the action is once per deal: if a metered event for this event and deal already exists, the
+        event and the Stripe call are both skipped (returns None). Pass ``key`` to fix the Stripe idempotency key."""
         with self.db.tx() as c:
+            if deal_id and c.one("SELECT 1 x FROM events WHERE aggregate_id=? AND kind=? AND payload->>'event'=? "
+                                 "AND payload->>'deal_id'=?", (task.task_id, METERED_KIND, meter_event, deal_id)):
+                return None
             n = c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind=? AND payload->>'line_id'=? "
                       "AND payload->>'event'=?", (task.task_id, METERED_KIND, line_id, meter_event))['n'] + 1
-            event(c, task.task_id, METERED_KIND, {'line_id': line_id, 'event': meter_event, 'n': n, **extra},
+            event(c, task.task_id, METERED_KIND, {'line_id': line_id, 'event': meter_event, 'n': n,
+                                                  **({'deal_id': deal_id} if deal_id else {}), **extra},
                   self.clock())
-        key = f'{task.task_id}:{line_id}:{meter_event}:{n}'
+        key = key or f'{task.task_id}:{line_id}:{meter_event}:{n}'
         if customer:
             self.meter.record(stripe_customer_id=customer, event=meter_event, idempotency_key=key)
         return key
@@ -795,7 +803,9 @@ class _FlowV2:
     def _v2_deal_closed(self, task: 'FlowTask', line_id: str, deal: dict) -> None:
         with self.db.tx() as c:
             row = c.one('SELECT agent_id FROM listings WHERE listing_id=?', (deal['listing_id'],))
-        self._meter(task, line_id, 'deal_closed', self._seller_customer(row['agent_id'], task.task_id) if row else None)
+        # Once per deal: a second confirm finds the metered event and sends nothing; the fixed key dedupes a race at Stripe.
+        self._meter(task, line_id, 'deal_closed', self._seller_customer(row['agent_id'], task.task_id) if row else None,
+                    key=f"deal:{deal['deal_id']}:closed", deal_id=deal['deal_id'])
 
     # ----- approval -------------------------------------------------------------------------------
     def _paid(self, task: 'FlowTask') -> set[tuple[str, str]]:

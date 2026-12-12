@@ -277,7 +277,9 @@ def test_groceries_and_local_deal_end_to_end(world):
                                     'deal_closed': 1}
     idem = [o['idempotency_key'] if o else None for *_, o in w.fake.calls_for('meter_events')]
     ids = [p['identifier'] for _, _, p, _ in w.fake.calls_for('meter_events')]
-    assert len(set(ids)) == len(ids) and all(re.fullmatch(rf'{tid}:{tid}:L\d:[a-z_]+:\d+', i) for i in ids), (ids, idem)
+    deal_id = neg['deal_id']
+    assert len(set(ids)) == len(ids) and all(
+        re.fullmatch(rf'{tid}:{tid}:L\d:[a-z_]+:\d+', i) or i == f'deal:{deal_id}:closed' for i in ids), (ids, idem)
 
     # Timeline has Stripe links.
     timeline = ok(client.get(f'/api/tasks/{tid}/timeline'))
@@ -290,6 +292,31 @@ def test_groceries_and_local_deal_end_to_end(world):
         flat = str(data)
         for secret in ('600000', '300000', '1200000', CUSTOMER, 'pm_card'):
             assert secret not in flat, (name, secret)
+
+
+def test_double_confirm_bills_deal_closed_once(world):
+    w = world
+    give_credits(w.db)
+    client = w.client
+    tid = ok(client.post('/api/tasks', json={'text': REQUEST}), 201)['task_id']
+    view = ok(client.get(f'/api/tasks/{tid}'))
+    cake = next(l['line_id'] for l in view['lines'] if l['tier'] == 'local')
+    ok(client.post(f'/api/tasks/{tid}/cart/fill', json={}))
+    ok(client.post(f'/api/tasks/{tid}/lines/{cake}/source'))
+    w.now[0] += timedelta(seconds=1)
+    ok(client.post(f'/api/tasks/{tid}/lines/{cake}/negotiate'))
+    deal_id = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/accept'))['deal_id']
+    ok(client.post(f'/api/tasks/{tid}/approval'))
+    ok(client.post(f'/api/tasks/{tid}/approval/approve'))
+    ok(client.post(f'/api/tasks/{tid}/execute'))
+    first = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/confirm'))
+    second = ok(client.post(f'/api/tasks/{tid}/lines/{cake}/confirm'))  # a double click: no error, no second bill
+    assert second['groups'][0]['lines'][0]['status'] == first['groups'][0]['lines'][0]['status'] == 'released'
+    assert meter_counts(w.fake)['deal_closed'] == 1
+    with w.db.tx() as c:
+        n = c.one("SELECT count(*) n FROM events WHERE aggregate_id=? AND kind='task.metered' "
+                  "AND payload->>'event'='deal_closed' AND payload->>'deal_id'=?", (tid, deal_id))['n']
+    assert n == 1
 
 
 def test_user_lines_untouched_and_managed_lines_survive_restart(world):

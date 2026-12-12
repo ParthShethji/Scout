@@ -1,8 +1,9 @@
-"""Day 5 safety simulation (offline): python scripts/sim/run_sim.py [--runs 200] [--seed 5] [--workers 8]
+"""Day 5 + I4 safety simulation (offline): python scripts/sim/run_sim.py [--runs 200] [--seed 5] [--workers 8]
 
 Runs from the repository root with PYTHONPATH=.:agentic_commerce. Each worker process uses its own
 temporary Supabase schema (isolated_database) and is dropped afterwards; no LLM, no live
-Zepto. Writes the summary JSON (default reports/day5-simulation.json) and prints the judges'
+Zepto. Each run index also drives the v2 task flow (TaskService + fake Stripe/stores) against a scripted
+hostile-seller model; those invariants are counted from durable state. Writes the summary JSON (default reports/day5-simulation.json) and prints the judges'
 sentence. Exit code 1 if any invariant is violated or a run errored.
 """
 from __future__ import annotations
