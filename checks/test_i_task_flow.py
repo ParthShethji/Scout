@@ -568,3 +568,16 @@ def test_cap_never_appears_in_thread(world):
         stored = [str(m) for m in c.all('SELECT role, text, offer FROM messages')]
     for text in [str(m) for m in neg['messages']] + stored + seller_inputs:
         assert not [f for f in forms if f in text], (text, forms)
+
+
+def test_stripe_refusing_the_charge_is_a_clear_402_not_a_crash(world):
+    import stripe
+    w = world
+    give_credits(w.db)
+    tid = ok(w.client.post('/api/tasks', json={'text': REQUEST}), 201)['task_id']
+    ok(w.client.post(f'/api/tasks/{tid}/cart/fill', json={'provider': 'zepto'}))
+    ok(w.client.post(f'/api/tasks/{tid}/approval'))
+    ok(w.client.post(f'/api/tasks/{tid}/approval/approve'))
+    w.fake.create_error = stripe.InvalidRequestError('export transactions require a customer name and address', None)
+    detail = refused(w.client.post(f'/api/tasks/{tid}/execute'), 402, 'payment_failed')
+    assert 'export' not in detail['message'] and 'nothing was charged' in detail['message'].lower()

@@ -62,7 +62,7 @@ const MESSAGES: Record<string, string> = {
   zepto_session_expired: 'Your Zepto session expired. Reconnect Zepto and try again.',
   delivery_address_required: 'Add a delivery address before Scout places an order.',
   not_found: "We couldn't find that task. It may have been removed.",
-  invalid_state: "That step isn't available right now. Refresh and try again.",
+  payment_failed: "The payment didn't go through, so nothing was charged. Approve again to retry.",
   over_budget: 'This would go over your budget, so nothing was paid. Remove something or raise the budget.',
   over_item_cap: 'This is above your per-item limit, so nothing was paid. Raise the limit in Profile & guardrails if you want it.',
 };
@@ -72,6 +72,8 @@ export function errorCode(e: unknown): string | null { return e instanceof ApiEr
 export function friendlyError(e: unknown): string {
   if (e instanceof ApiError) {
     if (MESSAGES[e.code]) return MESSAGES[e.code];
+    // invalid_state and other refusals carry fixed server text that says what is wrong: show it as is.
+    if (e.code === 'invalid_state' && e.message) return e.message;
     if (e.code === 'error' && e.status >= 500) return "Scout's server isn't responding. Try again in a moment.";
     return e.message;
   }

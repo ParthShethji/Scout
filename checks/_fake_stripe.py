@@ -22,6 +22,8 @@ class _Resource:
                 'Your card was declined.', 'payment_method', 'card_declined',
                 json_body={'error': {'type': 'card_error', 'code': 'card_declined', 'decline_code': 'generic_decline',
                                      'payment_intent': {'id': 'pi_fake_declined'}}})
+        if self._name == 'payment_intents' and self._fake.create_error is not None:
+            raise self._fake.create_error
         if self._name == 'payment_intents' and self._fake.conflicts > 0:
             self._fake.conflicts -= 1
             if self._fake.conflict_as_409:
@@ -136,6 +138,7 @@ class FakeStripe:
         self.payment_methods = {}  # customer_id -> default payment method (default pm_card_visa)
         self.intent_status, self.conflicts = 'succeeded', 0
         self.conflict_as_409 = False
+        self.create_error = None  # an exception PaymentIntent create raises (e.g. Stripe refusing the charge outright)
         self.retrieve_status = {}  # pi id -> status returned by retrieve (simulates later state)
         self.v1 = _V1(self)
 

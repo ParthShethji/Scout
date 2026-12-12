@@ -34,6 +34,7 @@ provider or model call. See the v2 section below for its events.
 """
 from __future__ import annotations
 
+import logging
 import asyncio
 import os
 import time
@@ -86,10 +87,13 @@ PROVIDER_MESSAGES = {
     **REAL_REASONS}
 LIVE_DEAL_STATES = ('AGREED', 'HELD', 'CONFIRMED', 'RELEASED', 'DISPUTED')
 SPENT_DEAL_STATES = ('HELD', 'CONFIRMED', 'RELEASED', 'DISPUTED')  # money held or paid out
+PAYMENT_FAILED = 'The payment did not go through; nothing was charged. Try again.'
 STOP_MESSAGES = {'approval_mismatch': 'The cart changed after you approved it; approve again',
                  'approval_expired': 'The approval expired; approve again',
                  'approval_required': 'The cart needs an approval', 'approval_consumed': 'The approval was already used'}
 
+
+log = logging.getLogger(__name__)
 
 class TaskError(Exception):
     """A refusal with a stable code; messages are fixed text, never request content."""
@@ -1023,7 +1027,8 @@ class _FlowV2:
                 created = c.one('SELECT object_id FROM stripe_objects WHERE key=?', (f'pi:{key}',))
             if created is None:  # no PaymentIntent exists: nothing can have been charged
                 self.approvals.void(approval.approval_id, now=now)
-                raise
+                log.warning('store payment failed before a PaymentIntent existed', exc_info=True)
+                raise TaskError('payment_failed', PAYMENT_FAILED, 402) from None
             # A PI exists but its outcome is unknown: never void into a fresh charge. The next approved execute
             # calls the wallet with the same key, which re-reads this PI.
             with self.db.tx() as c:
@@ -1092,6 +1097,12 @@ class _FlowV2:
             return False
         except InsufficientWalletBalance:
             raise TaskError('insufficient_wallet_balance', INSUFFICIENT_WALLET, 402) from None
+        except Exception as exc:  # Stripe refused or declined: the hold rolled back and voided the approval
+            import stripe
+            if isinstance(exc, stripe.StripeError) or str(exc).startswith(('Payment declined', 'payment in progress')):
+                log.warning('deal payment failed', exc_info=True)
+                raise TaskError('payment_failed', PAYMENT_FAILED, 402) from None
+            raise
         finally:
             self.guarded.context.pop(deal_id, None)
         from marketplace.core.contracts import AgentPayment
